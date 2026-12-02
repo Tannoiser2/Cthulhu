@@ -63,6 +63,9 @@ func _ready() -> void:
 			rete_di_prova = argomento.trim_prefix("--rete=")
 		elif argomento.begins_with("--stanza="):
 			stanza_di_prova = argomento.trim_prefix("--stanza=")
+	if rete_di_prova.is_empty() and OS.has_feature("web"):
+		# Per le prove: ?rete=indirizzo punta il gioco a un finto Firebase.
+		rete_di_prova = str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('rete') || ''", true))
 	if rete_di_prova.is_empty():
 		rete = Rete.new()
 	else:
@@ -123,6 +126,9 @@ func _mostra_menu() -> void:
 	var online: Button = Stile.bottone("Entra in una stanza online", "normale", Vector2(520, 56))
 	online.pressed.connect(func(): _apri_ingresso(""))
 	colonna.add_child(online)
+	var custode: Button = Stile.bottone("Apri una stanza (Custode)", "normale", Vector2(520, 56))
+	custode.pressed.connect(_apri_custode)
+	colonna.add_child(custode)
 	for percorso in _avventure_disponibili():
 		var dati: Dictionary = _leggi_json(percorso)
 		if dati.is_empty():
@@ -207,6 +213,213 @@ func _salva_in_stanza() -> void:
 		_da_salvare = false
 		await rete.salva_partita(stanza, {"partita": partita.in_dizionario(), "attivo": attivo, "pagine": pagine.slice(maxi(0, pagine.size() - 40))})
 	_salvataggio_in_corso = false
+
+
+# --- Custode: aprire le stanze dal gioco ---------------------------------
+
+const MIE_STANZE := "user://stanze.json"
+## Sul web un selettore di file si apre solo se il tocco arriva a un vero
+## elemento della pagina. Percio' sopra il pulsante disegnato dal gioco si
+## posa un campo file invisibile, della stessa misura.
+const POSA_CAMPO := """
+(function (x, y, w, h) {
+	var tela = document.querySelector('canvas');
+	var r = tela.getBoundingClientRect();
+	var campo = document.getElementById('gurps-file');
+	if (!campo) {
+		campo = document.createElement('input');
+		campo.id = 'gurps-file';
+		campo.type = 'file';
+		campo.multiple = true;
+		campo.accept = '.json,.png';
+		campo.style.position = 'fixed';
+		campo.style.opacity = '0';
+		campo.style.zIndex = '10';
+		campo.style.cursor = 'pointer';
+		window.gurpsFile = null;
+		campo.onchange = async function () {
+			var esito = [];
+			for (const f of campo.files) {
+				const u = new Uint8Array(await f.arrayBuffer());
+				let testo = '';
+				for (let k = 0; k < u.length; k += 0x8000) {
+					testo += String.fromCharCode.apply(null, u.subarray(k, k + 0x8000));
+				}
+				esito.push({ nome: f.name, dati: btoa(testo) });
+			}
+			window.gurpsFile = JSON.stringify(esito);
+		};
+		document.body.appendChild(campo);
+	}
+	campo.style.left = (r.left + x * r.width) + 'px';
+	campo.style.top = (r.top + y * r.height) + 'px';
+	campo.style.width = (w * r.width) + 'px';
+	campo.style.height = (h * r.height) + 'px';
+})(%f, %f, %f, %f);
+"""
+const TOGLI_CAMPO := "var c = document.getElementById('gurps-file'); if (c) { c.remove(); } window.gurpsFile = null;"
+
+
+func _mie_stanze() -> Array:
+	var letto: Variant = JSON.parse_string(FileAccess.get_file_as_string(MIE_STANZE)) if FileAccess.file_exists(MIE_STANZE) else null
+	return letto if typeof(letto) == TYPE_ARRAY else []
+
+
+func _scrivi_mie_stanze(elenco: Array) -> void:
+	var file := FileAccess.open(MIE_STANZE, FileAccess.WRITE)
+	if file != null:
+		file.store_string(JSON.stringify(elenco))
+
+
+func _apri_custode() -> void:
+	var colonna: VBoxContainer = _apri_velo("Apri una stanza")
+	if not rete.configurata():
+		colonna.add_child(Stile.a_capo(Stile.etichetta("Il collegamento online non è configurato in questa versione.", 16, Stile.TENUE, 600)))
+		_tasto_chiudi(colonna)
+		return
+	colonna.add_child(Stile.etichetta("Collegamento in corso", 16, Stile.TENUE, 400))
+	var questo: Control = _velo
+	var ruolo: String = await rete.ruolo_custode()
+	if _velo != questo:
+		return
+	colonna = _apri_velo("Apri una stanza")
+	match ruolo:
+		"errore":
+			colonna.add_child(Stile.a_capo(Stile.etichetta(rete.ultimo_errore if not rete.ultimo_errore.is_empty() else "Collegamento non riuscito.", 16, Stile.ACCENTO, 600)))
+		"altro":
+			colonna.add_child(Stile.a_capo(Stile.etichetta("Il Custode è un altro dispositivo: le stanze si aprono da lì. Qui puoi entrare con il codice.", 16, Stile.TENUE, 600)))
+		"nessuno":
+			colonna.add_child(Stile.a_capo(Stile.etichetta("Nessun dispositivo è ancora il Custode. Il Custode è l'unico che può aprire stanze e caricare avventure. Si sceglie una volta sola: fallo dal dispositivo dove tieni i file delle avventure.", 16, Stile.TESTO, 600)))
+			var divento: Button = Stile.bottone("Questo dispositivo diventa il Custode", "primario", Vector2(520, 56))
+			divento.pressed.connect(func():
+				divento.disabled = true
+				await rete.diventa_custode()
+				_apri_custode())
+			colonna.add_child(divento)
+		"io":
+			_pannello_custode(colonna)
+	_tasto_chiudi(colonna)
+
+
+func _tasto_chiudi(colonna: VBoxContainer) -> void:
+	var chiudi: Button = Stile.bottone("Chiudi", "piatto", Vector2(160, 48))
+	chiudi.pressed.connect(_chiudi_velo)
+	colonna.add_child(chiudi)
+
+
+func _pannello_custode(colonna: VBoxContainer) -> void:
+	colonna.add_child(Stile.a_capo(Stile.etichetta("Scegli l'avventura da caricare nella stanza. Riceverai un codice da dare ai giocatori.", 15, Stile.TENUE, 600)))
+	if OS.has_feature("web"):
+		var scegli: Button = Stile.bottone("Scegli i file: avventura.json e le mappe", "primario", Vector2(520, 52))
+		colonna.add_child(scegli)
+		_attendi_file(scegli)
+	for percorso in _avventure_disponibili():
+		var dati: Dictionary = _leggi_json(percorso)
+		if dati.is_empty():
+			continue
+		var apri: Button = Stile.bottone("Apri con: %s" % dati.get("titolo", percorso), "normale", Vector2(520, 48))
+		var scelto: String = percorso
+		apri.pressed.connect(func(): _apri_stanza_locale(scelto))
+		colonna.add_child(apri)
+	var mie: Array = _mie_stanze()
+	if not mie.is_empty():
+		colonna.add_child(Stile.etichetta("LE TUE STANZE", 12, Stile.TENUE, 300))
+	for i in range(maxi(0, mie.size() - 3), mie.size()):
+		var riga := HBoxContainer.new()
+		riga.add_theme_constant_override("separation", 8)
+		colonna.add_child(riga)
+		var nome: Label = Stile.etichetta("%s   %s" % [mie[i]["codice"], mie[i]["titolo"]], 16, Stile.TESTO, 300)
+		nome.clip_text = true
+		nome.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		riga.add_child(nome)
+		var codice: String = mie[i]["codice"]
+		var entra: Button = Stile.bottone("Entra", "normale", Vector2(110, 44))
+		entra.pressed.connect(func(): _entra_in_stanza(codice, "Custode"))
+		riga.add_child(entra)
+		var elimina: Button = Stile.bottone("Elimina", "piatto", Vector2(110, 44))
+		elimina.pressed.connect(func():
+			elimina.disabled = true
+			await rete.elimina_stanza(codice)
+			_scrivi_mie_stanze(_mie_stanze().filter(func(v): return v["codice"] != codice))
+			_apri_custode())
+		riga.add_child(elimina)
+
+
+## Apre una stanza con un'avventura che sta su questo computer.
+func _apri_stanza_locale(percorso: String) -> void:
+	var dati: Dictionary = _leggi_json(percorso)
+	var mappe: Dictionary = {}
+	for id in dati.get("mappe", {}):
+		var file_mappa: String = percorso.get_base_dir().path_join(dati["mappe"][id].get("file", ""))
+		if FileAccess.file_exists(file_mappa):
+			mappe[id] = Marshalls.raw_to_base64(FileAccess.get_file_as_bytes(file_mappa))
+	_crea_stanza(dati, mappe)
+
+
+## Sul web: tiene il campo file sopra il pulsante finche' la finestra e'
+## aperta, e quando arrivano i file apre la stanza.
+func _attendi_file(pulsante: Button) -> void:
+	var questo: Control = _velo
+	var scelti: String = ""
+	JavaScriptBridge.eval(TOGLI_CAMPO, true)
+	while _velo == questo and is_instance_valid(pulsante) and scelti.is_empty():
+		var vista: Vector2 = get_viewport().get_visible_rect().size
+		var r: Rect2 = pulsante.get_global_rect()
+		JavaScriptBridge.eval(POSA_CAMPO % [r.position.x / vista.x, r.position.y / vista.y, r.size.x / vista.x, r.size.y / vista.y], true)
+		await get_tree().create_timer(0.3).timeout
+		var letto: Variant = JavaScriptBridge.eval("window.gurpsFile || ''", true)
+		scelti = str(letto) if letto != null else ""
+	JavaScriptBridge.eval(TOGLI_CAMPO, true)
+	if _velo != questo or scelti.is_empty():
+		return
+	var elenco: Variant = JSON.parse_string(scelti)
+	var dati: Dictionary = {}
+	var immagini: Dictionary = {}
+	for voce in (elenco if typeof(elenco) == TYPE_ARRAY else []):
+		if str(voce["nome"]).to_lower().ends_with(".json"):
+			var letto_json: Variant = JSON.parse_string(Marshalls.base64_to_raw(voce["dati"]).get_string_from_utf8())
+			if typeof(letto_json) == TYPE_DICTIONARY and letto_json.has("luoghi"):
+				dati = letto_json
+		else:
+			immagini[voce["nome"]] = voce["dati"]
+	if dati.is_empty():
+		_esito_stanza("", "Tra i file scelti non c'è un'avventura valida.")
+		return
+	var mappe: Dictionary = {}
+	var mancanti: Array = []
+	for id in dati.get("mappe", {}):
+		var nome_file: String = dati["mappe"][id].get("file", "")
+		if immagini.has(nome_file):
+			mappe[id] = immagini[nome_file]
+		else:
+			mancanti.append(nome_file)
+	_crea_stanza(dati, mappe, mancanti)
+
+
+func _crea_stanza(dati: Dictionary, mappe: Dictionary, mancanti: Array = []) -> void:
+	var colonna: VBoxContainer = _apri_velo("Apri una stanza")
+	colonna.add_child(Stile.etichetta("Caricamento dell'avventura in corso", 16, Stile.TENUE, 400))
+	var codice: String = await rete.apri_stanza(dati, mappe)
+	if codice.is_empty():
+		_esito_stanza("", rete.ultimo_errore)
+		return
+	var mie: Array = _mie_stanze()
+	mie.append({"codice": codice, "titolo": dati.get("titolo", "")})
+	_scrivi_mie_stanze(mie)
+	_esito_stanza(codice, "Mappe non trovate tra i file: %s. Il gioco userà l'elenco delle uscite." % ", ".join(mancanti) if not mancanti.is_empty() else "")
+
+
+func _esito_stanza(codice: String, avviso: String) -> void:
+	var colonna: VBoxContainer = _apri_velo("Stanza aperta" if not codice.is_empty() else "Stanza non aperta")
+	if not codice.is_empty():
+		colonna.add_child(Stile.etichetta("Codice da dare ai giocatori:", 15, Stile.TENUE, 400))
+		colonna.add_child(Stile.etichetta(codice, 52, Stile.ACCENTO, 400))
+		var entra: Button = Stile.bottone("Entra nella stanza", "primario", Vector2(400, 56))
+		entra.pressed.connect(func(): _entra_in_stanza(codice, "Custode"))
+		colonna.add_child(entra)
+	if not avviso.is_empty():
+		colonna.add_child(Stile.a_capo(Stile.etichetta(avviso, 15, Stile.ACCENTO, 600)))
+	_tasto_chiudi(colonna)
 
 
 func _apri_ingresso(messaggio: String) -> void:
@@ -984,6 +1197,13 @@ func _schermate_di_prova(cartella: String) -> void:
 ##   godot --path . -- --rete=http://127.0.0.1:9099 --stanza=CODICE --schermate=/cartella
 func _schermate_stanza(cartella: String, codice: String) -> void:
 	DirAccess.make_dir_recursive_absolute(cartella)
+	await rete.diventa_custode()
+	_apri_custode()
+	for i in range(40):
+		await get_tree().process_frame
+	await _scatta(cartella, "09b_custode")
+	_esito_stanza("K7MPQ2XD", "")
+	await _scatta(cartella, "09c_codice")
 	_apri_ingresso("")
 	await _scatta(cartella, "10_ingresso")
 	await _entra_in_stanza(codice, "Stefano")

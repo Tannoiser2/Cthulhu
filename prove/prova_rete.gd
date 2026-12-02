@@ -60,5 +60,28 @@ func _esegui() -> void:
 	uguale(ripresa.luogo_di(ripresa.gruppo[0]), "molo_nord", "posizione ritrovata")
 	var assente: Dictionary = await seconda.leggi("stanze/NONESISTE")
 	uguale(assente["ok"], false, "una stanza che non esiste non si legge")
+	# Custode: il primo che lo chiede prende il ruolo e apre una stanza.
+	uguale(await rete.ruolo_custode(), "nessuno", "all'inizio il ruolo di Custode e' libero")
+	uguale(await rete.diventa_custode(), true, "il dispositivo diventa Custode")
+	uguale(await rete.ruolo_custode(), "io", "ora il Custode sono io")
+	var prova: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://prove/dati/avventura_di_prova.json"))
+	var nuovo: String = await rete.apri_stanza(prova, {"isola": stanza["mappe"]["isola"]})
+	uguale(nuovo.length(), 8, "stanza aperta dal gioco: codice di otto caratteri")
+	var ospite := Rete.new(config)
+	root.add_child(ospite)
+	ospite._rinnovo = ""
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Rete.RICORDO))
+	var entrato: Dictionary = await ospite.entra(nuovo, "Ospite")
+	uguale(entrato["ok"], true, "un altro dispositivo entra con il codice")
+	uguale(entrato.get("avventura", {}).get("id", ""), "prova", "riceve l'avventura caricata dal gioco")
+	uguale(ospite.uid != rete.uid, true, "l'ospite ha un'identita' diversa")
+	uguale(await ospite.ruolo_custode(), "altro", "per l'ospite il Custode e' un altro")
+	uguale(await rete.chiudi_stanza(nuovo), true, "stanza chiusa")
+	uguale(await rete.elimina_stanza(nuovo), true, "stanza eliminata")
+	uguale((await rete.leggi("stanze/" + nuovo))["ok"], false, "la stanza eliminata non c'e' piu'")
+	var codici: Dictionary = {}
+	for i in range(200):
+		codici[Rete.nuovo_codice()] = true
+	uguale(codici.size(), 200, "codici tutti diversi")
 	print("\nProve di rete eseguite: %d, fallite: %d" % [_fatte, _fallite])
 	quit(1 if _fallite > 0 else 0)

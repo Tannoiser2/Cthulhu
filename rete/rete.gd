@@ -102,6 +102,67 @@ func entra(codice: String, nome: String) -> Dictionary:
 		"mappe": dati.get("mappe", {}), "partita": partita if typeof(partita) == TYPE_DICTIONARY else {}}
 
 
+# --- Custode: il dispositivo che apre le stanze ---------------------------
+
+## "io" se questo dispositivo e' il Custode, "altro" se lo e' un altro,
+## "nessuno" se il ruolo e' ancora libero, "errore" se il database non risponde.
+func ruolo_custode() -> String:
+	if not await accedi():
+		return "errore"
+	var r: Dictionary = await _dati("custode_principale", HTTPClient.METHOD_GET, null)
+	if r["codice"] != 200:
+		ultimo_errore = "Il database non risponde (%d). Regole e accesso anonimo sono attivi?" % r["codice"]
+		return "errore"
+	if r["dati"] == null:
+		return "nessuno"
+	return "io" if str(r["dati"]) == uid else "altro"
+
+
+## Il primo dispositivo che lo chiede diventa il Custode, una volta per tutte.
+func diventa_custode() -> bool:
+	if not await accedi():
+		return false
+	var r: Dictionary = await scrivi("custode_principale", uid)
+	return r["ok"]
+
+
+## Apre una stanza con l'avventura e le mappe (id della mappa -> PNG in
+## base64) e restituisce il suo codice, oppure una stringa vuota.
+func apri_stanza(avventura: Dictionary, mappe: Dictionary) -> String:
+	if not await accedi():
+		return ""
+	var codice: String = nuovo_codice()
+	var r: Dictionary = await scrivi("stanze/%s" % codice, {
+		"aperta": true, "creata": int(Time.get_unix_time_from_system()),
+		"titolo": avventura.get("titolo", ""), "avventura": JSON.stringify(avventura), "mappe": mappe,
+		"membri": {uid: {"nome": "Custode"}},
+	})
+	if not r["ok"]:
+		ultimo_errore = "La stanza non si è aperta (%d)." % r["codice"]
+		return ""
+	return codice
+
+
+func chiudi_stanza(codice: String, aperta: bool = false) -> bool:
+	var r: Dictionary = await scrivi("stanze/%s/aperta" % codice, aperta)
+	return r["ok"]
+
+
+func elimina_stanza(codice: String) -> bool:
+	var r: Dictionary = await _dati("stanze/%s" % codice, HTTPClient.METHOD_DELETE, null)
+	return r["codice"] == 200
+
+
+## Codice di otto caratteri, senza lettere e cifre che si confondono.
+static func nuovo_codice() -> String:
+	var alfabeto: String = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	var casuali: PackedByteArray = Crypto.new().generate_random_bytes(8)
+	var codice: String = ""
+	for b in casuali:
+		codice += alfabeto[b % alfabeto.length()]
+	return codice
+
+
 ## Salva la partita nella stanza, come testo.
 func salva_partita(codice: String, stato: Dictionary) -> bool:
 	var r: Dictionary = await scrivi("stanze/%s/partita" % codice, JSON.stringify(stato))
@@ -132,7 +193,7 @@ func _richiesta(url: String, metodo: int, corpo: Variant) -> Dictionary:
 	var http := HTTPRequest.new()
 	http.timeout = 30.0
 	add_child(http)
-	var testo: String = "" if metodo == HTTPClient.METHOD_GET else JSON.stringify(corpo)
+	var testo: String = "" if metodo == HTTPClient.METHOD_GET or metodo == HTTPClient.METHOD_DELETE else JSON.stringify(corpo)
 	if http.request(url, ["Content-Type: application/json"], metodo, testo) != OK:
 		http.queue_free()
 		return {"ok": false, "codice": 0, "dati": null}

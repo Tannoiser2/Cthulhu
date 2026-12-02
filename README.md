@@ -21,7 +21,7 @@ il programma fa da Master. Client in Godot 4.7, pensato per GitHub Pages e iPad.
    - [x] Interfaccia per iPad (da provare su un iPad vero)
 3. [ ] Custode IA sul Mac per il testo libero
 4. [ ] Firebase e stanze con piu' giocatori
-   - [x] Stanze con codice: il Mac apre, il gioco entra, scarica avventura e mappe, salva online
+   - [x] Stanze con codice: il Custode le apre dal gioco caricando i file, gli altri entrano, la partita si salva online
    - [ ] Piu' giocatori nella stessa stanza, ognuno con i propri investigatori
 5. [ ] Secondo scenario e registro di campagna
 
