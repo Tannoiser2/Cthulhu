@@ -21,12 +21,22 @@ il programma fa da Master. Client in Godot 4.7, pensato per GitHub Pages e iPad.
    - [x] Interfaccia per iPad (da provare su un iPad vero)
 3. [ ] Custode IA sul Mac per il testo libero
 4. [ ] Firebase e stanze con piu' giocatori
+   - [x] Stanze con codice: il Mac apre, il gioco entra, scarica avventura e mappe, salva online
+   - [ ] Piu' giocatori nella stessa stanza, ognuno con i propri investigatori
 5. [ ] Secondo scenario e registro di campagna
 
 ## Versione web
 
 A ogni caricamento su `main` il gioco viene esportato e messo sul ramo
 `gh-pages`. La versione pubblica contiene solo l'avventura di prova.
+
+## Stanze online
+
+`rete/rete.gd` parla con Firebase via REST: accesso anonimo, ingresso con il
+codice della stanza, avventura e mappe ricevute dal Custode, partita salvata
+nella stanza. Gli identificativi del progetto Firebase vanno in
+`rete/firebase.json`; sono pubblici per natura, la protezione la fanno le
+regole del database (nel repository privato).
 
 ## Giocare sul proprio computer
 

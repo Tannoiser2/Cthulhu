@@ -20,6 +20,11 @@ var _pagina_azioni: int = 0
 var _bersaglio: String = ""
 var _immagini: Dictionary = {}
 var _ultimo_tiro: Dictionary = {}
+var rete: Rete
+var stanza: String = ""
+var _mappe_remote: Dictionary = {}
+var _salvataggio_in_corso: bool = false
+var _da_salvare: bool = false
 
 var _luogo: Label
 var _ora: Label
@@ -49,11 +54,24 @@ func _ready() -> void:
 	fondo.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(fondo)
 	var richiesta: String = ""
+	var rete_di_prova: String = ""
+	var stanza_di_prova: String = ""
 	for argomento in OS.get_cmdline_user_args():
 		if argomento.begins_with("--schermate="):
 			richiesta = argomento.trim_prefix("--schermate=")
+		elif argomento.begins_with("--rete="):
+			rete_di_prova = argomento.trim_prefix("--rete=")
+		elif argomento.begins_with("--stanza="):
+			stanza_di_prova = argomento.trim_prefix("--stanza=")
+	if rete_di_prova.is_empty():
+		rete = Rete.new()
+	else:
+		rete = Rete.new({"api_key": "prova", "database_url": rete_di_prova, "auth_url": rete_di_prova + "/v1", "token_url": rete_di_prova + "/v1"})
+	add_child(rete)
 	_mostra_menu()
-	if not richiesta.is_empty():
+	if not stanza_di_prova.is_empty():
+		_schermate_stanza(richiesta, stanza_di_prova)
+	elif not richiesta.is_empty():
 		_schermate_di_prova(richiesta)
 
 
@@ -78,7 +96,7 @@ func _leggi_json(percorso: String) -> Dictionary:
 
 func _pulisci() -> void:
 	for figlio in get_children():
-		if figlio is ColorRect and figlio.get_index() == 0:
+		if (figlio is ColorRect and figlio.get_index() == 0) or figlio == rete:
 			continue
 		remove_child(figlio)
 		figlio.queue_free()
@@ -102,6 +120,9 @@ func _mostra_menu() -> void:
 		var riprendi: Button = Stile.bottone("Riprendi la partita salvata", "primario", Vector2(520, 56))
 		riprendi.pressed.connect(_riprendi)
 		colonna.add_child(riprendi)
+	var online: Button = Stile.bottone("Entra in una stanza online", "normale", Vector2(520, 56))
+	online.pressed.connect(func(): _apri_ingresso(""))
+	colonna.add_child(online)
 	for percorso in _avventure_disponibili():
 		var dati: Dictionary = _leggi_json(percorso)
 		if dati.is_empty():
@@ -113,8 +134,13 @@ func _mostra_menu() -> void:
 
 
 func _nuova_partita(percorso: String, seme: int) -> void:
-	var dati: Dictionary = _leggi_json(percorso)
+	stanza = ""
 	percorso_avventura = percorso
+	_avvia(_leggi_json(percorso), seme)
+
+
+func _avvia(dati: Dictionary, seme: int) -> void:
+	_immagini = {}
 	var dadi := Dadi.new(seme)
 	var gruppo: Array = []
 	for scheda in dati.get("investigatori", []):
@@ -141,7 +167,13 @@ func _riprendi() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SALVATAGGIO))
 		_mostra_menu()
 		return
+	stanza = ""
+	_immagini = {}
 	percorso_avventura = salvato["percorso"]
+	_riprendi_da(salvato, dati)
+
+
+func _riprendi_da(salvato: Dictionary, dati: Dictionary) -> void:
 	partita = Partita.da_dizionario(salvato["partita"], dati, amb)
 	attivo = clampi(int(salvato.get("attivo", 0)), 0, partita.gruppo.size() - 1)
 	pagine = salvato.get("pagine", [])
@@ -155,9 +187,78 @@ func _riprendi() -> void:
 func _salva() -> void:
 	if partita == null:
 		return
+	if not stanza.is_empty():
+		_salva_in_stanza()
+		return
 	var file := FileAccess.open(SALVATAGGIO, FileAccess.WRITE)
 	if file != null:
 		file.store_string(JSON.stringify({"percorso": percorso_avventura, "partita": partita.in_dizionario(), "attivo": attivo, "pagine": pagine}))
+
+
+## In una stanza la partita si salva online. Un salvataggio alla volta: se
+## nel frattempo si gioca ancora, alla fine parte quello piu' recente.
+func _salva_in_stanza() -> void:
+	if _salvataggio_in_corso:
+		_da_salvare = true
+		return
+	_salvataggio_in_corso = true
+	_da_salvare = true
+	while _da_salvare and partita != null and not stanza.is_empty():
+		_da_salvare = false
+		await rete.salva_partita(stanza, {"partita": partita.in_dizionario(), "attivo": attivo, "pagine": pagine.slice(maxi(0, pagine.size() - 40))})
+	_salvataggio_in_corso = false
+
+
+func _apri_ingresso(messaggio: String) -> void:
+	var colonna: VBoxContainer = _apri_velo("Entra in una stanza")
+	if not rete.configurata():
+		colonna.add_child(Stile.a_capo(Stile.etichetta("Il collegamento online non è ancora configurato in questa versione.", 16, Stile.TENUE, 600)))
+	else:
+		colonna.add_child(Stile.a_capo(Stile.etichetta("Scrivi il codice di otto caratteri che il Custode ha mostrato sul Mac.", 15, Stile.TENUE, 600)))
+	var codice := LineEdit.new()
+	codice.placeholder_text = "Codice della stanza"
+	codice.max_length = 8
+	codice.custom_minimum_size = Vector2(400, 52)
+	codice.add_theme_font_size_override("font_size", 22)
+	codice.editable = rete.configurata()
+	colonna.add_child(codice)
+	var nome := LineEdit.new()
+	nome.placeholder_text = "Il tuo nome"
+	nome.max_length = 40
+	nome.custom_minimum_size = Vector2(400, 52)
+	nome.add_theme_font_size_override("font_size", 18)
+	nome.editable = rete.configurata()
+	colonna.add_child(nome)
+	var avviso: Label = Stile.a_capo(Stile.etichetta(messaggio, 15, Stile.ACCENTO, 600))
+	colonna.add_child(avviso)
+	var tasti := HBoxContainer.new()
+	tasti.add_theme_constant_override("separation", 8)
+	colonna.add_child(tasti)
+	var annulla: Button = Stile.bottone("Annulla", "piatto", Vector2(160, 52))
+	annulla.pressed.connect(_chiudi_velo)
+	tasti.add_child(annulla)
+	var entra: Button = Stile.bottone("Entra", "primario", Vector2(200, 52))
+	entra.disabled = not rete.configurata()
+	entra.pressed.connect(func():
+		entra.disabled = true
+		avviso.text = "Collegamento in corso"
+		_entra_in_stanza(codice.text, nome.text if not nome.text.strip_edges().is_empty() else "Giocatore"))
+	tasti.add_child(entra)
+
+
+func _entra_in_stanza(codice: String, nome: String) -> void:
+	var r: Dictionary = await rete.entra(codice, nome)
+	if not r["ok"]:
+		_apri_ingresso(rete.ultimo_errore)
+		return
+	stanza = r["codice"]
+	percorso_avventura = ""
+	_mappe_remote = r["mappe"]
+	_immagini = {}
+	if r["partita"].has("partita"):
+		_riprendi_da(r["partita"], r["avventura"])
+	else:
+		_avvia(r["avventura"], -1)
 
 
 # --- Costruzione della schermata ----------------------------------------
@@ -336,11 +437,18 @@ func _aggiorna() -> void:
 
 func _immagine(nome: String) -> Texture2D:
 	if not _immagini.has(nome):
-		var percorso: String = percorso_avventura.get_base_dir().path_join(nome)
 		var immagine := Image.new()
 		_immagini[nome] = null
-		if FileAccess.file_exists(percorso) and immagine.load(ProjectSettings.globalize_path(percorso)) == OK:
-			_immagini[nome] = ImageTexture.create_from_image(immagine)
+		if not stanza.is_empty():
+			# In una stanza le mappe arrivano dal Custode, codificate in base64.
+			for id in partita.avventura.get("mappe", {}):
+				if partita.avventura["mappe"][id].get("file", "") == nome and _mappe_remote.has(id):
+					if immagine.load_png_from_buffer(Marshalls.base64_to_raw(_mappe_remote[id])) == OK:
+						_immagini[nome] = ImageTexture.create_from_image(immagine)
+		else:
+			var percorso: String = percorso_avventura.get_base_dir().path_join(nome)
+			if FileAccess.file_exists(percorso) and immagine.load(ProjectSettings.globalize_path(percorso)) == OK:
+				_immagini[nome] = ImageTexture.create_from_image(immagine)
 	return _immagini[nome]
 
 
@@ -630,7 +738,9 @@ func _combatti(scelta: Dictionary) -> void:
 
 
 func _fine_partita() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(SALVATAGGIO))
+	if stanza.is_empty():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SALVATAGGIO))
+	stanza = ""
 	_mostra_menu()
 
 
@@ -817,9 +927,10 @@ func _apri_elenco(titolo: String, voci: Array, pagina: int) -> void:
 
 func _apri_menu() -> void:
 	var colonna: VBoxContainer = _apri_velo("Menu")
-	colonna.add_child(Stile.a_capo(Stile.etichetta("La partita si salva da sola a ogni mossa.", 15, Stile.TENUE, 500)))
+	var dove: String = "nella stanza %s, online" % stanza if not stanza.is_empty() else "su questo dispositivo"
+	colonna.add_child(Stile.a_capo(Stile.etichetta("La partita si salva da sola a ogni mossa, %s." % dove, 15, Stile.TENUE, 500)))
 	var esci: Button = Stile.bottone("Torna al menu iniziale", "normale", Vector2(400, 52))
-	esci.pressed.connect(_mostra_menu)
+	esci.pressed.connect(func(): stanza = ""; _mostra_menu())
 	colonna.add_child(esci)
 	var chiudi: Button = Stile.bottone("Continua a giocare", "primario", Vector2(400, 52))
 	chiudi.pressed.connect(_chiudi_velo)
@@ -866,6 +977,21 @@ func _schermate_di_prova(cartella: String) -> void:
 		var opzioni: Array = scontro.opzioni()
 		_combatti(opzioni[0])
 	await _scatta(cartella, "09_scontro_avanti")
+	get_tree().quit()
+
+
+## Entra in una stanza del finto Firebase e salva due schermate:
+##   godot --path . -- --rete=http://127.0.0.1:9099 --stanza=CODICE --schermate=/cartella
+func _schermate_stanza(cartella: String, codice: String) -> void:
+	DirAccess.make_dir_recursive_absolute(cartella)
+	_apri_ingresso("")
+	await _scatta(cartella, "10_ingresso")
+	await _entra_in_stanza(codice, "Stefano")
+	await _scatta(cartella, "11_stanza")
+	_gioca(func(): partita.esegui("relitto_individuare", _inv()))
+	for i in range(30):
+		await get_tree().process_frame
+	await _scatta(cartella, "12_stanza_dopo_una_mossa")
 	get_tree().quit()
 
 
