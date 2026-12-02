@@ -1,0 +1,46 @@
+{
+  "id": "cthulhu_7e",
+  "nome": "Il Richiamo di Cthulhu, 7a edizione",
+  "caratteristiche": ["FOR", "COS", "TAG", "DES", "FAS", "INT", "POT", "IST"],
+  "regole": {
+    "sanita": true,
+    "spesa_fortuna": true,
+    "tiro_forzato": true,
+    "magia": false,
+    "san_disastro_perdita_massima": true,
+    "soglia_trauma": 5
+  },
+  "abilita": {
+    "Ammaliare": 15, "Antropologia": 1, "Archeologia": 1,
+    "Armi da Fuoco (Pistola)": 20, "Armi da Fuoco (Fucile/Shotgun)": 25,
+    "Arti e Mestieri": 5, "Ascoltare": 20, "Biblioteconomia": 20,
+    "Camuffare": 5, "Cavalcare": 5, "Combattere (Rissa)": 25,
+    "Contabilità": 5, "Furtività": 20, "Guidare Auto": 20,
+    "Individuare": 25, "Intimidire": 15, "Lanciare": 20, "Legge": 5,
+    "Lingua (Altra)": 1, "Lingua Madre": "IST",
+    "Manovrare Macchinari Pesanti": 1, "Medicina": 1, "Miti di Cthulhu": 0,
+    "Naturalistica": 10, "Navigare": 10, "Nuotare": 20, "Occultismo": 5,
+    "Persuadere": 10, "Pilotare": 1, "Primo Soccorso": 30,
+    "Psicoanalisi": 1, "Psicologia": 10, "Raggirare": 5,
+    "Rapidità di Mano": 10, "Riparazioni Elettriche": 10,
+    "Riparazioni Meccaniche": 10, "Saltare": 20, "Scalare": 20,
+    "Scassinare": 1, "Schivare": "DES/2", "Scienza": 1,
+    "Seguire Tracce": 10, "Sopravvivenza": 10, "Storia": 5,
+    "Valore di Credito": 0, "Valutare": 5
+  },
+  "armi": {
+    "disarmato": {"nome": "Attacco disarmato", "danno": "1D3", "abilita": "Combattere (Rissa)", "mischia": true, "trafigge": false},
+    "coltello_piccolo": {"nome": "Coltello piccolo", "danno": "1D4", "abilita": "Combattere (Rissa)", "mischia": true, "trafigge": true},
+    "machete": {"nome": "Machete", "danno": "1D8", "abilita": "Combattere (Rissa)", "mischia": true, "trafigge": true},
+    "randello_piccolo": {"nome": "Randello piccolo", "danno": "1D6", "abilita": "Combattere (Rissa)", "mischia": true, "trafigge": false},
+    "mazza_baseball": {"nome": "Mazza da baseball", "danno": "1D8", "abilita": "Combattere (Rissa)", "mischia": true, "trafigge": false},
+    "pistola": {"nome": "Pistola", "danno": "1D10", "abilita": "Armi da Fuoco (Pistola)", "mischia": false, "trafigge": true, "colpi_round": 3},
+    "shotgun": {"nome": "Shotgun", "danno": "2D6", "danno_ravvicinato": "4D6", "abilita": "Armi da Fuoco (Fucile/Shotgun)", "mischia": false, "trafigge": false, "colpi_round": 1},
+    "fucile": {"nome": "Fucile", "danno": "2D6+4", "abilita": "Armi da Fuoco (Fucile/Shotgun)", "mischia": false, "trafigge": true, "colpi_round": 1}
+  },
+  "episodi_follia": [
+    "Amnesia", "Disabilità psicosomatica", "Violenza", "Paranoia",
+    "Persona importante", "Svenimento", "Fuga in preda al panico",
+    "Isteria fisica o sfogo emotivo", "Fobia", "Mania"
+  ]
+}

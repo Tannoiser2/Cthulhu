@@ -1,0 +1,40 @@
+# GURPS
+
+Gioco di ruolo con Custode digitale: il giocatore interpreta gli investigatori,
+il programma fa da Master. Client in Godot 4.7, pensato per GitHub Pages e iPad.
+
+## Come e' diviso il progetto
+
+- **Questo repository (client)**: regole, schede, mappa e interfaccia.
+  Non contiene mai il testo dei moduli di avventura.
+- **GURPS-custode (privato)**: servizio sul Mac con compilatore dei moduli,
+  Custode IA e avventure convertite.
+- **Firebase**: collega client e Custode, tiene stanze e registro di campagna.
+
+## Stato
+
+1. [x] Motore delle regole a d100 con prove automatiche
+2. [ ] Il Faro Senza Luce in solitaria, due investigatori, a pulsanti
+3. [ ] Custode IA sul Mac per il testo libero
+4. [ ] Firebase e stanze con piu' giocatori
+5. [ ] Secondo scenario e registro di campagna
+
+## Motore delle regole
+
+In `regole/`, senza interfaccia, guidato da `ambientazioni/cthulhu_7e.json`:
+
+- `dadi.gd`: d100 con dadi bonus e penalita', formule di danno
+- `prove.gd`: gradi di successo, tiro forzato, spesa di Fortuna, tiri contrastati
+- `investigatore.gd`: scheda, valori derivati, salvataggio
+- `sanita.gd`: tiro Sanita', trauma, follia temporanea e indefinita
+- `combattimento.gd`: ordine di DES, mischia, manovre, armi da fuoco, ferite
+
+Le regole seguono le Regole Introduttive della 7a edizione, piu' la spesa
+di Fortuna prevista dal Faro.
+
+## Prove
+
+```
+godot --headless --path . --import
+godot --headless --path . -s prove/esegui_prove.gd
+```
