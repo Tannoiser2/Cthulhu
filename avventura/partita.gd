@@ -97,6 +97,8 @@ func azioni_disponibili(inv: Investigatore) -> Array:
 
 ## Condizioni: {"fatto": id}, {"indizio": id}, {"luogo": id}, {"visitato": id},
 ## {"minuti_almeno": n}, {"orologio": [id, n]}, {"oggetto": nome},
+## {"professione": nome}, {"abilita_almeno": [abilita, valore]},
+## {"qualcuno_in": [luoghi]}, {"tutti_in": [luoghi]},
 ## {"non": c}, {"tutti": [c...]}, {"uno": [c...]}. Vuota = sempre vera.
 func valuta(c: Dictionary, inv: Investigatore = null) -> bool:
 	if c.is_empty():
@@ -127,6 +129,26 @@ func valuta(c: Dictionary, inv: Investigatore = null) -> bool:
 		if inv != null:
 			return luogo_di(inv) == c["luogo"]
 		return not presenti(c["luogo"]).is_empty()
+	if c.has("qualcuno_in"):
+		for membro in gruppo:
+			if not membro.morto and c["qualcuno_in"].has(posizioni.get(membro.nome, "")):
+				return true
+		return false
+	if c.has("tutti_in"):
+		for membro in gruppo:
+			if not membro.morto and not c["tutti_in"].has(posizioni.get(membro.nome, "")):
+				return false
+		return true
+	if c.has("professione"):
+		for membro in (presenti(luogo_di(inv)) if inv != null else gruppo):
+			if membro.professione == c["professione"]:
+				return true
+		return false
+	if c.has("abilita_almeno"):
+		for membro in (presenti(luogo_di(inv)) if inv != null else gruppo):
+			if membro.valore(c["abilita_almeno"][0]) >= int(c["abilita_almeno"][1]):
+				return true
+		return false
 	if c.has("oggetto"):
 		for membro in gruppo:
 			if membro.oggetti.has(c["oggetto"]) and (inv == null or luogo_di(membro) == luogo_di(inv)):
@@ -226,7 +248,8 @@ func esegui(id_azione: String, inv: Investigatore, abilita_scelta: String = "") 
 	if nome_abilita.is_empty() or not prova.get("abilita", []).has(nome_abilita):
 		nome_abilita = migliore_abilita(inv, prova.get("abilita", []))
 	var difficolta: int = _difficolta(prova.get("difficolta", "normale"))
-	var r: Dictionary = Prove.tiro_abilita(dadi, inv.valore(nome_abilita), difficolta, int(prova.get("bonus", 0)), int(prova.get("penalita", 0)))
+	var bonus: int = int(prova.get("bonus", 0)) + int(prova.get("bonus_per", {}).get(inv.professione, 0))
+	var r: Dictionary = Prove.tiro_abilita(dadi, inv.valore(nome_abilita), difficolta, bonus, int(prova.get("penalita", 0)))
 	r["abilita"] = nome_abilita
 	r["chi"] = inv.nome
 	_scrivi("tiro", "%s: %d su %d, %s" % [nome_abilita, r["tiro"], r["soglia"], Prove.nome_livello(r["livello"])], {"chi": inv.nome, "prova": r})
@@ -315,7 +338,8 @@ func _concludi(azione: Dictionary, inv: Investigatore, prova: Dictionary, grado:
 ## Effetti: {"testo"}, {"indizio"}, {"fatto"}, {"togli_fatto"}, {"oggetto"},
 ## {"sanita": "1/1D4", "chi": "presenti"|"attivo"|"tutti"}, {"orologio": [id, n]},
 ## {"tempo": minuti}, {"sposta": luogo}, {"danno": "1D6"}, {"scontro": id},
-## {"finale": id}. Ogni effetto puo' avere "se": condizione.
+## {"fortuna_gruppo": {"successo": [...], "fallimento": [...]}}, {"finale": id}.
+## Ogni effetto puo' avere "se": condizione.
 func applica(effetti: Array, inv: Investigatore = null) -> void:
 	for e in effetti:
 		if not finale.is_empty():
@@ -347,11 +371,18 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 				var punti: int = dadi.tira(e["danno"])["totale"]
 				var ferite: Dictionary = Combattimento.applica_danno(dadi, bersaglio, punti)
 				_scrivi("danno", "%s subisce %d danni" % [bersaglio.nome, ferite["danno"]], {"chi": bersaglio.nome, "esito": ferite})
+		if e.has("fortuna_gruppo"):
+			var g: Dictionary = Prove.tiro_fortuna_gruppo(dadi, gruppo.filter(func(m): return not m.morto))
+			_scrivi("tiro", "Tiro Fortuna di gruppo (%s): %d su %d" % [g["chi"], g["tiro"], g["valore"]], {"chi": g["chi"], "prova": g})
+			applica(e["fortuna_gruppo"].get("successo" if g["riuscito"] else "fallimento", []), inv)
 		if e.has("orologio"):
 			_avanza_orologio(e["orologio"][0], int(e["orologio"][1]), inv)
 		if e.has("sposta"):
 			for bersaglio in _bersagli(e.get("chi", "presenti"), inv):
 				posizioni[bersaglio.nome] = e["sposta"]
+			_scrivi("spostamento", luogo(e["sposta"]).get("nome", e["sposta"]), {"luogo": e["sposta"]})
+			if not visitati.has(e["sposta"]) and luogo(e["sposta"]).has("descrizione"):
+				_scrivi("narrazione", luogo(e["sposta"])["descrizione"], {"luogo": e["sposta"]})
 			visitati[e["sposta"]] = true
 		if e.has("tempo"):
 			minuti += int(e["tempo"])
@@ -406,6 +437,57 @@ func _scrivi(tipo: String, testo: String, extra: Dictionary = {}) -> void:
 	var voce := {"tipo": tipo, "testo": testo, "minuti": minuti}
 	voce.merge(extra)
 	diario.append(voce)
+
+
+# --- Controllo di un'avventura ------------------------------------------
+
+## Cerca riferimenti rotti in un'avventura: luoghi, indizi, orologi e finali
+## citati ma non definiti. Restituisce l'elenco dei problemi trovati.
+static func controlla(a: Dictionary) -> Array:
+	var problemi: Array = []
+	var luoghi: Dictionary = a.get("luoghi", {})
+	var id_finali: Array = []
+	for f in a.get("finali", []):
+		id_finali.append(f.get("id", ""))
+	if not luoghi.has(a.get("inizio", {}).get("luogo", "")):
+		problemi.append("Luogo iniziale non definito")
+	for id in luoghi:
+		for u in luoghi[id].get("uscite", []):
+			if not luoghi.has(u.get("verso", "")):
+				problemi.append("Uscita da %s verso un luogo che non esiste: %s" % [id, u.get("verso", "")])
+	var visti: Dictionary = {}
+	for az in a.get("azioni", []):
+		var id_azione: String = az.get("id", "")
+		if visti.has(id_azione):
+			problemi.append("Azione doppia: %s" % id_azione)
+		visti[id_azione] = true
+		if az.get("luogo", "") != "" and not luoghi.has(az["luogo"]):
+			problemi.append("Azione %s in un luogo che non esiste: %s" % [id_azione, az["luogo"]])
+		for ramo in az.get("esiti", {}):
+			_controlla_effetti(a, az["esiti"][ramo], "azione " + id_azione, problemi, luoghi, id_finali)
+	for ev in a.get("eventi", []):
+		_controlla_effetti(a, ev.get("effetti", []), "evento " + ev.get("id", ""), problemi, luoghi, id_finali)
+	for id in a.get("orologi", {}):
+		for passo in a["orologi"][id].get("passi", {}):
+			_controlla_effetti(a, a["orologi"][id]["passi"][passo], "orologio " + id, problemi, luoghi, id_finali)
+	return problemi
+
+
+static func _controlla_effetti(a: Dictionary, effetti: Array, dove: String, problemi: Array, luoghi: Dictionary, id_finali: Array) -> void:
+	for e in effetti:
+		if e.has("indizio") and not a.get("indizi", {}).has(e["indizio"]):
+			problemi.append("%s: indizio non definito: %s" % [dove, e["indizio"]])
+		if e.has("orologio") and not a.get("orologi", {}).has(e["orologio"][0]):
+			problemi.append("%s: orologio non definito: %s" % [dove, e["orologio"][0]])
+		if e.has("sposta") and not luoghi.has(e["sposta"]):
+			problemi.append("%s: luogo non definito: %s" % [dove, e["sposta"]])
+		if e.has("finale") and not id_finali.has(e["finale"]):
+			problemi.append("%s: finale non definito: %s" % [dove, e["finale"]])
+		if e.has("scontro") and not a.get("scontri", {}).has(e["scontro"]):
+			problemi.append("%s: scontro non definito: %s" % [dove, e["scontro"]])
+		if e.has("fortuna_gruppo"):
+			for ramo in e["fortuna_gruppo"]:
+				_controlla_effetti(a, e["fortuna_gruppo"][ramo], dove, problemi, luoghi, id_finali)
 
 
 # --- Salvataggio ---------------------------------------------------------

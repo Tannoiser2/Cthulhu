@@ -36,6 +36,7 @@
     {"id": "assalto", "quando": {"tutti": [{"fatto": "cosa_sveglia"}, {"non": {"fatto": "vista"}}]},
       "effetti": [{"testo": "La botola esplode verso l'alto."}, {"scontro": "cosa"}]}
   ],
+  "scontri": {"cosa": {"nome": "La cosa della cantina"}},
   "finali": [
     {"id": "fuga", "condizione": {"tutti": [{"fatto": "vista"}, {"luogo": "cortile"}]}, "testo": "Fuori, all'aria, giurate di non tornare."}
   ]

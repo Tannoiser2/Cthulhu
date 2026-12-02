@@ -16,7 +16,8 @@ il programma fa da Master. Client in Godot 4.7, pensato per GitHub Pages e iPad.
 1. [x] Motore delle regole a d100 con prove automatiche
 2. [ ] Il Faro Senza Luce in solitaria, due investigatori, a pulsanti
    - [x] Motore dell'avventura: luoghi, azioni, indizi, orologi, eventi, finali
-   - [ ] Conversione del Faro (nel repository privato)
+   - [x] Conversione del Faro (nel repository privato)
+   - [ ] Scontri collegati all'avventura
    - [ ] Interfaccia per iPad
 3. [ ] Custode IA sul Mac per il testo libero
 4. [ ] Firebase e stanze con piu' giocatori
@@ -43,6 +44,14 @@ eventi, finali, tiro forzato e Fortuna in sospeso, salvataggio. Il formato e'
 mostrato da `prove/dati/avventura_di_prova.json`, un'avventura originale.
 
 ## Prove
+
+Per controllare un'avventura e giocarla a caso molte volte:
+
+```
+godot --headless --path . -s strumenti/prova_avventura.gd -- /percorso/avventura.json 400
+```
+
+Per le prove del motore:
 
 ```
 godot --headless --path . --import

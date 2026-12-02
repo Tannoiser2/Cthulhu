@@ -19,6 +19,7 @@ func _init() -> void:
 	_prove_fuoco_e_ferite()
 	_prove_armatura()
 	_prove_partita()
+	_prove_controllo()
 	print("\nProve eseguite: %d, fallite: %d" % [_fatte, _fallite])
 	quit(1 if _fallite > 0 else 0)
 
@@ -448,3 +449,24 @@ func _prove_partita() -> void:
 	uguale(q.orologi["cosa"], 4, "dopo il caricamento l'orologio prosegue")
 	uguale(q.scontro_richiesto, "cosa", "orologio pieno: scatta lo scontro")
 	uguale(d.coda_vuota(), true, "_prove_partita (orologio): tutti i dadi preparati sono stati usati")
+
+
+func _prove_controllo() -> void:
+	uguale(Partita.controlla(_avventura()).size(), 0, "l'avventura di prova non ha riferimenti rotti")
+	var rotta: Dictionary = _avventura()
+	rotta["luoghi"]["cucina"]["uscite"].append({"verso": "soffitta"})
+	rotta["azioni"][0]["esiti"]["successo"].append({"indizio": "inesistente"})
+	uguale(Partita.controlla(rotta).size(), 2, "il controllo trova uscita e indizio rotti")
+	var d := Dadi.new(1)
+	var medico: Investigatore = _inv({"nome": "Ada", "professione": "Medico"})
+	var p: Partita = Partita.nuova(_avventura(), _amb, [medico], d)
+	uguale(p.valuta({"professione": "Medico"}, medico), true, "condizione sulla professione")
+	uguale(p.valuta({"professione": "Pittore"}, medico), false, "professione assente")
+	uguale(p.valuta({"abilita_almeno": ["Primo Soccorso", 40]}, medico), true, "condizione su un valore di abilita'")
+	uguale(p.valuta({"abilita_almeno": ["Primo Soccorso", 41]}, medico), false, "abilita' insufficiente")
+	uguale(p.valuta({"qualcuno_in": ["cortile", "cantina"]}), true, "qualcuno e' nel cortile")
+	uguale(p.valuta({"tutti_in": ["cucina", "cantina"]}), false, "non tutti sono dentro")
+	d.prepara([5, 3])
+	p.applica([{"fortuna_gruppo": {"successo": [{"fatto": "fortunati"}], "fallimento": [{"fatto": "sfortunati"}]}}], medico)
+	uguale(p.fatti.has("fortunati"), true, "Fortuna di gruppo riuscita: ramo del successo")
+	uguale(d.coda_vuota(), true, "_prove_controllo: tutti i dadi preparati sono stati usati")
