@@ -52,18 +52,23 @@ jobs:
           git add -A
           git commit -q -m "Pubblicazione da ${GITHUB_SHA}"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" gh-pages
-      # Se nelle impostazioni la sorgente di Pages e' "GitHub Actions", il sito
-      # si pubblica da qui; se e' il ramo gh-pages, basta il passo precedente.
       - name: Prepara il pacchetto per Pages
         run: rm -rf export/web/.git
       - uses: actions/upload-pages-artifact@v3
         with:
           path: export/web
+  # Se nelle impostazioni la sorgente di Pages e' "GitHub Actions", il sito si
+  # pubblica da qui; se e' il ramo gh-pages, basta il lavoro precedente.
+  diretta:
+    needs: pubblica
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    environment:
+      name: github-pages
+      url: ${{ steps.pubblicazione.outputs.page_url }}
+    steps:
       - name: Pubblica con GitHub Actions
         id: pubblicazione
-        continue-on-error: true
         uses: actions/deploy-pages@v4
-      - name: Esito
-        run: |
-          echo "Esito della pubblicazione diretta: ${{ steps.pubblicazione.outcome }}"
-          echo "Indirizzo: ${{ steps.pubblicazione.outputs.page_url }}"
+      - name: Indirizzo
+        run: echo "Sito pubblicato a ${{ steps.pubblicazione.outputs.page_url }}"
