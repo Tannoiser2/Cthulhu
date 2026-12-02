@@ -18,10 +18,25 @@ il programma fa da Master. Client in Godot 4.7, pensato per GitHub Pages e iPad.
    - [x] Motore dell'avventura: luoghi, azioni, indizi, orologi, eventi, finali
    - [x] Conversione del Faro (nel repository privato)
    - [x] Scontri collegati all'avventura: la partita arriva ai finali
-   - [ ] Interfaccia per iPad
+   - [x] Interfaccia per iPad (da provare su un iPad vero)
 3. [ ] Custode IA sul Mac per il testo libero
 4. [ ] Firebase e stanze con piu' giocatori
 5. [ ] Secondo scenario e registro di campagna
+
+## Giocare sul proprio computer
+
+1. Dal repository privato GURPS-custode:
+   `python3 strumenti/installa.py /percorso/IlFaroSenzaLuce.pdf /percorso/GURPS`
+   Copia l'avventura e ritaglia le mappe in `avventure_private/`, che Git ignora.
+2. Apri il progetto con Godot 4.7 e premi Avvia.
+
+Senza avventure private resta giocabile solo la piccola avventura di prova.
+
+Per controllare l'impaginazione a una data risoluzione:
+
+```
+godot --path . --resolution 1024x768 -- --schermate=/cartella/delle/immagini
+```
 
 ## Motore delle regole
 

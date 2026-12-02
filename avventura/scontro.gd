@@ -361,7 +361,7 @@ func _fuggi(inv: Investigatore) -> void:
 func _caduta(c: Investigatore) -> void:
 	if not c.puo_agire():
 		avvinghiati.erase(c.nome)
-		_nota("%s e' a terra" % c.nome)
+		_nota("%s è a terra" % c.nome)
 
 
 func _arma(inv: Investigatore, id_arma: String) -> Dictionary:

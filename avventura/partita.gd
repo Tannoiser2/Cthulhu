@@ -371,7 +371,7 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 				if speciali.has(bersaglio.professione):
 					formula = speciali[bersaglio.professione]
 				var s: Dictionary = Sanita.tiro(dadi, bersaglio, formula, ambientazione)
-				_scrivi("sanita", "Tiro Sanita' di %s: %d su %d, perde %d" % [bersaglio.nome, s["tiro"], s["san_prima"], s["perdita"]], {"chi": bersaglio.nome, "esito": s})
+				_scrivi("sanita", "Tiro Sanità di %s: %d su %d, perde %d" % [bersaglio.nome, s["tiro"], s["san_prima"], s["perdita"]], {"chi": bersaglio.nome, "esito": s})
 		if e.has("danno"):
 			for bersaglio in _bersagli(e.get("chi", "attivo"), inv):
 				var punti: int = dadi.tira(e["danno"])["totale"]

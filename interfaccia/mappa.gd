@@ -1,0 +1,225 @@
+class_name MappaVista
+extends Control
+## Mappa con segnaposti toccabili. Si sposta trascinando con un dito o col
+## mouse, si ingrandisce pizzicando con due dita, con la rotella o col gesto
+## del trackpad.
+
+signal luogo_scelto(id: String)
+
+const DIAMETRO := 44.0
+const ZOOM_MINIMO := 0.5
+const ZOOM_MASSIMO := 4.0
+
+var _contenuto: Control
+var _immagine: TextureRect
+var _dimensione := Vector2(400, 400)
+var _zoom: float = 1.0
+var _tocchi: Dictionary = {}
+var _trascinato: float = 0.0
+var _da_adattare: bool = true
+
+
+func _init() -> void:
+	clip_contents = true
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	_contenuto = Control.new()
+	_contenuto.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_contenuto)
+	_immagine = TextureRect.new()
+	_immagine.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_immagine.stretch_mode = TextureRect.STRETCH_SCALE
+	_immagine.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_contenuto.add_child(_immagine)
+	resized.connect(func(): _da_adattare = true; queue_redraw())
+
+
+## segnaposti: [{id, nome, pos: Vector2 tra 0 e 1, stato: "qui"|"uscita"|"visto"}]
+## pedine: [{sigla, colore, luogo}]
+func mostra(immagine: Texture2D, segnaposti: Array, pedine: Array, etichette: String = "sotto") -> void:
+	var nuova: Vector2 = immagine.get_size() if immagine != null else Vector2(400, 400)
+	if nuova != _dimensione or _immagine.texture != immagine:
+		_da_adattare = true
+	_dimensione = nuova
+	_immagine.texture = immagine
+	_immagine.size = _dimensione
+	_contenuto.size = _dimensione
+	for figlio in _contenuto.get_children():
+		if figlio != _immagine:
+			_contenuto.remove_child(figlio)
+			figlio.queue_free()
+	var centri: Dictionary = {}
+	for s in segnaposti:
+		var centro: Vector2 = Vector2(s["pos"]) * _dimensione
+		centri[s["id"]] = centro
+		_fissa(_segnaposto(s, centro), centro)
+		_fissa(_etichetta(s, centro, etichette), centro)
+	var contati: Dictionary = {}
+	for p in pedine:
+		if not centri.has(p["luogo"]):
+			continue
+		var n: int = contati.get(p["luogo"], 0)
+		contati[p["luogo"]] = n + 1
+		# Le pedine stanno dal lato opposto all'etichetta.
+		var scarto := Vector2(DIAMETRO * 0.5 + 4 + n * 30, -14) if etichette == "sinistra" else Vector2(-DIAMETRO * 0.5 - 30 - n * 30, -14)
+		_fissa(_pedina(p, centri[p["luogo"]] + scarto), centri[p["luogo"]])
+	if _da_adattare:
+		_adatta()
+	_riscala()
+
+
+## Aggiunge un elemento ricordando il suo centro e lo scarto da esso.
+func _fissa(nodo: Control, centro: Vector2) -> void:
+	nodo.set_meta("centro", centro)
+	nodo.set_meta("scarto", nodo.position - centro)
+	_contenuto.add_child(nodo)
+
+
+## Segnaposti, etichette e pedine non si rimpiccioliscono con la mappa:
+## restano grandi abbastanza da toccare.
+func _riscala() -> void:
+	var inverso: float = 1.0 / maxf(_zoom, 0.01)
+	for figlio in _contenuto.get_children():
+		if figlio.has_meta("centro"):
+			figlio.scale = Vector2(inverso, inverso)
+			figlio.position = Vector2(figlio.get_meta("centro")) + Vector2(figlio.get_meta("scarto")) * inverso
+
+
+func _segnaposto(s: Dictionary, centro: Vector2) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.size = Vector2(DIAMETRO, DIAMETRO)
+	b.position = centro - b.size * 0.5
+	b.tooltip_text = s["nome"]
+	var fondo: Color = Color("1a2529")
+	var bordo: Color = Stile.TESTO
+	if s["stato"] == "qui":
+		fondo = Stile.ACCENTO
+		bordo = Stile.SU_ACCENTO
+	elif s["stato"] == "visto":
+		fondo = Color("1a2529", 0.6)
+		bordo = Stile.BORDO_CHIARO
+	for stato in ["normal", "hover", "pressed", "disabled"]:
+		var stile: StyleBoxFlat = Stile.riquadro(fondo.lightened(0.1) if stato == "hover" else fondo, bordo, int(DIAMETRO * 0.5), 3)
+		b.add_theme_stylebox_override(stato, stile)
+	b.disabled = s["stato"] != "uscita"
+	b.mouse_filter = Control.MOUSE_FILTER_PASS
+	var id_luogo: String = s["id"]
+	b.pressed.connect(func(): if _trascinato < 12.0: luogo_scelto.emit(id_luogo))
+	return b
+
+
+func _etichetta(s: Dictionary, centro: Vector2, dove: String) -> Control:
+	var l := Label.new()
+	l.text = s["nome"]
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_size_override("font_size", 13)
+	l.add_theme_color_override("font_color", Stile.SU_ACCENTO if s["stato"] == "qui" else Stile.TESTO)
+	var fondo := Stile.riquadro(Stile.ACCENTO if s["stato"] == "qui" else Color("0b1113", 0.85), Color(0, 0, 0, 0), 4, 0)
+	fondo.set_content_margin_all(3)
+	fondo.content_margin_left = 7
+	fondo.content_margin_right = 7
+	l.add_theme_stylebox_override("normal", fondo)
+	l.reset_size()
+	var misura: Vector2 = l.get_minimum_size()
+	if dove == "destra":
+		l.position = centro + Vector2(DIAMETRO * 0.5 + 6, -misura.y * 0.5)
+	elif dove == "sinistra":
+		l.position = centro + Vector2(-DIAMETRO * 0.5 - 6 - misura.x, -misura.y * 0.5)
+	else:
+		l.position = centro + Vector2(-misura.x * 0.5, DIAMETRO * 0.5 + 3)
+	return l
+
+
+func _pedina(p: Dictionary, dove: Vector2) -> Control:
+	var l := Label.new()
+	l.text = p["sigla"]
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 12)
+	l.add_theme_color_override("font_color", Color.WHITE)
+	l.add_theme_stylebox_override("normal", Stile.riquadro(p["colore"], Stile.TESTO, 14, 2))
+	l.custom_minimum_size = Vector2(28, 28)
+	l.size = Vector2(28, 28)
+	l.position = dove
+	return l
+
+
+## Porta tutta la mappa dentro la vista.
+func _adatta() -> void:
+	if size.x <= 0 or size.y <= 0:
+		return
+	_da_adattare = false
+	_zoom = minf(size.x / _dimensione.x, size.y / _dimensione.y)
+	_contenuto.scale = Vector2(_zoom, _zoom)
+	_contenuto.position = (size - _dimensione * _zoom) * 0.5
+	_riscala()
+
+
+func _draw() -> void:
+	if _da_adattare:
+		_adatta()
+
+
+func _gui_input(evento: InputEvent) -> void:
+	if evento is InputEventScreenTouch:
+		if evento.pressed:
+			_tocchi[evento.index] = evento.position
+			if _tocchi.size() == 1:
+				_trascinato = 0.0
+		else:
+			_tocchi.erase(evento.index)
+	elif evento is InputEventScreenDrag:
+		if _tocchi.size() >= 2 and _tocchi.has(evento.index):
+			# Pizzico: il rapporto tra le distanze prima e dopo da' lo zoom.
+			var altro: Vector2 = Vector2.ZERO
+			for indice in _tocchi:
+				if indice != evento.index:
+					altro = _tocchi[indice]
+			var prima: float = _tocchi[evento.index].distance_to(altro)
+			var dopo: float = evento.position.distance_to(altro)
+			if prima > 1.0:
+				_ingrandisci(dopo / prima, (evento.position + altro) * 0.5)
+			_trascinato += 100.0
+		elif _tocchi.size() <= 1:
+			_sposta(evento.relative)
+		_tocchi[evento.index] = evento.position
+	elif evento is InputEventMouseButton:
+		if evento.pressed and evento.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_ingrandisci(1.12, evento.position)
+		elif evento.pressed and evento.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_ingrandisci(1.0 / 1.12, evento.position)
+		elif evento.button_index == MOUSE_BUTTON_LEFT and evento.pressed:
+			_trascinato = 0.0
+	elif evento is InputEventMouseMotion:
+		if evento.button_mask & MOUSE_BUTTON_MASK_LEFT and _tocchi.is_empty():
+			_sposta(evento.relative)
+	elif evento is InputEventMagnifyGesture:
+		_ingrandisci(evento.factor, evento.position)
+	elif evento is InputEventPanGesture:
+		_sposta(-evento.delta * 12.0)
+
+
+func _sposta(di: Vector2) -> void:
+	_trascinato += di.length()
+	_contenuto.position += di
+	_limita()
+
+
+func _ingrandisci(fattore: float, attorno: Vector2) -> void:
+	var minimo: float = minf(size.x / _dimensione.x, size.y / _dimensione.y) * ZOOM_MINIMO
+	var nuovo: float = clampf(_zoom * fattore, minimo, ZOOM_MASSIMO)
+	var punto: Vector2 = (attorno - _contenuto.position) / _zoom
+	_zoom = nuovo
+	_contenuto.scale = Vector2(_zoom, _zoom)
+	_contenuto.position = attorno - punto * _zoom
+	_riscala()
+	_limita()
+
+
+## La mappa non puo' uscire del tutto dalla vista.
+func _limita() -> void:
+	var estesa: Vector2 = _dimensione * _zoom
+	var bordo: Vector2 = size * 0.25
+	_contenuto.position.x = clampf(_contenuto.position.x, bordo.x - estesa.x, size.x - bordo.x)
+	_contenuto.position.y = clampf(_contenuto.position.y, bordo.y - estesa.y, size.y - bordo.y)
