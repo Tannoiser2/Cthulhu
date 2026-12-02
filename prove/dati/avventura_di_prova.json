@@ -1,0 +1,42 @@
+{
+  "id": "prova",
+  "titolo": "La cantina (avventura di prova, originale)",
+  "inizio": {"luogo": "cortile", "ora": "21:00", "testo": "Il cortile e' buio e silenzioso."},
+  "luoghi": {
+    "cortile": {"nome": "Cortile", "uscite": [{"verso": "cucina", "minuti": 2}]},
+    "cucina": {"nome": "Cucina", "descrizione": "Una cucina fredda, con una botola nel pavimento.",
+      "uscite": [{"verso": "cortile", "minuti": 2}, {"verso": "cantina", "minuti": 1, "condizione": {"fatto": "botola_aperta"}}]},
+    "cantina": {"nome": "Cantina", "descrizione": "Scale umide scendono nel buio.", "uscite": [{"verso": "cucina", "minuti": 1}]}
+  },
+  "indizi": {
+    "graffi": {"titolo": "Graffi sulla botola", "testo": "Qualcosa ha graffiato il legno dall'interno."},
+    "recenti": {"titolo": "Graffi recenti", "testo": "Le schegge sono ancora chiare: e' successo oggi."},
+    "peli": {"titolo": "Peli grigi", "testo": "Tra le schegge ci sono peli ispidi."},
+    "diario": {"titolo": "Diario del custode", "testo": "L'ultima pagina parla di rumori sotto il pavimento."}
+  },
+  "azioni": [
+    {"id": "esamina_botola", "luogo": "cucina", "etichetta": "Esamina la botola", "minuti": 5,
+      "prova": {"abilita": ["Individuare", "Seguire Tracce"]},
+      "esiti": {"successo": [{"indizio": "graffi"}], "arduo": [{"indizio": "recenti"}], "estremo": [{"indizio": "peli"}],
+        "fallimento": [{"testo": "Non noti nulla di strano."}]}},
+    {"id": "apri_botola", "luogo": "cucina", "etichetta": "Forza la botola", "minuti": 3, "ritentabile": true,
+      "prova": {"abilita": ["FOR"], "difficolta": "arduo"},
+      "esiti": {"successo": [{"fatto": "botola_aperta"}, {"testo": "La botola cede."}],
+        "fallimento": [{"testo": "La botola non si muove."}], "disastro": [{"orologio": ["cosa", 2]}]}},
+    {"id": "leggi_diario", "luogo": "cucina", "etichetta": "Leggi il diario sul tavolo", "minuti": 10,
+      "esiti": {"sempre": [{"indizio": "diario"}, {"oggetto": "Diario"}]}},
+    {"id": "guarda_buio", "luogo": "cantina", "etichetta": "Illumina il fondo", "condizione": {"oggetto": "Torcia"},
+      "esiti": {"sempre": [{"sanita": "1/1D6", "sanita_per": {"Medico": "0/1D3"}}, {"fatto": "vista"}]}}
+  ],
+  "orologi": {
+    "cosa": {"nome": "La cosa si sveglia", "massimo": 4, "ogni_minuti": 10,
+      "passi": {"2": [{"testo": "Un tonfo sordo sotto il pavimento."}], "4": [{"fatto": "cosa_sveglia"}]}}
+  },
+  "eventi": [
+    {"id": "assalto", "quando": {"tutti": [{"fatto": "cosa_sveglia"}, {"non": {"fatto": "vista"}}]},
+      "effetti": [{"testo": "La botola esplode verso l'alto."}, {"scontro": "cosa"}]}
+  ],
+  "finali": [
+    {"id": "fuga", "condizione": {"tutti": [{"fatto": "vista"}, {"luogo": "cortile"}]}, "testo": "Fuori, all'aria, giurate di non tornare."}
+  ]
+}

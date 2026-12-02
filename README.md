@@ -15,6 +15,9 @@ il programma fa da Master. Client in Godot 4.7, pensato per GitHub Pages e iPad.
 
 1. [x] Motore delle regole a d100 con prove automatiche
 2. [ ] Il Faro Senza Luce in solitaria, due investigatori, a pulsanti
+   - [x] Motore dell'avventura: luoghi, azioni, indizi, orologi, eventi, finali
+   - [ ] Conversione del Faro (nel repository privato)
+   - [ ] Interfaccia per iPad
 3. [ ] Custode IA sul Mac per il testo libero
 4. [ ] Firebase e stanze con piu' giocatori
 5. [ ] Secondo scenario e registro di campagna
@@ -31,6 +34,13 @@ In `regole/`, senza interfaccia, guidato da `ambientazioni/cthulhu_7e.json`:
 
 Le regole seguono le Regole Introduttive della 7a edizione, piu' la spesa
 di Fortuna prevista dal Faro.
+
+## Motore dell'avventura
+
+`avventura/partita.gd` fa girare un'avventura descritta in JSON: movimento tra
+luoghi, azioni con prova e gradi cumulativi, indizi, orologi degli antagonisti,
+eventi, finali, tiro forzato e Fortuna in sospeso, salvataggio. Il formato e'
+mostrato da `prove/dati/avventura_di_prova.json`, un'avventura originale.
 
 ## Prove
 

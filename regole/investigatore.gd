@@ -18,6 +18,7 @@ var fortuna: int = 0
 var movimento: int = 8
 var bonus_danno: String = "0"
 var struttura: int = 0
+var armatura: int = 0
 var ferita_grave: bool = false
 var svenuto: bool = false
 var morente: bool = false
@@ -61,6 +62,7 @@ static func crea(dati: Dictionary, ambientazione: Ambientazione = null) -> Inves
 	var derivati: Dictionary = bonus_danno_e_struttura(inv.car("FOR") + tag)
 	inv.bonus_danno = str(dati.get("bonus_danno", derivati["bonus_danno"]))
 	inv.struttura = int(dati.get("struttura", derivati["struttura"]))
+	inv.armatura = int(dati.get("armatura", 0))
 	inv.oggetti = dati.get("oggetti", []).duplicate()
 	return inv
 
@@ -138,7 +140,7 @@ func in_dizionario() -> Dictionary:
 		"pf": pf, "pf_max": pf_max, "san": san, "san_iniziale": san_iniziale,
 		"san_inizio_giorno": san_inizio_giorno, "san_persa_giorno": san_persa_giorno,
 		"pm": pm, "pm_max": pm_max, "fortuna": fortuna, "movimento": movimento,
-		"bonus_danno": bonus_danno, "struttura": struttura,
+		"bonus_danno": bonus_danno, "struttura": struttura, "armatura": armatura,
 		"ferita_grave": ferita_grave, "svenuto": svenuto, "morente": morente, "morto": morto,
 		"follia_temporanea": follia_temporanea, "follia_indefinita": follia_indefinita,
 		"follia_permanente": follia_permanente, "episodio": episodio,
