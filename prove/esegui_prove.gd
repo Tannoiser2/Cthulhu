@@ -20,6 +20,7 @@ func _init() -> void:
 	_prove_armatura()
 	_prove_partita()
 	_prove_controllo()
+	_prove_scontro()
 	print("\nProve eseguite: %d, fallite: %d" % [_fatte, _fallite])
 	quit(1 if _fallite > 0 else 0)
 
@@ -470,3 +471,100 @@ func _prove_controllo() -> void:
 	p.applica([{"fortuna_gruppo": {"successo": [{"fatto": "fortunati"}], "fallimento": [{"fatto": "sfortunati"}]}}], medico)
 	uguale(p.fatti.has("fortunati"), true, "Fortuna di gruppo riuscita: ramo del successo")
 	uguale(d.coda_vuota(), true, "_prove_controllo: tutti i dadi preparati sono stati usati")
+
+
+func _partita_con_scontro(d: Dadi, extra: Dictionary) -> Partita:
+	var inv: Investigatore = _inv(extra)
+	var p: Partita = Partita.nuova(_avventura(), _amb, [inv], d)
+	p.scontro_richiesto = "cosa"
+	return p
+
+
+func _prove_scontro() -> void:
+	# Mischia con randello, spina avvelenata, vittoria.
+	var d := Dadi.new(1)
+	var p: Partita = _partita_con_scontro(d, {"nome": "Ada", "oggetti": ["Randello"]})
+	var ada: Investigatore = p.gruppo[0]
+	uguale(p.azioni_disponibili(ada).size(), 0, "durante uno scontro l'esplorazione e' ferma")
+	var s: Scontro = Scontro.avvia(p, "cosa")
+	uguale(s.creature.size(), 1, "una creatura per investigatore")
+	uguale(s.creature[0].armatura, 2, "la creatura ha la sua armatura")
+	uguale(s.attesa, {"tipo": "turno", "chi": "Ada"}, "DES 60 contro 40: tocca ad Ada")
+	uguale(s.opzioni().filter(func(o): return o.get("mirato", false)).size(), 0, "senza l'indizio niente colpi mirati")
+	uguale(s.opzioni().has({"azione": "attacca", "bersaglio": "Cosa 1", "arma": "Randello"}), true, "il randello e' tra le armi")
+	# Ada: 20 (Arduo); la cosa contrattacca con 90; danno 4+2-2; COS della cosa 30.
+	# Spina: 20 riesce; Ada schiva con penalita' (15 e 65: vale 65); COS 40 non basta; 1D6+1 = 4.
+	d.prepara([10, 2, 10, 9, 4, 2, 10, 3, 10, 2, 5, 1, 6, 10, 4, 3])
+	s.scegli({"azione": "attacca", "bersaglio": "Cosa 1", "arma": "Randello"})
+	uguale(s.creature[0].pf, 2, "6 danni meno 2 di armatura")
+	uguale(s.veleno["Ada"], 3, "veleno: 4 round, uno gia' passato")
+	uguale(s.numero_round, 2, "secondo round")
+	uguale(s.penalita_di(ada, false), 1, "il veleno da' un dado penalita'")
+	# Ada con penalita' (10 e 20: vale 20); la cosa 90; danno 6+4-2 = 8: morta sul colpo.
+	d.prepara([10, 1, 2, 10, 9, 6, 4])
+	s.scegli({"azione": "attacca", "bersaglio": "Cosa 1", "arma": "Randello"})
+	uguale(s.finito, true, "scontro finito")
+	uguale(s.esito, "vittoria", "vittoria")
+	uguale(p.scontro_richiesto, "", "la partita riprende")
+	uguale(p.fatti.has("cosa_morta"), true, "effetti della vittoria applicati")
+	uguale(d.coda_vuota(), true, "_prove_scontro (mischia): tutti i dadi preparati sono stati usati")
+	# Morso, avvinghiare, liberarsi, contrattacco, fuga.
+	d = Dadi.new(1)
+	p = _partita_con_scontro(d, {"nome": "Ada", "caratteristiche": {"FOR": 60, "COS": 50, "TAG": 70, "DES": 30, "FAS": 50, "INT": 70, "POT": 60, "IST": 80}})
+	ada = p.gruppo[0]
+	p.indizi["graffi"] = {"chi": "Ada", "minuti": 0}
+	# La cosa agisce per prima: spina 90 mancata, Ada tira comunque Schivare (90).
+	d.prepara([10, 9, 10, 9])
+	s = Scontro.avvia(p, "cosa")
+	uguale(s.attesa["tipo"], "turno", "dopo la spina tocca ad Ada")
+	s.scegli({"azione": "passa"})
+	uguale(s.attesa, {"tipo": "risposta", "chi": "Ada", "attaccante": "Cosa 1"}, "la cosa morde: Ada deve rispondere")
+	uguale(s.opzioni().size(), 2, "schivata o contrattacco a mani nude")
+	# Morso 08 (Estremo), schivata 90; danno normale 1D3 = 2; poi e' avvinghiata.
+	d.prepara([8, 10, 10, 9, 2])
+	s.scegli({"risposta": Combattimento.SCHIVATA})
+	uguale(ada.pf, 10, "morso Estremo ma danno normale: 2")
+	uguale(s.avvinghiati.get("Cosa 1", ""), "Ada", "la cosa e' avvinghiata ad Ada")
+	uguale(s.opzioni().has({"azione": "fuggi"}), false, "chi e' avvinghiato non puo' fuggire")
+	# FOR 60, soglia Ardua 30: 20 riesce.
+	d.prepara([10, 2])
+	s.scegli({"azione": "libera", "creatura": "Cosa 1"})
+	uguale(s.avvinghiati.is_empty(), true, "liberata")
+	uguale(s.attesa["tipo"], "risposta", "nuovo round: la cosa attacca ancora")
+	# La cosa 90; Ada contrattacca con 30: 3+4-2 = 5 danni; COS della cosa 20.
+	d.prepara([10, 9, 10, 3, 3, 4, 10, 2])
+	s.scegli({"risposta": Combattimento.CONTRATTACCO, "arma": "disarmato"})
+	uguale(s.creature[0].pf, 1, "il contrattacco ferisce la cosa")
+	# Fuga: DES 30 con 10 (Arduo) contro 90.
+	d.prepara([10, 1, 10, 9])
+	s.scegli({"azione": "fuggi"})
+	uguale(s.esito, "fuga", "fuga riuscita")
+	uguale(p.luogo_di(ada), "cortile", "chi fugge arriva nel luogo indicato")
+	uguale(p.fatti.has("fuggiti"), true, "effetti della fuga applicati")
+	uguale(d.coda_vuota(), true, "_prove_scontro (morso): tutti i dadi preparati sono stati usati")
+	# Arma da fuoco e colpo mirato che ignora l'armatura.
+	d = Dadi.new(1)
+	p = _partita_con_scontro(d, {"nome": "Ada", "oggetti": ["Pistola"]})
+	ada = p.gruppo[0]
+	p.indizi["peli"] = {"chi": "Ada", "minuti": 0}
+	s = Scontro.avvia(p, "cosa")
+	uguale(s.opzioni().has({"azione": "spara", "bersaglio": "Cosa 1", "arma": "Pistola", "colpi": 2, "mirato": true}), true, "due colpi mirati possibili")
+	uguale(s.opzioni().has({"azione": "spara", "bersaglio": "Cosa 1", "arma": "Pistola", "colpi": 3}), false, "non tre: restano due proiettili")
+	# Mirato: penalita' (10 e 20: vale 20), 5 danni senza armatura; COS della cosa 90: sviene.
+	d.prepara([10, 1, 2, 5, 10, 9])
+	s.scegli({"azione": "spara", "bersaglio": "Cosa 1", "arma": "Pistola", "colpi": 1, "mirato": true})
+	uguale(s.creature[0].pf, 1, "il colpo mirato ignora l'armatura")
+	uguale(s.esito, "vittoria", "creatura svenuta: vittoria")
+	uguale(p.munizioni["Ada|Pistola"], 1, "un proiettile consumato")
+	# Sconfitta: l'investigatore cade, scatta il finale.
+	d = Dadi.new(1)
+	p = _partita_con_scontro(d, {"nome": "Ada", "pf": 1, "caratteristiche": {"FOR": 60, "COS": 50, "TAG": 70, "DES": 30, "FAS": 50, "INT": 70, "POT": 60, "IST": 80}})
+	p.indizi["graffi"] = {"chi": "Ada", "minuti": 0}
+	d.prepara([10, 9, 10, 9])
+	s = Scontro.avvia(p, "cosa")
+	s.scegli({"azione": "passa"})
+	d.prepara([10, 2, 10, 9, 1])
+	s.scegli({"risposta": Combattimento.SCHIVATA})
+	uguale(s.esito, "sconfitta", "tutti a terra: sconfitta")
+	uguale(p.finale, "divorati", "il finale della sconfitta")
+	uguale(d.coda_vuota(), true, "_prove_scontro (fuoco e sconfitta): tutti i dadi preparati sono stati usati")

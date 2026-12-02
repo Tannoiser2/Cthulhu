@@ -74,11 +74,11 @@ static func attacco_mischia(dadi: Dadi, attaccante: Investigatore, difensore: In
 			colpisce = grado_att >= grado_dif
 	if colpisce:
 		var estremo: bool = grado_att >= Prove.ESTREMO
-		var d: int = danno(dadi, arma.get("danno", "1D3"), attaccante.bonus_danno, estremo, arma.get("trafigge", false))
+		var d: int = danno(dadi, arma.get("danno", "1D3"), attaccante.bonus_danno, estremo and opzioni.get("danno_estremo", true), arma.get("trafigge", false))
 		esito["esito"] = "colpito"
 		esito["estremo"] = estremo
-		esito["danno"] = d
-		esito["ferite"] = applica_danno(dadi, difensore, d)
+		esito["ferite"] = applica_danno(dadi, difensore, d, opzioni.get("ignora_armatura", false))
+		esito["danno"] = esito["ferite"]["danno"]
 	elif risposta == SCHIVATA and grado_att > Prove.FALLIMENTO:
 		esito["esito"] = "evitato"
 	elif risposta == CONTRATTACCO and grado_dif > Prove.FALLIMENTO and grado_dif > grado_att:
@@ -148,10 +148,10 @@ static func spara(dadi: Dadi, tiratore: Investigatore, bersaglio: Investigatore,
 			var estremo: bool = r["livello"] >= Prove.ESTREMO
 			# Le armi da fuoco non aggiungono il Bonus al Danno.
 			var d: int = danno(dadi, formula, "0", estremo, arma.get("trafigge", true))
-			colpo["danno"] = d
 			colpo["estremo"] = estremo
-			colpo["ferite"] = applica_danno(dadi, bersaglio, d)
-			totale += d
+			colpo["ferite"] = applica_danno(dadi, bersaglio, d, opzioni.get("ignora_armatura", false))
+			colpo["danno"] = colpo["ferite"]["danno"]
+			totale += colpo["danno"]
 		esiti.append(colpo)
 	return {"colpi": esiti, "danno_totale": totale}
 
@@ -162,9 +162,10 @@ static func gittata_ravvicinata(tiratore: Investigatore) -> float:
 
 
 ## Toglie i Punti Ferita e applica Ferita Grave, svenimento, Morente e morte.
-static func applica_danno(dadi: Dadi, inv: Investigatore, punti: int) -> Dictionary:
-	# L'armatura toglie i suoi punti da ogni colpo.
-	punti = maxi(punti - inv.armatura, 0)
+static func applica_danno(dadi: Dadi, inv: Investigatore, punti: int, ignora_armatura: bool = false) -> Dictionary:
+	# L'armatura toglie i suoi punti da ogni colpo, salvo colpi mirati ai punti deboli.
+	if not ignora_armatura:
+		punti = maxi(punti - inv.armatura, 0)
 	var esito := {"danno": punti, "ferita_grave": false, "tiro_cos": {}, "svenuto": false, "morente": false, "morto": false}
 	if punti <= 0 or inv.morto:
 		return esito

@@ -45,14 +45,24 @@ func _init() -> void:
 			if not p.finale.is_empty():
 				esito = "finale: " + p.finale
 				break
-			# Gli scontri non sono ancora giocati: si annotano e si prosegue,
-			# per misurare che cosa resta raggiungibile.
+			# Gli scontri si giocano con scelte a caso.
 			if not p.scontro_richiesto.is_empty():
-				scontri[p.scontro_richiesto] = scontri.get(p.scontro_richiesto, 0) + 1
-				p.scontro_richiesto = ""
+				var nome_scontro: String = p.scontro_richiesto
+				var s: Scontro = Scontro.avvia(p, nome_scontro)
+				var scelte: int = 0
+				while not s.finito and scelte < 300:
+					scelte += 1
+					var possibili: Array = s.opzioni()
+					s.scegli(possibili[dadi.d(possibili.size()) - 1])
+				var chiave: String = "%s: %s" % [nome_scontro, s.esito if s.finito else "non concluso"]
+				scontri[chiave] = scontri.get(chiave, 0) + 1
+				continue
 			var vivi: Array = gruppo.filter(func(m): return m.puo_agire())
 			if vivi.is_empty():
 				esito = "nessuno in grado di agire"
+				break
+			if p.minuti > 24 * 60:
+				esito = "oltre un giorno di gioco"
 				break
 			var inv: Investigatore = vivi[dadi.d(vivi.size()) - 1]
 			if not p.in_sospeso.is_empty():
@@ -86,7 +96,7 @@ func _init() -> void:
 	for esito in chiusure:
 		print("  %4d  %s" % [chiusure[esito], esito])
 	for id in scontri:
-		print("  %4d  scontro avviato: %s" % [scontri[id], id])
+		print("  %4d  scontro %s" % [scontri[id], id])
 	var mai: int = 0
 	for a in avventura.get("azioni", []):
 		if not azioni_viste.has(a["id"]):

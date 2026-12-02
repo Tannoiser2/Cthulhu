@@ -17,7 +17,7 @@ il programma fa da Master. Client in Godot 4.7, pensato per GitHub Pages e iPad.
 2. [ ] Il Faro Senza Luce in solitaria, due investigatori, a pulsanti
    - [x] Motore dell'avventura: luoghi, azioni, indizi, orologi, eventi, finali
    - [x] Conversione del Faro (nel repository privato)
-   - [ ] Scontri collegati all'avventura
+   - [x] Scontri collegati all'avventura: la partita arriva ai finali
    - [ ] Interfaccia per iPad
 3. [ ] Custode IA sul Mac per il testo libero
 4. [ ] Firebase e stanze con piu' giocatori
@@ -42,6 +42,10 @@ di Fortuna prevista dal Faro.
 luoghi, azioni con prova e gradi cumulativi, indizi, orologi degli antagonisti,
 eventi, finali, tiro forzato e Fortuna in sospeso, salvataggio. Il formato e'
 mostrato da `prove/dati/avventura_di_prova.json`, un'avventura originale.
+
+`avventura/scontro.gd` gioca gli scontri: ordine di DES, risposta a ogni
+attacco, colpi mirati ai punti deboli, spine avvelenate, creature che si
+avvinghiano, munizioni, ritirata. Si ferma ogni volta che serve una scelta.
 
 ## Prove
 

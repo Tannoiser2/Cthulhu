@@ -22,6 +22,7 @@ var diario: Array = []
 var finale: String = ""
 var scontro_richiesto: String = ""
 var in_sospeso: Dictionary = {}
+var munizioni: Dictionary = {}
 var _resto_orologi: Dictionary = {}
 
 
@@ -80,7 +81,7 @@ func uscite(inv: Investigatore) -> Array:
 ## Azioni che il gioco puo' proporre come pulsanti in questo momento.
 func azioni_disponibili(inv: Investigatore) -> Array:
 	var elenco: Array = []
-	if not finale.is_empty() or not in_sospeso.is_empty():
+	if not finale.is_empty() or not in_sospeso.is_empty() or not scontro_richiesto.is_empty():
 		return elenco
 	for a in avventura.get("azioni", []):
 		if a.get("luogo", "") != "" and a["luogo"] != luogo_di(inv):
@@ -98,7 +99,7 @@ func azioni_disponibili(inv: Investigatore) -> Array:
 ## Condizioni: {"fatto": id}, {"indizio": id}, {"luogo": id}, {"visitato": id},
 ## {"minuti_almeno": n}, {"orologio": [id, n]}, {"oggetto": nome},
 ## {"professione": nome}, {"abilita_almeno": [abilita, valore]},
-## {"qualcuno_in": [luoghi]}, {"tutti_in": [luoghi]},
+## {"qualcuno_in": [luoghi]}, {"tutti_in": [luoghi]}, {"qualcuno_attivo": [luoghi]},
 ## {"non": c}, {"tutti": [c...]}, {"uno": [c...]}. Vuota = sempre vera.
 func valuta(c: Dictionary, inv: Investigatore = null) -> bool:
 	if c.is_empty():
@@ -134,6 +135,11 @@ func valuta(c: Dictionary, inv: Investigatore = null) -> bool:
 			if not membro.morto and c["qualcuno_in"].has(posizioni.get(membro.nome, "")):
 				return true
 		return false
+	if c.has("qualcuno_attivo"):
+		for membro in gruppo:
+			if membro.puo_agire() and c["qualcuno_attivo"].has(posizioni.get(membro.nome, "")):
+				return true
+		return false
 	if c.has("tutti_in"):
 		for membro in gruppo:
 			if not membro.morto and not c["tutti_in"].has(posizioni.get(membro.nome, "")):
@@ -161,7 +167,7 @@ func valuta(c: Dictionary, inv: Investigatore = null) -> bool:
 
 ## Sposta l'investigatore; chi e' nello stesso luogo lo segue, se richiesto.
 func muovi(inv: Investigatore, verso: String, con_il_gruppo: bool = true) -> bool:
-	if not finale.is_empty() or not in_sospeso.is_empty():
+	if not finale.is_empty() or not in_sospeso.is_empty() or not scontro_richiesto.is_empty():
 		return false
 	var scelta: Dictionary = {}
 	for u in uscite(inv):
@@ -393,6 +399,16 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 			_chiudi(e["finale"])
 
 
+## Chiude lo scontro in corso e applica gli effetti del suo esito
+## ("vittoria", "sconfitta" o "fuga").
+func chiudi_scontro(esito: String) -> void:
+	var definizione: Dictionary = avventura.get("scontri", {}).get(scontro_richiesto, {})
+	_scrivi("scontro_fine", esito, {"scontro": scontro_richiesto})
+	scontro_richiesto = ""
+	applica(definizione.get(esito, []), null)
+	_controlla_eventi(null)
+
+
 func _bersagli(chi: String, inv: Investigatore) -> Array:
 	if chi == "tutti" or inv == null:
 		return gruppo.filter(func(m): return not m.morto)
@@ -502,6 +518,7 @@ func in_dizionario() -> Dictionary:
 		"resto_orologi": _resto_orologi, "azioni_fatte": azioni_fatte,
 		"eventi_scattati": eventi_scattati, "visitati": visitati,
 		"diario": diario, "finale": finale, "gruppo": schede,
+		"munizioni": munizioni, "scontro_richiesto": scontro_richiesto,
 	}
 
 
@@ -521,6 +538,9 @@ static func da_dizionario(d: Dictionary, dati_avventura: Dictionary, amb: Ambien
 	p.visitati = d.get("visitati", {})
 	p.diario = d.get("diario", [])
 	p.finale = d.get("finale", "")
+	p.scontro_richiesto = d.get("scontro_richiesto", "")
+	for chiave in d.get("munizioni", {}):
+		p.munizioni[chiave] = int(d["munizioni"][chiave])
 	for id in d.get("orologi", {}):
 		p.orologi[id] = int(d["orologi"][id])
 	for id in d.get("resto_orologi", {}):
