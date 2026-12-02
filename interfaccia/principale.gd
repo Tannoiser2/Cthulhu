@@ -124,7 +124,8 @@ func _nuova_partita(percorso: String, seme: int) -> void:
 		gruppo.append(Investigatore.crea(copia, amb))
 	if gruppo.is_empty():
 		for nome in ["Ada", "Bruno"]:
-			gruppo.append(Investigatore.crea({"nome": nome, "caratteristiche": {"FOR": 60, "COS": 55, "TAG": 60, "DES": 60, "FAS": 50, "INT": 65, "POT": 60, "IST": 70}, "fortuna": 50, "oggetti": ["Torcia", "Randello"]}, amb))
+			gruppo.append(Investigatore.crea({"nome": nome, "caratteristiche": {"FOR": 60, "COS": 55, "TAG": 60, "DES": 60, "FAS": 50, "INT": 65, "POT": 60, "IST": 70}, "fortuna": 50, "oggetti": ["Torcia", "Randello"],
+				"abilita": {"Individuare": 55, "Combattere (Rissa)": 50, "Schivare": 40, "Primo Soccorso": 45, "Ascoltare": 40, "Seguire Tracce": 30}}, amb))
 	partita = Partita.nuova(dati, amb, gruppo, dadi)
 	attivo = 0
 	pagine = [_testo_voci(0)]

@@ -381,7 +381,7 @@ func _prove_partita() -> void:
 	var b: Investigatore = _inv({"nome": "Bruno"})
 	var p: Partita = Partita.nuova(_avventura(), _amb, [a, b], d)
 	uguale(p.ora(), "21:00", "ora di inizio")
-	uguale(p.diario[0]["testo"], "Il cortile e' buio e silenzioso.", "testo iniziale nel diario")
+	uguale(p.diario[0]["testo"], "Il cortile è buio e silenzioso.", "testo iniziale nel diario")
 	uguale(p.azioni_disponibili(a).size(), 0, "nel cortile non ci sono azioni")
 	uguale(p.muovi(a, "cantina"), false, "non si salta un luogo non collegato")
 	uguale(p.muovi(a, "cucina"), true, "ci si sposta in cucina")

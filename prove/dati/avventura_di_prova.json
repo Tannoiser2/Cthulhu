@@ -4,7 +4,7 @@
  "inizio": {
   "luogo": "cortile",
   "ora": "21:00",
-  "testo": "Il cortile e' buio e silenzioso."
+  "testo": "Il cortile è buio e silenzioso."
  },
  "luoghi": {
   "cortile": {
@@ -51,7 +51,7 @@
   },
   "recenti": {
    "titolo": "Graffi recenti",
-   "testo": "Le schegge sono ancora chiare: e' successo oggi."
+   "testo": "Le schegge sono ancora chiare: è successo oggi."
   },
   "peli": {
    "titolo": "Peli grigi",

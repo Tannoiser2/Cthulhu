@@ -23,6 +23,11 @@ il programma fa da Master. Client in Godot 4.7, pensato per GitHub Pages e iPad.
 4. [ ] Firebase e stanze con piu' giocatori
 5. [ ] Secondo scenario e registro di campagna
 
+## Versione web
+
+A ogni caricamento su `main` il gioco viene esportato e messo sul ramo
+`gh-pages`. La versione pubblica contiene solo l'avventura di prova.
+
 ## Giocare sul proprio computer
 
 1. Dal repository privato GURPS-custode:

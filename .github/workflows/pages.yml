@@ -1,0 +1,52 @@
+name: Pubblica su Pages
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  pubblica:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Recupera i modelli di esportazione
+        id: modelli
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot/export_templates/4.7.stable
+          key: godot-4.7-stable-web
+      - name: Scarica Godot 4.7
+        run: |
+          curl -sL -o godot.zip https://github.com/godotengine/godot/releases/download/4.7-stable/Godot_v4.7-stable_linux.x86_64.zip
+          unzip -q godot.zip
+          mv Godot_v4.7-stable_linux.x86_64 "$RUNNER_TEMP/godot"
+          rm godot.zip
+      - name: Scarica i modelli web
+        if: steps.modelli.outputs.cache-hit != 'true'
+        run: |
+          curl -sL -o modelli.tpz https://github.com/godotengine/godot/releases/download/4.7-stable/Godot_v4.7-stable_export_templates.tpz
+          mkdir -p ~/.local/share/godot/export_templates/4.7.stable
+          unzip -oj modelli.tpz templates/web_nothreads_release.zip templates/web_nothreads_debug.zip templates/version.txt -d ~/.local/share/godot/export_templates/4.7.stable/
+          rm modelli.tpz
+      - name: Prove del motore
+        run: |
+          "$RUNNER_TEMP/godot" --headless --path . --import
+          "$RUNNER_TEMP/godot" --headless --path . -s prove/esegui_prove.gd
+      - name: Esporta per il web
+        run: |
+          mkdir -p export/web
+          "$RUNNER_TEMP/godot" --headless --path . --export-release "Web" export/web/index.html
+          test -s export/web/index.wasm
+          touch export/web/.nojekyll
+      - name: Carica sul ramo gh-pages
+        run: |
+          cd export/web
+          git init -q -b gh-pages
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Pubblicazione da ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" gh-pages
