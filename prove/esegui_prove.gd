@@ -29,6 +29,7 @@ func _init() -> void:
 	_prove_follia_e_cure()
 	_prove_magia_e_scontri_misti()
 	_prove_inseguimento()
+	_prove_documenti()
 	print("\nProve eseguite: %d, fallite: %d" % [_fatte, _fallite])
 	quit(1 if _fallite > 0 else 0)
 
@@ -903,3 +904,15 @@ func _prove_inseguimento() -> void:
 			prese += 1
 	uguale(vinte + prese, 40, "ogni inseguimento finisce in un modo o nell'altro")
 	uguale(prese > vinte, true, "i cani (MOV 12) raggiungono quasi sempre chi corre a MOV 8")
+
+
+func _prove_documenti() -> void:
+	var av: Dictionary = _avventura()
+	av["documenti"] = {"lettera": {"titolo": "Una lettera", "file": "immagini/documenti/lettera.jpg"}}
+	var ada: Investigatore = _inv({"nome": "Ada"})
+	var p: Partita = Partita.nuova(av, _amb, [ada], Dadi.new(1))
+	p.applica([{"documento": "lettera"}], ada)
+	uguale(p.documenti.has("lettera"), true, "il documento trovato resta nella partita")
+	uguale(p.diario[-1]["tipo"], "documento", "e compare nel racconto")
+	var copia: Partita = Partita.da_dizionario(p.in_dizionario(), av, _amb)
+	uguale(copia.documenti.has("lettera"), true, "e si ritrova riprendendo la partita")

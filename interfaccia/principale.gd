@@ -62,26 +62,8 @@ func _ready() -> void:
 	amb = Ambientazione.carica("res://ambientazioni/cthulhu_7e.json")
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	theme = Stile.tema()
-	# Fondo: un alone appena piu' chiaro al centro, come una lampada sul tavolo.
-	var fondo := ColorRect.new()
-	fondo.color = Stile.FONDO
-	fondo.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(fondo)
-	var sfumatura := Gradient.new()
-	sfumatura.set_color(0, Color("1a262b"))
-	sfumatura.set_color(1, Color("080d0f"))
-	var alone := GradientTexture2D.new()
-	alone.gradient = sfumatura
-	alone.fill = GradientTexture2D.FILL_RADIAL
-	alone.fill_from = Vector2(0.5, 0.45)
-	alone.fill_to = Vector2(1.1, 1.1)
-	var luce := TextureRect.new()
-	luce.texture = alone
-	luce.stretch_mode = TextureRect.STRETCH_SCALE
-	luce.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	luce.set_anchors_preset(Control.PRESET_FULL_RECT)
-	luce.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	fondo.add_child(luce)
+	# Fondo: legno scuro e un ventaglio art deco appena accennato.
+	add_child(SfondoDeco.new())
 	var richiesta: String = ""
 	var rete_di_prova: String = ""
 	var stanza_di_prova: String = ""
@@ -155,12 +137,21 @@ func _mostra_menu() -> void:
 	var centro := CenterContainer.new()
 	centro.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(centro)
+	var quadro: PanelContainer = Stile.pannello_deco(Color(Stile.PANNELLO, 0.92))
+	centro.add_child(quadro)
 	var colonna := VBoxContainer.new()
-	colonna.custom_minimum_size = Vector2(520, 0)
+	colonna.custom_minimum_size = Vector2(560, 0)
 	colonna.add_theme_constant_override("separation", 12)
-	centro.add_child(colonna)
-	colonna.add_child(Stile.titolo("GURPS", 52, Stile.ACCENTO, 300))
-	colonna.add_child(Stile.a_capo(Stile.etichetta("Gioco di ruolo con Custode digitale. Scegli un'avventura.", 16, Stile.TENUE, 400)))
+	quadro.add_child(Stile.margine(colonna, 20))
+	var testa: Label = Stile.titolo("Il Richiamo di Cthulhu", 40, Stile.ACCENTO, 300)
+	testa.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	colonna.add_child(testa)
+	var sotto: Label = Stile.intestazione("Il Custode digitale - GURPS", 16, Stile.TENUE, 300)
+	sotto.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	colonna.add_child(sotto)
+	var spazio := Control.new()
+	spazio.custom_minimum_size = Vector2(0, 8)
+	colonna.add_child(spazio)
 	if FileAccess.file_exists(SALVATAGGIO):
 		var riprendi: Button = Stile.bottone("Riprendi la partita salvata", "primario", Vector2(520, 56))
 		riprendi.pressed.connect(_riprendi)
@@ -561,13 +552,15 @@ func _colonna_centro() -> Control:
 	carta.shadow_color = Color(0, 0, 0, 0.45)
 	carta.shadow_size = 10
 	carta.shadow_offset = Vector2(0, 4)
+	carta.set_content_margin_all(14)
 	cornice.add_theme_stylebox_override("panel", carta)
 	cornice.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cornice.add_child(CorniceDeco.new(Color(Stile.INCHIOSTRO_TENUE, 0.7), 4.0, 12.0))
 	colonna.add_child(cornice)
 	var dentro := VBoxContainer.new()
 	dentro.add_theme_constant_override("separation", 10)
-	cornice.add_child(Stile.margine(dentro, 12))
-	_titolo = Stile.titolo("", 24, Stile.INCHIOSTRO, 300)
+	cornice.add_child(Stile.margine(dentro, 16))
+	_titolo = Stile.dattilo("", 24, Stile.INCHIOSTRO, 300)
 	_titolo.clip_text = true
 	dentro.add_child(_titolo)
 	var filetto := ColorRect.new()
@@ -657,7 +650,7 @@ func _colonna_centro() -> Control:
 
 
 func _faccia_dado() -> Label:
-	var l: Label = Stile.titolo("", 26, Stile.PERGAMENA, 50)
+	var l: Label = Stile.dattilo("", 26, Stile.PERGAMENA, 50)
 	l.custom_minimum_size = Vector2(50, 50)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -748,13 +741,49 @@ func _immagine(nome: String) -> Texture2D:
 			# In una stanza le mappe arrivano dal Custode, codificate in base64.
 			for id in partita.avventura.get("mappe", {}):
 				if partita.avventura["mappe"][id].get("file", "") == nome and _mappe_remote.has(id):
-					if immagine.load_png_from_buffer(Marshalls.base64_to_raw(_mappe_remote[id])) == OK:
+					if _carica_buffer(immagine, Marshalls.base64_to_raw(_mappe_remote[id])):
+						_immagini[nome] = ImageTexture.create_from_image(immagine)
+			for id in partita.avventura.get("documenti", {}):
+				if str(partita.avventura["documenti"][id].get("file", "")) == nome and _documenti_remoti.has(id):
+					if _carica_buffer(immagine, Marshalls.base64_to_raw(_documenti_remoti[id])):
 						_immagini[nome] = ImageTexture.create_from_image(immagine)
 		else:
 			var percorso: String = percorso_avventura.get_base_dir().path_join(nome)
 			if FileAccess.file_exists(percorso) and immagine.load(ProjectSettings.globalize_path(percorso)) == OK:
 				_immagini[nome] = ImageTexture.create_from_image(immagine)
 	return _immagini[nome]
+
+
+## PNG, JPG o WEBP: si prova finche' uno funziona.
+static func _carica_buffer(immagine: Image, byte: PackedByteArray) -> bool:
+	if byte.size() > 3 and byte[0] == 0x89:
+		return immagine.load_png_from_buffer(byte) == OK
+	if byte.size() > 3 and byte[0] == 0xFF:
+		return immagine.load_jpg_from_buffer(byte) == OK
+	return immagine.load_webp_from_buffer(byte) == OK or immagine.load_png_from_buffer(byte) == OK
+
+
+## I documenti trovati, con la loro immagine (se il modulo ce l'ha).
+func _documenti_trovati() -> Array:
+	var elenco: Array = []
+	for id in partita.documenti:
+		var d: Dictionary = partita.avventura.get("documenti", {}).get(id, {})
+		var t: Texture2D = _immagine(str(d.get("file", ""))) if d.has("file") else null
+		if t != null:
+			elenco.append({"id": id, "titolo": str(d.get("titolo", id)), "texture": t})
+	return elenco
+
+
+func _apri_documento(id: String = "") -> void:
+	var elenco: Array = _documenti_trovati()
+	if elenco.is_empty():
+		return
+	var da: int = elenco.size() - 1
+	for i in range(elenco.size()):
+		if elenco[i]["id"] == id:
+			da = i
+	var visore := VisoreDocumento.new(elenco, da)
+	add_child(visore)
 
 
 func _aggiorna_mappa() -> void:
@@ -779,7 +808,7 @@ func _aggiorna_mappa() -> void:
 	if immagine == null:
 		# Senza mappa disegnata, le uscite sono un elenco di pulsanti.
 		Stile.svuota(_uscite)
-		_uscite.add_child(Stile.etichetta("USCITE", 12, Stile.TENUE, 200))
+		_uscite.add_child(Stile.intestazione("USCITE", 13, Stile.TENUE, 200))
 		for id in raggiungibili:
 			var va: Button = Stile.bottone(partita.luogo(id).get("nome", id), "normale", Vector2(340, 48))
 			var meta: String = id
@@ -1015,10 +1044,10 @@ func _aggiorna_campo() -> void:
 		_disegna_inseguimento()
 		return
 	_campo.add_child(Stile.titolo(scontro.definizione.get("nome", "Scontro"), 22, Stile.ACCENTO, 300))
-	_campo.add_child(Stile.etichetta("AVVERSARI", 12, Stile.TENUE, 200))
+	_campo.add_child(Stile.intestazione("AVVERSARI", 13, Stile.TENUE, 200))
 	for c in scontro.creature:
 		_campo.add_child(_scheda_combattente(c, true))
-	_campo.add_child(Stile.etichetta("INVESTIGATORI", 12, Stile.TENUE, 200))
+	_campo.add_child(Stile.intestazione("INVESTIGATORI", 13, Stile.TENUE, 200))
 	for inv in scontro.investigatori:
 		_campo.add_child(_scheda_combattente(inv, false))
 	for alleato in scontro.alleati:
@@ -1127,7 +1156,7 @@ func _aggiorna_scheda() -> void:
 		stati.append("dado penalità per fobie e manie")
 	if not stati.is_empty():
 		_scheda.add_child(Stile.a_capo(Stile.etichetta(", ".join(stati), 14, Stile.ACCENTO, 240)))
-	_scheda.add_child(Stile.etichetta("ABILITÀ MIGLIORI", 12, Stile.TENUE, 200))
+	_scheda.add_child(Stile.intestazione("ABILITÀ MIGLIORI", 13, Stile.TENUE, 200))
 	var nomi: Array = inv.abilita.keys()
 	nomi.sort_custom(func(a, b): return inv.valore(a) > inv.valore(b) or (inv.valore(a) == inv.valore(b) and a < b))
 	var elenco := VBoxContainer.new()
@@ -1417,6 +1446,10 @@ func _gioca(mossa: Callable) -> void:
 	_pagina_azioni = 0
 	_nuova_pagina(prima)
 	_aggiorna()
+	# Un documento appena trovato si apre subito, come un foglio messo in mano.
+	for i in range(prima, partita.diario.size()):
+		if partita.diario[i]["tipo"] == "documento":
+			_apri_documento(str(partita.diario[i].get("documento", "")))
 
 
 func _combatti(scelta: Dictionary) -> void:
@@ -1477,6 +1510,8 @@ func _testo_voci(da: int) -> String:
 				righe.append(testo if not testo.begins_with("Tiro Velocità") else _riga_tecnica(testo))
 			"inseguimento_fine":
 				righe.append(_riga_tecnica("L'inseguimento finisce: %s." % testo))
+			"documento":
+				righe.append("[b]Documento: %s.[/b] [i][color=#6e5b45]Si apre per leggerlo; lo ritrovi in Indizi.[/color][/i]" % testo)
 			"follia":
 				righe.append("[color=#8a2c1c][b]%s[/b][/color]" % testo)
 			"cura", "danno":
@@ -1718,13 +1753,13 @@ func _apri_velo(titolo: String) -> VBoxContainer:
 	var centro := CenterContainer.new()
 	centro.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_velo.add_child(centro)
-	var quadro: PanelContainer = Stile.pannello(Stile.PANNELLO, Stile.BORDO_CHIARO)
+	var quadro: PanelContainer = Stile.pannello_deco(Stile.PANNELLO)
 	quadro.custom_minimum_size = Vector2(760, 0)
 	centro.add_child(quadro)
 	var colonna := VBoxContainer.new()
 	colonna.add_theme_constant_override("separation", 12)
-	quadro.add_child(Stile.margine(colonna, 14))
-	colonna.add_child(Stile.etichetta(titolo, 22, Stile.ACCENTO, 400))
+	quadro.add_child(Stile.margine(colonna, 18))
+	colonna.add_child(Stile.titolo(titolo, 24, Stile.ACCENTO, 400))
 	return colonna
 
 
@@ -1765,6 +1800,10 @@ func _apri_elenco(titolo: String, voci: Array, pagina: int) -> void:
 	var tasti := HBoxContainer.new()
 	tasti.add_theme_constant_override("separation", 8)
 	colonna.add_child(tasti)
+	if titolo == "Indizi" and partita != null and not _documenti_trovati().is_empty():
+		var leggi: Button = Stile.bottone("Documenti (%d)" % _documenti_trovati().size(), "primario", Vector2(160, 48))
+		leggi.pressed.connect(func(): _chiudi_velo(); _apri_documento())
+		tasti.add_child(leggi)
 	if quante > 1:
 		var prima: Button = Stile.bottone("Indietro", "piatto", Vector2(120, 48))
 		prima.disabled = pagina == 0
@@ -1909,6 +1948,8 @@ func _schermate_biblioteca(cartella: String, percorso_zip: String, base: String)
 	_libero.text = "guardo bene il fondo della barca"
 	await _testo_libero()
 	await _scatta(cartella, "30_testo_libero_prova")
+	_gioca(func(): partita.applica([{"documento": "senza_luce_2"}], _inv()))
+	await _scatta(cartella, "31_documento")
 	get_tree().quit()
 
 

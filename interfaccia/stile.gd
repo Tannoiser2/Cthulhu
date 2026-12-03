@@ -3,16 +3,18 @@ extends RefCounted
 ## Colori e piccoli costruttori di controlli, uguali in tutta l'interfaccia.
 ## Solo testo semplice: nessun simbolo che il font potrebbe non avere.
 
-const FONDO := Color("10171a")
-const BARRA := Color("0b1113")
-const PANNELLO := Color("172125")
-const SCURO := Color("0c1518")
-const BORDO := Color("26343a")
-const BORDO_CHIARO := Color("55696f")
-const TESTO := Color("e9e4d6")
-const TENUE := Color("a9b6ba")
-const ACCENTO := Color("e0a64a")
-const SU_ACCENTO := Color("14100a")
+## Palette anni Venti: legno scuro, ottone, carta ingiallita.
+const FONDO := Color("14110d")
+const BARRA := Color("0d0b08")
+const PANNELLO := Color("1f1a13")
+const SCURO := Color("17130e")
+const BORDO := Color("3b3224")
+const BORDO_CHIARO := Color("7d6a48")
+const TESTO := Color("ede4cf")
+const TENUE := Color("b3a688")
+const ACCENTO := Color("d9a84e")
+const OTTONE := Color("c49a4a")
+const SU_ACCENTO := Color("16100a")
 const PEDINE := [Color("2f6e8a"), Color("7a4e8c"), Color("4f7a4a"), Color("9a5a3a")]
 const PERGAMENA := Color("e9dfc6")
 const PERGAMENA_BORDO := Color("b9a47a")
@@ -21,12 +23,15 @@ const INCHIOSTRO_TENUE := Color("6e5b45")
 const RIUSCITO := Color("8cc084")
 const FALLITO := Color("d0644c")
 
-## Caratteri: Spectral per la narrazione, Special Elite per i titoli,
-## Inter per l'interfaccia. Licenze in interfaccia/caratteri/LICENZE.txt.
+## Caratteri: Spectral per la narrazione, Limelight (art deco) per i titoli,
+## Federo per le intestazioni, Special Elite (macchina da scrivere) per i
+## documenti, Inter per l'interfaccia. Licenze in interfaccia/caratteri/LICENZE.txt.
 const NARRAZIONE: FontFile = preload("res://interfaccia/caratteri/spectral.woff2")
 const NARRAZIONE_CORSIVO: FontFile = preload("res://interfaccia/caratteri/spectral-corsivo.woff2")
 const NARRAZIONE_GRASSETTO: FontFile = preload("res://interfaccia/caratteri/spectral-grassetto.woff2")
-const TITOLI: FontFile = preload("res://interfaccia/caratteri/special-elite.woff2")
+const TITOLI: FontFile = preload("res://interfaccia/caratteri/limelight.woff2")
+const DATTILO: FontFile = preload("res://interfaccia/caratteri/special-elite.woff2")
+const INTESTAZIONI: FontFile = preload("res://interfaccia/caratteri/federo.woff2")
 const INTERFACCIA: FontFile = preload("res://interfaccia/caratteri/inter.woff2")
 const INTERFACCIA_GRASSETTO: FontFile = preload("res://interfaccia/caratteri/inter-grassetto.woff2")
 
@@ -36,6 +41,31 @@ static func tema() -> Theme:
 	t.default_font = INTERFACCIA
 	t.default_font_size = 15
 	return t
+
+
+## Intestazione di sezione, in Federo maiuscolo (niente puntini di
+## sospensione: Federo non li ha).
+static func intestazione(testo: String, corpo: int = 13, colore: Color = TENUE, larghezza_minima: float = 120.0) -> Label:
+	var l: Label = etichetta(testo.to_upper(), corpo, colore, larghezza_minima)
+	l.add_theme_font_override("font", INTESTAZIONI)
+	return l
+
+
+## Titolo da documento, a macchina da scrivere.
+static func dattilo(testo: String, corpo: int = 22, colore: Color = INCHIOSTRO, larghezza_minima: float = 120.0) -> Label:
+	var l: Label = etichetta(testo, corpo, colore, larghezza_minima)
+	l.add_theme_font_override("font", DATTILO)
+	return l
+
+
+## Pannello con la cornice art deco.
+static func pannello_deco(fondo: Color = PANNELLO, tinta: Color = OTTONE) -> PanelContainer:
+	var p := PanelContainer.new()
+	var riq: StyleBoxFlat = riquadro(fondo, Color(tinta, 0.25), 2, 1)
+	riq.set_content_margin_all(16)
+	p.add_theme_stylebox_override("panel", riq)
+	p.add_child(CorniceDeco.new(tinta))
+	return p
 
 
 static func titolo(testo: String, corpo: int = 22, colore: Color = ACCENTO, larghezza_minima: float = 120.0) -> Label:
@@ -102,8 +132,8 @@ static func bottone(testo: String, tipo: String = "normale", minimo: Vector2 = V
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", 14)
 	b.clip_text = true
-	var fondo: Color = Color("1a2529")
-	var bordo: Color = Color("3a4b52")
+	var fondo: Color = Color("241e15")
+	var bordo: Color = Color("5a4b33")
 	var colore: Color = TESTO
 	if tipo == "primario":
 		fondo = ACCENTO

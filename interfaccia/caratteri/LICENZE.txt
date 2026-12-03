@@ -386,3 +386,7 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+
+Limelight (limelight.woff2): Copyright 2011 Eben Sorkin (eben@eyebytes.com), con Reserved Font Name "Limelight". SIL Open Font License 1.1.
+Federo (federo.woff2): Copyright 2011 Tyler Finck (www.sursly.com), con Reserved Font Name "Federo". SIL Open Font License 1.1.

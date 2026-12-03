@@ -13,6 +13,8 @@ var gruppo: Array = []
 var minuti: int = 0
 var fatti: Dictionary = {}
 var indizi: Dictionary = {}
+## Documenti per i giocatori trovati: id -> {"chi", "minuti"}.
+var documenti: Dictionary = {}
 var posizioni: Dictionary = {}
 var orologi: Dictionary = {}
 var azioni_fatte: Dictionary = {}
@@ -379,6 +381,10 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 			_scrivi("narrazione", e["testo"], {"privato": e.get("solo_a", "")})
 		if e.has("indizio"):
 			_trova_indizio(e["indizio"], inv)
+		if e.has("documento") and not documenti.has(str(e["documento"])):
+			var id_doc: String = str(e["documento"])
+			documenti[id_doc] = {"chi": inv.nome if inv != null else "", "minuti": minuti}
+			_scrivi("documento", str(avventura.get("documenti", {}).get(id_doc, {}).get("titolo", id_doc)), {"documento": id_doc, "chi": inv.nome if inv != null else ""})
 		if e.has("fatto"):
 			fatti[e["fatto"]] = true
 		if e.has("togli_fatto"):
@@ -581,6 +587,7 @@ func in_dizionario() -> Dictionary:
 		"eventi_scattati": eventi_scattati, "visitati": visitati,
 		"diario": diario, "finale": finale, "gruppo": schede,
 		"munizioni": munizioni, "scontro_richiesto": scontro_richiesto, "branco": branco,
+		"documenti": documenti, "inseguimento_richiesto": inseguimento_richiesto,
 	}
 
 
@@ -594,6 +601,8 @@ static func da_dizionario(d: Dictionary, dati_avventura: Dictionary, amb: Ambien
 	p.minuti = int(d.get("minuti", 0))
 	p.fatti = d.get("fatti", {})
 	p.indizi = d.get("indizi", {})
+	p.documenti = d.get("documenti", {})
+	p.inseguimento_richiesto = str(d.get("inseguimento_richiesto", ""))
 	p.posizioni = d.get("posizioni", {})
 	p.azioni_fatte = d.get("azioni_fatte", {})
 	p.eventi_scattati = d.get("eventi_scattati", {})
