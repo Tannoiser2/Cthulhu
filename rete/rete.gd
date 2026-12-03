@@ -42,7 +42,7 @@ func accedi() -> bool:
 			return true
 	var r: Dictionary = await _richiesta("%s/accounts:signUp?key=%s" % [configurazione["auth_url"], configurazione["api_key"]], HTTPClient.METHOD_POST, {"returnSecureToken": true})
 	if not r["ok"] or typeof(r["dati"]) != TYPE_DICTIONARY:
-		ultimo_errore = "Accesso non riuscito (%d)" % r["codice"]
+		ultimo_errore = "Accesso non riuscito (risposta %d, esito %d). È attivo l'accesso anonimo?" % [r["codice"], r.get("esito", -1)]
 		return false
 	_gettone = r["dati"].get("idToken", "")
 	_rinnovo = r["dati"].get("refreshToken", "")
@@ -192,6 +192,9 @@ func _indirizzo(percorso: String) -> String:
 func _richiesta(url: String, metodo: int, corpo: Variant) -> Dictionary:
 	var http := HTTPRequest.new()
 	http.timeout = 30.0
+	# Nel browser le risposte compresse arrivano gia' decompresse: se Godot
+	# provasse a decomprimerle di nuovo fallirebbe anche con codice 200.
+	http.accept_gzip = false
 	add_child(http)
 	var testo: String = "" if metodo == HTTPClient.METHOD_GET or metodo == HTTPClient.METHOD_DELETE else JSON.stringify(corpo)
 	if http.request(url, ["Content-Type: application/json"], metodo, testo) != OK:
@@ -205,4 +208,4 @@ func _richiesta(url: String, metodo: int, corpo: Variant) -> Dictionary:
 	var ok: bool = esito[0] == HTTPRequest.RESULT_SUCCESS and codice >= 200 and codice < 300
 	if ok and metodo == HTTPClient.METHOD_GET and dati == null:
 		ok = false
-	return {"ok": ok, "codice": codice, "dati": dati}
+	return {"ok": ok, "codice": codice, "dati": dati, "esito": esito[0]}
