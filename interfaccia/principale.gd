@@ -788,6 +788,7 @@ func _sigla(nome: String) -> String:
 func _aggiorna_azioni() -> void:
 	Stile.svuota(_griglia)
 	var voci: Array = []
+	_avviso("")
 	_guida.text = ""
 	var inv: Investigatore = _inv()
 	if not partita.finale.is_empty():
@@ -1127,21 +1128,42 @@ func _testo_libero() -> void:
 	var inv: Investigatore = _inv()
 	var messaggi: Array = CustodeIA.messaggi(partita, inv, testo)
 	var risposta: Dictionary = {}
-	if not stanza.is_empty():
-		var id: String = await rete.invia_richiesta_ia(stanza, messaggi)
-		if not id.is_empty():
-			risposta = await rete.attendi_risposta_ia(stanza, id)
-	else:
+	var errore: String = ""
+	_avviso("Il Custode sta pensando, attendi qualche secondo")
+	if ia.pronta():
+		# Questo dispositivo ha il modello: risponde da solo, anche in stanza.
 		risposta = await ia.chiedi(messaggi)
+		errore = ia.ultimo_errore
+	elif not stanza.is_empty():
+		_avviso("Domanda inviata al Mac del Custode, attendi la risposta")
+		var id: String = await rete.invia_richiesta_ia(stanza, messaggi)
+		if id.is_empty():
+			errore = "Non riesco a mandare la domanda al Custode (%s)." % rete.ultimo_errore
+		else:
+			risposta = await rete.attendi_risposta_ia(stanza, id, 90.0)
+			errore = "Il Mac del Custode non ha risposto: sul Mac, in Chrome, apri IA del Mac e accendi \"Questo computer risponde alle stanze online\"."
 	_in_attesa_ia = false
 	if partita == null:
 		return
 	if risposta.is_empty() or risposta.get("tipo", "") == "errore":
-		_guida.text = str(risposta.get("testo", rete.ultimo_errore if not stanza.is_empty() else ia.ultimo_errore))
+		_avviso(str(risposta.get("testo", errore)), true)
 		_aggiorna_libero()
 		return
+	_avviso("")
 	_libero.text = ""
 	_gioca(func(): TestoLibero.applica(partita, inv, testo, risposta, gruppo_unito))
+
+
+## Messaggio ben visibile sopra le azioni (attesa o errore dell'IA);
+## con testo vuoto la guida torna normale.
+func _avviso(testo: String, _errore: bool = false) -> void:
+	var acceso: bool = not testo.is_empty()
+	_guida.clip_text = not acceso
+	_guida.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if acceso else TextServer.AUTOWRAP_OFF
+	_guida.add_theme_color_override("font_color", Stile.ACCENTO if acceso else Stile.TENUE)
+	_guida.add_theme_font_size_override("font_size", 15 if acceso else 13)
+	if acceso:
+		_guida.text = testo
 
 
 func _avvia_postazione() -> void:
