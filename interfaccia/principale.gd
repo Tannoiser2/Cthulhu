@@ -1168,6 +1168,8 @@ func _pannello_ia(messaggio: String = "") -> void:
 	var scelta := OptionButton.new()
 	scelta.custom_minimum_size = Vector2(400, 44)
 	scelta.add_item(ia.modello if not ia.modello.is_empty() else "Nessun modello scelto")
+	if not ia.modello.is_empty():
+		scelta.set_item_metadata(0, ia.modello)
 	colonna.add_child(scelta)
 	var stato: Label = Stile.a_capo(Stile.etichetta(messaggio, 15, Stile.ACCENTO, 700))
 	colonna.add_child(stato)
@@ -1176,7 +1178,7 @@ func _pannello_ia(messaggio: String = "") -> void:
 	postazione.button_pressed = ia.postazione
 	postazione.add_theme_font_size_override("font_size", 15)
 	colonna.add_child(postazione)
-	colonna.add_child(Stile.a_capo(Stile.etichetta("Prima volta su questo Mac: nel Terminale esegui  launchctl setenv OLLAMA_ORIGINS \"https://tannoiser2.github.io\"  poi chiudi e riapri Ollama. Così Ollama accetta le richieste da questa pagina.", 13, Stile.TENUE, 700)))
+	colonna.add_child(Stile.a_capo(Stile.etichetta("Usa Chrome: Safari non lascia parlare la pagina con Ollama. Ollama va avviato col permesso per questa pagina: nel Terminale  OLLAMA_ORIGINS=\"https://tannoiser2.github.io\" ollama serve", 13, Stile.TENUE, 700)))
 	var tasti := HBoxContainer.new()
 	tasti.add_theme_constant_override("separation", 8)
 	colonna.add_child(tasti)
@@ -1187,21 +1189,26 @@ func _pannello_ia(messaggio: String = "") -> void:
 	var chiudi: Button = Stile.bottone("Chiudi", "piatto", Vector2(140, 48))
 	chiudi.pressed.connect(_chiudi_velo)
 	tasti.add_child(chiudi)
-	var modelli: Array = []
+	# Il modello si legge dalla tendina: le funzioni anonime di GDScript
+	# copiano le variabili locali, quindi una lista riassegnata qui non
+	# sarebbe vista dagli altri pulsanti.
+	var prendi := func():
+		ia.url = indirizzo.text.strip_edges()
+		if scelta.selected >= 0 and scelta.get_item_metadata(scelta.selected) != null:
+			ia.modello = str(scelta.get_item_metadata(scelta.selected))
 	cerca.pressed.connect(func():
 		ia.url = indirizzo.text.strip_edges()
 		stato.text = "Ricerca dei modelli"
-		modelli = await ia.modelli()
+		var modelli: Array = await ia.modelli()
 		scelta.clear()
 		for m in modelli:
 			scelta.add_item(m)
+			scelta.set_item_metadata(scelta.item_count - 1, m)
 			if m == ia.modello:
 				scelta.select(scelta.item_count - 1)
 		stato.text = "%d modelli trovati." % modelli.size() if not modelli.is_empty() else ia.ultimo_errore)
 	salva.pressed.connect(func():
-		ia.url = indirizzo.text.strip_edges()
-		if not modelli.is_empty() and scelta.selected >= 0:
-			ia.modello = modelli[scelta.selected]
+		prendi.call()
 		var accendi: bool = postazione.button_pressed and not ia.postazione
 		ia.postazione = postazione.button_pressed
 		ia.salva()
@@ -1209,6 +1216,10 @@ func _pannello_ia(messaggio: String = "") -> void:
 			_avvia_postazione()
 		stato.text = "Salvato. Modello: %s." % (ia.modello if not ia.modello.is_empty() else "nessuno"))
 	prova.pressed.connect(func():
+		prendi.call()
+		if ia.modello.is_empty():
+			stato.text = "Prima tocca Cerca i modelli e scegline uno."
+			return
 		stato.text = "Domanda di prova al modello, può volerci un minuto"
 		var r: Dictionary = await ia.chiedi([{"role": "system", "content": CustodeIA.ISTRUZIONI}, {"role": "user", "content": "LUOGO: Una stanza vuota.\nAZIONI DISPONIBILI:\n- nessuna\nLUOGHI RAGGIUNGIBILI:\n- nessuno\nRICHIESTA DEL GIOCATORE: Mi guardo intorno."}])
 		stato.text = ("Risposta: " + str(r.get("testo", JSON.stringify(r)))) if not r.is_empty() else ia.ultimo_errore)
