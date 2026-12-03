@@ -31,6 +31,11 @@ var fobie: Array = []
 var manie: Array = []
 var spunte: Dictionary = {}
 var oggetti: Array = []
+var eta: int = 0
+## Descrizione, ideologia, persone, luoghi, beni preziosi, tratti...
+var trascorsi: Dictionary = {}
+## Tenore di vita, contanti, beni e spese quotidiane (dal Valore di Credito).
+var denaro: Dictionary = {}
 var risposte_round: int = 0
 var in_copertura: bool = false
 var salta_prossimo_attacco: bool = false
@@ -71,6 +76,9 @@ static func crea(dati: Dictionary, ambientazione: Ambientazione = null) -> Inves
 	if tratti.get("non_sviene", false):
 		inv.set_meta("non_sviene", true)
 	inv.oggetti = dati.get("oggetti", []).duplicate()
+	inv.eta = int(dati.get("eta", 0))
+	inv.trascorsi = dati.get("trascorsi", {}).duplicate(true)
+	inv.denaro = dati.get("denaro", {}).duplicate(true)
 	return inv
 
 
@@ -102,6 +110,27 @@ func valore(nome_abilita: String) -> int:
 		return int(abilita[nome_abilita])
 	if caratteristiche.has(nome_abilita):
 		return int(caratteristiche[nome_abilita])
+	# Un'abilita' generica ("Arti e Mestieri") vale la migliore delle sue
+	# specializzazioni ("Arti e Mestieri (Fotografia)"), e viceversa una
+	# specializzazione mai studiata vale la base del generico.
+	if not nome_abilita.contains(" ("):
+		var migliore: int = -1
+		for a in abilita:
+			if str(a).begins_with(nome_abilita + " ("):
+				migliore = maxi(migliore, int(abilita[a]))
+		if migliore >= 0:
+			return maxi(migliore, _valore_base(nome_abilita))
+	elif not _base.has(nome_abilita):
+		var generico: String = nome_abilita.substr(0, nome_abilita.find(" ("))
+		if abilita.has(generico):
+			return int(abilita[generico])
+		if nome_abilita.begins_with("Lingua ("):
+			return 1
+		return _valore_base(generico)
+	return _valore_base(nome_abilita)
+
+
+func _valore_base(nome_abilita: String) -> int:
 	if _base.has(nome_abilita):
 		var b: Variant = _base[nome_abilita]
 		if typeof(b) == TYPE_STRING:
@@ -152,6 +181,7 @@ func in_dizionario() -> Dictionary:
 		"follia_temporanea": follia_temporanea, "follia_indefinita": follia_indefinita,
 		"follia_permanente": follia_permanente, "episodio": episodio,
 		"fobie": fobie, "manie": manie, "spunte": spunte, "oggetti": oggetti,
+		"eta": eta, "trascorsi": trascorsi, "denaro": denaro,
 	}
 
 

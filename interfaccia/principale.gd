@@ -85,6 +85,7 @@ func _ready() -> void:
 	var rete_di_prova: String = ""
 	var stanza_di_prova: String = ""
 	var zip_di_prova: String = ""
+	var creazione_di_prova: bool = false
 	for argomento in OS.get_cmdline_user_args():
 		if argomento.begins_with("--schermate="):
 			richiesta = argomento.trim_prefix("--schermate=")
@@ -94,6 +95,8 @@ func _ready() -> void:
 			stanza_di_prova = argomento.trim_prefix("--stanza=")
 		elif argomento.begins_with("--biblioteca="):
 			zip_di_prova = argomento.trim_prefix("--biblioteca=")
+		elif argomento == "--creazione":
+			creazione_di_prova = true
 	if rete_di_prova.is_empty() and OS.has_feature("web"):
 		# Per le prove: ?rete=indirizzo punta il gioco a un finto Firebase.
 		rete_di_prova = str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('rete') || ''", true))
@@ -106,7 +109,9 @@ func _ready() -> void:
 	add_child(ia)
 	_mostra_menu()
 	_avvia_postazione()
-	if not zip_di_prova.is_empty():
+	if creazione_di_prova:
+		_schermate_creazione(richiesta)
+	elif not zip_di_prova.is_empty():
 		_schermate_biblioteca(richiesta, zip_di_prova, rete_di_prova)
 	elif not stanza_di_prova.is_empty():
 		_schermate_stanza(richiesta, stanza_di_prova)
@@ -171,14 +176,17 @@ func _mostra_menu() -> void:
 			continue
 		var scelta: Button = Stile.bottone(dati.get("titolo", percorso), "normale", Vector2(520, 56))
 		var da_avviare: String = percorso
-		scelta.pressed.connect(func(): _nuova_partita(da_avviare, -1))
+		scelta.pressed.connect(func(): _scegli_gruppo(_leggi_json(da_avviare), func(d): _nuova_partita(da_avviare, -1, d)))
 		colonna.add_child(scelta)
+	var squadra: Button = Stile.bottone("Investigatori", "normale", Vector2(520, 56))
+	squadra.pressed.connect(func(): _mostra_investigatori(0))
+	colonna.add_child(squadra)
 
 
-func _nuova_partita(percorso: String, seme: int) -> void:
+func _nuova_partita(percorso: String, seme: int, dati: Dictionary = {}) -> void:
 	stanza = ""
 	percorso_avventura = percorso
-	_avvia(_leggi_json(percorso), seme)
+	_avvia(dati if not dati.is_empty() else _leggi_json(percorso), seme)
 
 
 func _avvia(dati: Dictionary, seme: int) -> void:
@@ -187,8 +195,9 @@ func _avvia(dati: Dictionary, seme: int) -> void:
 	var gruppo: Array = []
 	for scheda in dati.get("investigatori", []):
 		var copia: Dictionary = scheda.duplicate(true)
-		# Fortuna: 3D6 per 5, tirata all'inizio.
-		copia["fortuna"] = (dadi.d(6) + dadi.d(6) + dadi.d(6)) * 5
+		# Fortuna: 3D6 per 5, tirata all'inizio (chi e' stato creato ha gia' la sua).
+		if not copia.get("creato", false) or int(copia.get("fortuna", 0)) <= 0:
+			copia["fortuna"] = (dadi.d(6) + dadi.d(6) + dadi.d(6)) * 5
 		gruppo.append(Investigatore.crea(copia, amb))
 	if gruppo.is_empty():
 		for nome in ["Ada", "Bruno"]:
@@ -380,7 +389,7 @@ func _mostra_editor(p: Pacchetto) -> void:
 func _mostra_biblioteca() -> void:
 	_pulisci()
 	var vista := BibliotecaVista.new(rete)
-	vista.gioca.connect(func(p: Pacchetto): _crea_stanza(p.avventura, p.mappe_base64(), [], p.documenti_base64()))
+	vista.gioca.connect(func(p: Pacchetto): _scegli_gruppo(p.avventura, func(d): _crea_stanza(d, p.mappe_base64(), [], p.documenti_base64())))
 	vista.modifica.connect(_mostra_editor)
 	vista.indietro.connect(_mostra_menu)
 	vista.stanze.connect(_pannello_stanze)
@@ -1060,7 +1069,7 @@ func _aggiorna_scheda() -> void:
 	elenco.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	elenco.clip_contents = true
 	_scheda.add_child(elenco)
-	for i in range(mini(9, nomi.size())):
+	for i in range(mini(8, nomi.size())):
 		var rigo: PanelContainer = Stile.pannello(Stile.PANNELLO, Stile.BORDO)
 		var coppia := HBoxContainer.new()
 		rigo.add_child(coppia)
@@ -1072,6 +1081,9 @@ func _aggiorna_scheda() -> void:
 		valore.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		coppia.add_child(valore)
 		elenco.add_child(rigo)
+	var scheda: Button = Stile.bottone("Scheda completa di %s" % inv.nome, "normale", Vector2(160, 44))
+	scheda.pressed.connect(func(): _mostra_scheda(_inv()))
+	_scheda.add_child(scheda)
 	var tasti := HBoxContainer.new()
 	tasti.add_theme_constant_override("separation", 6)
 	_scheda.add_child(tasti)
@@ -1449,6 +1461,141 @@ func _sfoglia(verso: int) -> void:
 
 # --- Finestre sovrapposte -------------------------------------------------
 
+# --- Investigatori: schede, creazione, scelta del gruppo -----------------------
+
+## La scheda completa a tutto schermo, sopra la partita.
+func _mostra_scheda(inv: Investigatore) -> void:
+	_chiudi_velo()
+	_velo = Control.new()
+	_velo.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_velo)
+	var scuro := ColorRect.new()
+	scuro.color = Color(0, 0, 0, 0.8)
+	scuro.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_velo.add_child(scuro)
+	var quadro: PanelContainer = Stile.pannello(Stile.PANNELLO, Stile.BORDO_CHIARO)
+	var bordo: MarginContainer = Stile.margine(quadro, 24)
+	bordo.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_velo.add_child(bordo)
+	var colonna := VBoxContainer.new()
+	colonna.add_theme_constant_override("separation", 10)
+	quadro.add_child(Stile.margine(colonna, 12))
+	colonna.add_child(SchedaVista.new(inv, amb))
+	_tasto_chiudi(colonna)
+
+
+func _mostra_creazione(poi: Callable) -> void:
+	_chiudi_velo()
+	var vista := CreazioneVista.new(amb)
+	add_child(vista)
+	vista.annulla.connect(func(): vista.queue_free(); poi.call())
+	vista.finito.connect(func(_scheda): vista.queue_free(); poi.call())
+
+
+## Gli investigatori creati su questo dispositivo, a pagine.
+func _mostra_investigatori(pagina: int) -> void:
+	var colonna: VBoxContainer = _apri_velo("Investigatori")
+	var tutti: Array = Schedario.elenco()
+	if tutti.is_empty():
+		colonna.add_child(Stile.a_capo(Stile.etichetta("Non hai ancora creato investigatori. Crea il primo: caratteristiche, età, professione, abilità e trascorsi, come sul manuale.", 15, Stile.TENUE, 600)))
+	var per_pagina: int = 6
+	var pagine: int = maxi(1, ceili(float(tutti.size()) / per_pagina))
+	pagina = clampi(pagina, 0, pagine - 1)
+	for i in range(pagina * per_pagina, mini(tutti.size(), (pagina + 1) * per_pagina)):
+		var dati: Dictionary = tutti[i]
+		var riga := HBoxContainer.new()
+		riga.add_theme_constant_override("separation", 8)
+		colonna.add_child(riga)
+		var testo: Label = Stile.etichetta("%s, %s, %d anni" % [dati.get("nome", ""), dati.get("professione", ""), int(dati.get("eta", 0))], 16, Stile.TESTO, 300)
+		testo.clip_text = true
+		testo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		riga.add_child(testo)
+		var vedi: Button = Stile.bottone("Scheda", "normale", Vector2(100, 44))
+		vedi.pressed.connect(func(): _mostra_scheda(Investigatore.crea(dati, amb)))
+		riga.add_child(vedi)
+		var via: Button = Stile.bottone("Elimina", "piatto", Vector2(100, 44))
+		var nome: String = dati.get("nome", "")
+		via.pressed.connect(func():
+			if via.text == "Conferma":
+				Schedario.elimina(nome)
+				_mostra_investigatori(pagina)
+			else:
+				via.text = "Conferma")
+		riga.add_child(via)
+	var tasti := HBoxContainer.new()
+	tasti.add_theme_constant_override("separation", 8)
+	colonna.add_child(tasti)
+	var nuovo: Button = Stile.bottone("Nuovo investigatore", "primario", Vector2(220, 48))
+	nuovo.pressed.connect(func(): _mostra_creazione(func(): _mostra_investigatori(0)))
+	tasti.add_child(nuovo)
+	if pagine > 1:
+		var prima: Button = Stile.bottone("Pagina prima", "piatto", Vector2(130, 48))
+		prima.disabled = pagina == 0
+		prima.pressed.connect(func(): _mostra_investigatori(pagina - 1))
+		tasti.add_child(prima)
+		var dopo: Button = Stile.bottone("Pagina dopo", "piatto", Vector2(130, 48))
+		dopo.disabled = pagina >= pagine - 1
+		dopo.pressed.connect(func(): _mostra_investigatori(pagina + 1))
+		tasti.add_child(dopo)
+	var chiudi: Button = Stile.bottone("Chiudi", "piatto", Vector2(120, 48))
+	chiudi.pressed.connect(_chiudi_velo)
+	tasti.add_child(chiudi)
+
+
+## Prima di giocare: chi forma il gruppo? Pregenerati del modulo e
+## investigatori creati, da uno a sei.
+func _scegli_gruppo(avventura: Dictionary, avvia: Callable, scelti: Array = []) -> void:
+	var candidati: Array = []
+	for s in avventura.get("investigatori", []):
+		candidati.append({"dati": s, "nota": "pregenerato"})
+	for s in Schedario.elenco():
+		candidati.append({"dati": s, "nota": "creato da te"})
+	if scelti.is_empty():
+		for k in range(mini(2, avventura.get("investigatori", []).size())):
+			scelti.append(k)
+	var colonna: VBoxContainer = _apri_velo("Chi gioca? %s" % avventura.get("titolo", ""))
+	colonna.add_child(Stile.a_capo(Stile.etichetta("Scegli da uno a sei investigatori: quelli pronti del modulo o quelli che hai creato tu.", 15, Stile.TENUE, 600)))
+	var griglia := GridContainer.new()
+	griglia.columns = 2
+	griglia.add_theme_constant_override("h_separation", 8)
+	griglia.add_theme_constant_override("v_separation", 6)
+	colonna.add_child(griglia)
+	for k in range(mini(candidati.size(), 12)):
+		var dati: Dictionary = candidati[k]["dati"]
+		var dentro: bool = scelti.has(k)
+		var b: Button = Stile.bottone_azione(str(dati.get("nome", "")), "%s, %s" % [dati.get("professione", ""), candidati[k]["nota"]], "primario" if dentro else "normale")
+		b.custom_minimum_size = Vector2(340, 58)
+		var indice: int = k
+		b.pressed.connect(func():
+			var nuovi: Array = scelti.duplicate()
+			if nuovi.has(indice):
+				nuovi.erase(indice)
+			elif nuovi.size() < 6:
+				nuovi.append(indice)
+			_scegli_gruppo(avventura, avvia, nuovi))
+		griglia.add_child(b)
+	var tasti := HBoxContainer.new()
+	tasti.add_theme_constant_override("separation", 8)
+	colonna.add_child(tasti)
+	var gioca: Button = Stile.bottone("Gioca con %d" % scelti.size(), "primario", Vector2(180, 52))
+	gioca.disabled = scelti.is_empty()
+	gioca.pressed.connect(func():
+		var dati: Dictionary = avventura.duplicate(true)
+		var gruppo: Array = []
+		for k in scelti:
+			gruppo.append(candidati[k]["dati"].duplicate(true))
+		dati["investigatori"] = gruppo
+		_chiudi_velo()
+		avvia.call(dati))
+	tasti.add_child(gioca)
+	var crea: Button = Stile.bottone("Crea un investigatore", "normale", Vector2(220, 52))
+	crea.pressed.connect(func(): _mostra_creazione(func(): _scegli_gruppo(avventura, avvia, scelti)))
+	tasti.add_child(crea)
+	var chiudi: Button = Stile.bottone("Annulla", "piatto", Vector2(120, 52))
+	chiudi.pressed.connect(_chiudi_velo)
+	tasti.add_child(chiudi)
+
+
 func _chiudi_velo() -> void:
 	if _velo != null:
 		remove_child(_velo)
@@ -1659,6 +1806,69 @@ func _schermate_biblioteca(cartella: String, percorso_zip: String, base: String)
 	_libero.text = "guardo bene il fondo della barca"
 	await _testo_libero()
 	await _scatta(cartella, "30_testo_libero_prova")
+	get_tree().quit()
+
+
+## La creazione guidata, passo per passo:
+##   godot --path . -- --creazione --schermate=/cartella
+func _schermate_creazione(cartella: String) -> void:
+	DirAccess.make_dir_recursive_absolute(cartella)
+	var vista := CreazioneVista.new(amb, Dadi.new(11))
+	add_child(vista)
+	await _scatta(cartella, "40_caratteristiche")
+	vista._scelta = "INT"
+	vista.c.imposta_eta(47)
+	vista._disegna()
+	await _scatta(cartella, "41_eta_e_scambio")
+	vista.c.a_punti()
+	vista._scelta = ""
+	vista._disegna()
+	await _scatta(cartella, "42_a_punti")
+	vista.c.tira_caratteristiche()
+	vista.c.imposta_eta(31)
+	vista._vai(1)
+	vista.c.scegli_professione("Giornalista")
+	vista._disegna()
+	await _scatta(cartella, "43_professione")
+	vista._vai(2)
+	vista.c.imposta_scelta(6, 0, "Occultismo")
+	vista.c.imposta_scelta(6, 1, "Ascoltare")
+	vista.c.assegna("Biblioteconomia", 50, false)
+	vista.c.assegna("Psicologia", 40, false)
+	vista.c.assegna("Valore di Credito", 15, false)
+	vista._disegna()
+	await _scatta(cartella, "44_abilita_professione")
+	vista._vai(3)
+	vista.c.assegna("Schivare", 20, true)
+	vista.c.assegna("Lingua (Latino)", 30, true)
+	vista._disegna()
+	await _scatta(cartella, "45_interessi")
+	vista.c.nome = "Livia Serra"
+	vista.c.trascorsi = {"descrizione": "Minuta, occhiali tondi, sempre una matita dietro l'orecchio", "ideologia": "La verità va stampata, sempre", "persone": "Il fratello Enzo, tipografo", "luoghi": "La redazione del Corriere", "beni": "La macchina da scrivere di suo padre", "tratti": "Testarda, curiosa"}
+	vista.c.oggetti = ["Taccuino", "Macchina fotografica", "Torcia elettrica"]
+	vista._vai(4)
+	await _scatta(cartella, "46_trascorsi")
+	vista._vai(5)
+	await _scatta(cartella, "47_riepilogo")
+	vista.c.assegna("Storia", 200, false)
+	for a in ["Individuare", "Ascoltare", "Persuadere", "Storia", "Occultismo", "Fotografia", "Ammaliare", "Psicologia"]:
+		vista.c.assegna(a, 200, false)
+	for a in ["Furtività", "Primo Soccorso", "Nuotare", "Guidare Auto", "Saltare", "Scalare", "Armi da Fuoco (Pistola)"]:
+		vista.c.assegna(a, 200, true)
+	vista._vai(5)
+	await _scatta(cartella, "48_riepilogo_pronto")
+	vista._prossimo()
+	await get_tree().process_frame
+	_mostra_investigatori(0)
+	await _scatta(cartella, "49_investigatori")
+	_scegli_gruppo(_leggi_json("res://prove/dati/avventura_di_prova.json"), func(d): _nuova_partita("res://prove/dati/avventura_di_prova.json", 3, d), [0])
+	await _scatta(cartella, "50_chi_gioca")
+	var dati: Dictionary = _leggi_json("res://prove/dati/avventura_di_prova.json")
+	dati["investigatori"] = [Schedario.elenco().back()]
+	_nuova_partita("res://prove/dati/avventura_di_prova.json", 3, dati)
+	await _scatta(cartella, "51_in_gioco")
+	_mostra_scheda(_inv())
+	await _scatta(cartella, "52_scheda")
 	get_tree().quit()
 
 

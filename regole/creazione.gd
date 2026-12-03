@@ -1,0 +1,412 @@
+class_name Creazione
+extends RefCounted
+## Creazione di un investigatore secondo le regole della 7a edizione:
+## caratteristiche (tirate, a punti o con valori fissi), eta', valori
+## derivati, professione, punti abilita' e Valore di Credito.
+## Le tabelle (professioni, eta', credito) stanno nel file di ambientazione.
+
+const SOCIALI := ["Ammaliare", "Intimidire", "Persuadere", "Raggirare"]
+
+var amb: Ambientazione
+var dadi: Dadi
+var metodo: String = "tira"
+var caratteristiche: Dictionary = {}
+## Le caratteristiche prima delle modifiche per l'eta'.
+var base: Dictionary = {}
+var fortuna: int = 50
+var eta: int = 30
+var effetti_eta: Dictionary = {}
+var professione: String = ""
+## Per ogni posto della professione, l'abilita' scelta.
+var scelte: Array = []
+var punti_professione: Dictionary = {}
+var punti_interesse: Dictionary = {}
+var nome: String = ""
+var trascorsi: Dictionary = {}
+var oggetti: Array = []
+
+
+func _init(ambientazione: Ambientazione, generatore: Dadi = null) -> void:
+	amb = ambientazione
+	dadi = generatore if generatore != null else Dadi.new()
+
+
+func ordine() -> Array:
+	return amb.dati.get("creazione", {}).get("ordine", ["FOR", "COS", "TAG", "DES", "FAS", "INT", "POT", "IST"])
+
+
+# --- Caratteristiche --------------------------------------------------------
+
+## Tira le otto caratteristiche e la Fortuna (3D6x5 o (2D6+6)x5).
+func tira_caratteristiche() -> void:
+	metodo = "tira"
+	base = {}
+	for sigla in ordine():
+		base[sigla] = _tiro_x5(str(amb.dati["creazione"]["tira"][sigla]))
+	fortuna = _tiro_x5("3D6*5")
+	applica_eta()
+
+
+func _tiro_x5(formula: String) -> int:
+	# "3D6*5" oppure "2D6+6*5": si moltiplica per 5 tutto cio' che precede.
+	var parti: PackedStringArray = formula.split("*")
+	return dadi.tira(parti[0])["totale"] * int(parti[1])
+
+
+## Valori fissi (40, 50, 50, 50, 60, 60, 70, 80) nell'ordine dato.
+func valori_fissi(assegnati: Array = []) -> void:
+	metodo = "valori"
+	var valori: Array = assegnati if not assegnati.is_empty() else amb.dati["creazione"]["valori_fissi"].duplicate()
+	if assegnati.is_empty():
+		valori.reverse()
+	base = {}
+	for i in range(ordine().size()):
+		base[ordine()[i]] = int(valori[i])
+	if fortuna <= 0:
+		fortuna = _tiro_x5("3D6*5")
+	applica_eta()
+
+
+## Distribuzione a punti: tutte a 50 per cominciare (400 su 460).
+func a_punti() -> void:
+	metodo = "punti"
+	base = {}
+	for sigla in ordine():
+		base[sigla] = 50
+	if fortuna <= 0:
+		fortuna = _tiro_x5("3D6*5")
+	applica_eta()
+
+
+func punti_spesi() -> int:
+	var totale: int = 0
+	for sigla in ordine():
+		totale += int(base.get(sigla, 0))
+	return totale
+
+
+## Cambia una caratteristica nel metodo a punti, nei limiti 15-90 e 460.
+func cambia_punti(sigla: String, di: int) -> bool:
+	var c: Dictionary = amb.dati["creazione"]
+	var nuovo: int = int(base[sigla]) + di
+	if nuovo < int(c["minimo"]) or nuovo > int(c["massimo"]):
+		return false
+	if di > 0 and punti_spesi() + di > int(c["punti_totali"]):
+		return false
+	base[sigla] = nuovo
+	applica_eta()
+	return true
+
+
+## Scambia due caratteristiche (per i valori fissi e per i tiri).
+func scambia(a: String, b: String) -> void:
+	var t: int = base[a]
+	base[a] = base[b]
+	base[b] = t
+	applica_eta()
+
+
+# --- Eta' -------------------------------------------------------------------
+
+func fascia_eta(anni: int) -> Dictionary:
+	for f in amb.dati.get("eta", []):
+		if anni >= int(f["da"]) and anni <= int(f["a"]):
+			return f
+	return {}
+
+
+## Applica le modifiche dell'eta' alle caratteristiche di base: riduzioni
+## ripartite, Fascino, Istruzione, controlli di miglioramento dell'Istruzione.
+## I controlli si tirano una sola volta per eta' (cambiando eta' si ritirano).
+func imposta_eta(anni: int) -> void:
+	eta = clampi(anni, 15, 89)
+	effetti_eta = {}
+	applica_eta()
+
+
+func applica_eta() -> void:
+	caratteristiche = base.duplicate()
+	if base.is_empty():
+		return
+	var f: Dictionary = fascia_eta(eta)
+	if f.is_empty():
+		return
+	if effetti_eta.get("eta", -1) != eta or effetti_eta.get("base_ist", -1) != int(base.get("IST", 0)):
+		# Controlli di miglioramento: un d100 sopra l'Istruzione la alza di 1D10.
+		var controlli: Array = []
+		var ist: int = int(base["IST"]) + int(f.get("IST", 0))
+		for i in range(int(f.get("controlli_IST", 0))):
+			var t: int = dadi.d(100)
+			var aumento: int = 0
+			if t > ist:
+				aumento = mini(dadi.d(10), 99 - ist)
+				ist += aumento
+			controlli.append({"tiro": t, "aumento": aumento})
+		var seconda: int = _tiro_x5("3D6*5") if f.get("fortuna_doppia", false) else 0
+		effetti_eta = {"eta": eta, "base_ist": int(base["IST"]), "controlli": controlli, "fortuna_seconda": seconda}
+	var ist_finale: int = int(base["IST"]) + int(f.get("IST", 0))
+	for c in effetti_eta["controlli"]:
+		ist_finale += int(c["aumento"])
+	caratteristiche["IST"] = clampi(ist_finale, 1, 99)
+	caratteristiche["FAS"] = maxi(int(base["FAS"]) + int(f.get("FAS", 0)), 1)
+	# Le riduzioni si ripartiscono fra le caratteristiche indicate, a turno,
+	# togliendo 5 punti per volta a quella che ne ha di piu'.
+	var da_togliere: int = int(f.get("quanto", 0))
+	var quali: Array = f.get("riduci", [])
+	while da_togliere > 0 and not quali.is_empty():
+		var piu_alta: String = quali[0]
+		for s in quali:
+			if caratteristiche[s] > caratteristiche[piu_alta]:
+				piu_alta = s
+		var passo: int = mini(5, da_togliere)
+		caratteristiche[piu_alta] = maxi(caratteristiche[piu_alta] - passo, 1)
+		da_togliere -= passo
+
+
+func fortuna_finale() -> int:
+	return maxi(fortuna, int(effetti_eta.get("fortuna_seconda", 0)))
+
+
+# --- Derivati -----------------------------------------------------------------
+
+func movimento() -> int:
+	var f: int = int(caratteristiche.get("FOR", 0))
+	var d: int = int(caratteristiche.get("DES", 0))
+	var t: int = int(caratteristiche.get("TAG", 0))
+	var mov: int = 8
+	if f < t and d < t:
+		mov = 7
+	elif f > t and d > t:
+		mov = 9
+	return mov + int(fascia_eta(eta).get("MOV", 0))
+
+
+func derivati() -> Dictionary:
+	var c: Dictionary = caratteristiche
+	var bd: Dictionary = Investigatore.bonus_danno_e_struttura(int(c.get("FOR", 0)) + int(c.get("TAG", 0)))
+	return {"pf": (int(c.get("COS", 0)) + int(c.get("TAG", 0))) / 10, "pm": int(c.get("POT", 0)) / 5,
+		"san": int(c.get("POT", 0)), "fortuna": fortuna_finale(), "movimento": movimento(),
+		"bonus_danno": bd["bonus_danno"], "struttura": bd["struttura"]}
+
+
+# --- Professione ------------------------------------------------------------
+
+func professioni() -> Dictionary:
+	return amb.dati.get("professioni", {})
+
+
+## Punti abilita' della professione: "IST*4", "DES|FOR*2" (la migliore delle due).
+func punti_di(nome_professione: String) -> int:
+	var totale: int = 0
+	for termine in professioni().get(nome_professione, {}).get("punti", []):
+		var parti: PackedStringArray = str(termine).split("*")
+		var migliore: int = 0
+		for sigla in parti[0].split("|"):
+			migliore = maxi(migliore, int(caratteristiche.get(sigla, 0)))
+		totale += migliore * int(parti[1])
+	return totale
+
+
+func scegli_professione(nome_professione: String) -> void:
+	professione = nome_professione
+	punti_professione = {}
+	scelte = []
+	for posto in professioni().get(nome_professione, {}).get("abilita", []):
+		if typeof(posto) == TYPE_STRING:
+			scelte.append([posto])
+		else:
+			var quante: int = int(posto.get("quante", 1))
+			var opzioni: Array = opzioni_posto(posto)
+			var prese: Array = []
+			for i in range(quante):
+				prese.append("" if posto["scelta"] is String and posto["scelta"] == "qualsiasi" else str(opzioni[mini(i, opzioni.size() - 1)]))
+			scelte.append(prese)
+	var credito: Array = professioni()[nome_professione].get("credito", [0, 99])
+	punti_professione["Valore di Credito"] = int(credito[0])
+
+
+## Le abilita' fra cui scegliere per un posto della professione.
+func opzioni_posto(posto: Variant) -> Array:
+	if typeof(posto) == TYPE_STRING:
+		return [posto]
+	var s: Variant = posto["scelta"]
+	if typeof(s) == TYPE_ARRAY:
+		return s
+	if s == "qualsiasi":
+		return tutte_le_abilita().filter(func(a): return a != "Miti di Cthulhu" and a != "Valore di Credito")
+	return amb.dati.get("specializzazioni", {}).get(s, [s])
+
+
+## Tutte le abilita' scegliibili, con le specializzazioni al posto dei generici.
+func tutte_le_abilita() -> Array:
+	var nomi: Array = []
+	var specie: Dictionary = amb.dati.get("specializzazioni", {})
+	for a in amb.abilita_base():
+		if specie.has(a):
+			nomi.append_array(specie[a])
+		else:
+			nomi.append(a)
+	for generico in specie:
+		if not amb.abilita_base().has(generico):
+			for a in specie[generico]:
+				if not nomi.has(a):
+					nomi.append(a)
+	nomi.sort()
+	return nomi
+
+
+## Le abilita' di professione scelte (senza doppioni), piu' il Valore di Credito.
+func abilita_professione() -> Array:
+	var elenco: Array = []
+	for prese in scelte:
+		for a in prese:
+			if not str(a).is_empty() and not elenco.has(a):
+				elenco.append(a)
+	if not elenco.has("Valore di Credito"):
+		elenco.append("Valore di Credito")
+	return elenco
+
+
+func imposta_scelta(posto: int, indice: int, abilita: String) -> void:
+	var vecchia: String = scelte[posto][indice]
+	scelte[posto][indice] = abilita
+	# I punti messi sull'abilita' tolta tornano disponibili.
+	if not vecchia.is_empty() and not abilita_professione().has(vecchia):
+		punti_professione.erase(vecchia)
+
+
+# --- Punti abilita' -----------------------------------------------------------
+
+func valore_base(abilita: String) -> int:
+	var b: Dictionary = amb.abilita_base()
+	var v: Variant = b.get(abilita, null)
+	if v == null and abilita.contains(" ("):
+		var generico: String = abilita.substr(0, abilita.find(" ("))
+		v = b.get(generico, b.get(generico + " (Altra)", 1))
+		if abilita.begins_with("Lingua (") and abilita != "Lingua (Altra)":
+			v = 1
+	if v == null:
+		return 1
+	if typeof(v) == TYPE_STRING:
+		if v == "DES/2":
+			return int(caratteristiche.get("DES", 0)) / 2
+		return int(caratteristiche.get(v, 0))
+	return int(v)
+
+
+func valore(abilita: String) -> int:
+	return valore_base(abilita) + int(punti_professione.get(abilita, 0)) + int(punti_interesse.get(abilita, 0))
+
+
+func totale_professione() -> int:
+	return punti_di(professione)
+
+
+func totale_interesse() -> int:
+	return int(caratteristiche.get("INT", 0)) * 2
+
+
+func spesi(punti: Dictionary) -> int:
+	var t: int = 0
+	for a in punti:
+		t += int(punti[a])
+	return t
+
+
+## Sposta punti su un'abilita'. "di" puo' essere negativo. Ritorna i punti
+## davvero spostati (meno di "di" se si sbatte contro un limite).
+func assegna(abilita: String, di: int, interesse: bool) -> int:
+	var punti: Dictionary = punti_interesse if interesse else punti_professione
+	var totale: int = totale_interesse() if interesse else totale_professione()
+	var massimo: int = int(amb.dati.get("creazione", {}).get("massimo_abilita", 99))
+	if not interesse and not abilita_professione().has(abilita):
+		return 0
+	if abilita == "Miti di Cthulhu":
+		return 0
+	var attuale: int = int(punti.get(abilita, 0))
+	var nuovo: int = attuale + di
+	nuovo = maxi(nuovo, 0)
+	nuovo = mini(nuovo, attuale + (totale - spesi(punti)))
+	nuovo = mini(nuovo, attuale + (massimo - valore(abilita)))
+	if abilita == "Valore di Credito":
+		var limiti: Array = professioni().get(professione, {}).get("credito", [0, 99])
+		var altri: int = valore(abilita) - attuale
+		nuovo = clampi(nuovo, int(limiti[0]) - altri if not interesse else nuovo, int(limiti[1]) - altri)
+		if interesse:
+			nuovo = mini(nuovo, int(limiti[1]) - altri)
+	if nuovo == 0:
+		punti.erase(abilita)
+	else:
+		punti[abilita] = nuovo
+	return nuovo - attuale
+
+
+# --- Denaro -----------------------------------------------------------------
+
+## Contanti, beni e spese quotidiane secondo il Valore di Credito (anni '20).
+func denaro(credito: int = -1) -> Dictionary:
+	if credito < 0:
+		credito = valore("Valore di Credito")
+	for riga in amb.dati.get("credito", []):
+		if credito <= int(riga["fino_a"]):
+			return {"tenore": riga["tenore"], "contanti": _quanto(riga["contanti"], credito),
+				"beni": _quanto(riga["beni"], credito), "spese": float(riga["spese"])}
+	return {}
+
+
+func _quanto(regola: Variant, credito: int) -> float:
+	if typeof(regola) == TYPE_STRING and str(regola).begins_with("x"):
+		return float(credito * int(str(regola).substr(1)))
+	return float(regola)
+
+
+# --- Controllo e risultato ----------------------------------------------------
+
+## Che cosa manca per finire: elenco di frasi, vuoto se e' tutto a posto.
+func mancanze() -> Array:
+	var m: Array = []
+	if base.size() < 8:
+		m.append("Mancano le caratteristiche.")
+	if metodo == "punti" and punti_spesi() != int(amb.dati["creazione"]["punti_totali"]):
+		m.append("Distribuisci esattamente %d punti fra le caratteristiche (ora %d)." % [int(amb.dati["creazione"]["punti_totali"]), punti_spesi()])
+	if professione.is_empty():
+		m.append("Scegli una professione.")
+	else:
+		for prese in scelte:
+			for a in prese:
+				if str(a).is_empty():
+					m.append("Scegli tutte le abilità di professione.")
+					break
+		var limiti: Array = professioni()[professione].get("credito", [0, 99])
+		var credito: int = valore("Valore di Credito")
+		if credito < int(limiti[0]) or credito > int(limiti[1]):
+			m.append("Il Valore di Credito deve stare fra %d e %d." % limiti)
+		if spesi(punti_professione) < totale_professione():
+			m.append("Restano %d punti di professione." % (totale_professione() - spesi(punti_professione)))
+	if spesi(punti_interesse) < totale_interesse():
+		m.append("Restano %d punti di interesse personale." % (totale_interesse() - spesi(punti_interesse)))
+	if nome.strip_edges().is_empty():
+		m.append("Dai un nome all'investigatore.")
+	return m
+
+
+## I dati per Investigatore.crea, con tutte le abilita' diverse dal valore base.
+func scheda() -> Dictionary:
+	var d: Dictionary = derivati()
+	var abilita: Dictionary = {}
+	var nomi: Array = []
+	for a in punti_professione:
+		nomi.append(a)
+	for a in punti_interesse:
+		if not nomi.has(a):
+			nomi.append(a)
+	for a in nomi:
+		abilita[a] = valore(a)
+	if not abilita.has("Valore di Credito"):
+		abilita["Valore di Credito"] = valore("Valore di Credito")
+	return {"nome": nome.strip_edges(), "professione": professione, "eta": eta,
+		"caratteristiche": caratteristiche.duplicate(), "abilita": abilita,
+		"pf_max": d["pf"], "pm_max": d["pm"], "san": d["san"], "fortuna": d["fortuna"],
+		"movimento": d["movimento"], "bonus_danno": d["bonus_danno"], "struttura": d["struttura"],
+		"oggetti": oggetti.duplicate(), "trascorsi": trascorsi.duplicate(), "denaro": denaro(),
+		"creato": true}

@@ -25,6 +25,7 @@ func _init() -> void:
 	_prove_pacchetto()
 	_prove_testo_libero()
 	_prove_corazza_logora()
+	_prove_creazione()
 	print("\nProve eseguite: %d, fallite: %d" % [_fatte, _fallite])
 	quit(1 if _fallite > 0 else 0)
 
@@ -678,3 +679,66 @@ func _prove_corazza_logora() -> void:
 	var normale: Investigatore = Investigatore.crea({"nome": "Cucciolo", "pf_max": 6, "armatura": 3}, _amb)
 	Combattimento.applica_danno(d, normale, 2)
 	uguale(normale.armatura, 3, "una corazza normale non si consuma")
+
+
+func _prove_creazione() -> void:
+	var c := Creazione.new(_amb, Dadi.new(5))
+	c.tira_caratteristiche()
+	var dentro: bool = true
+	for s in ["FOR", "COS", "DES", "FAS", "POT"]:
+		dentro = dentro and c.base[s] >= 15 and c.base[s] <= 90 and c.base[s] % 5 == 0
+	for s in ["TAG", "INT", "IST"]:
+		dentro = dentro and c.base[s] >= 40 and c.base[s] <= 90 and c.base[s] % 5 == 0
+	uguale(dentro, true, "creazione: tiri nei limiti 3D6x5 e (2D6+6)x5")
+	uguale(c.fortuna >= 15 and c.fortuna <= 90, true, "creazione: Fortuna 3D6x5")
+	# Valori fissi: 80 alla prima caratteristica dell'ordine.
+	c.valori_fissi()
+	uguale(c.base["FOR"], 80, "valori fissi dal piu' alto")
+	c.scambia("FOR", "IST")
+	uguale([c.base["FOR"], c.base["IST"]], [40, 80], "scambio di due caratteristiche")
+	# A punti: si parte da 400, limite 460 e 15-90.
+	c.a_punti()
+	uguale(c.punti_spesi(), 400, "a punti si parte da 50 ciascuna")
+	uguale(c.cambia_punti("FOR", 45), false, "non oltre 90")
+	for i in range(12):
+		c.cambia_punti("INT", 5)
+		c.cambia_punti("POT", 5)
+	uguale(c.punti_spesi(), 460, "non oltre 460 punti")
+	uguale(c.cambia_punti("POT", -80), false, "non sotto 15")
+	# Eta': 45 anni toglie 5 a FOR/COS/DES, 5 al Fascino, 1 al movimento.
+	c.valori_fissi([60, 60, 50, 60, 50, 70, 50, 80])
+	c.imposta_eta(45)
+	uguale(c.caratteristiche["FAS"], 45, "eta' 40-49: Fascino -5")
+	uguale(c.caratteristiche["FOR"] + c.caratteristiche["COS"] + c.caratteristiche["DES"], 175, "eta' 40-49: -5 ripartiti")
+	uguale(c.effetti_eta["controlli"].size(), 2, "eta' 40-49: due controlli d'Istruzione")
+	uguale(c.caratteristiche["IST"] >= 80, true, "i controlli non abbassano l'Istruzione")
+	# FOR 60 e DES 60 contro TAG 50: movimento 9, meno 1 per l'eta'.
+	uguale(c.movimento(), 8, "movimento 9 meno 1 per l'eta'")
+	c.imposta_eta(17)
+	uguale(c.caratteristiche["IST"], 75, "15-19 anni: Istruzione -5")
+	uguale(c.fortuna_finale() >= c.fortuna, true, "15-19 anni: la migliore di due Fortune")
+	c.imposta_eta(30)
+	var d: Dictionary = c.derivati()
+	uguale(d["pf"], (c.caratteristiche["COS"] + c.caratteristiche["TAG"]) / 10, "Punti Ferita da COS e TAG")
+	uguale(d["san"], c.caratteristiche["POT"], "Sanita' pari al Potere")
+	# Professione: punti con la migliore fra due caratteristiche.
+	c.scegli_professione("Agente di Polizia")
+	uguale(c.punti_di("Agente di Polizia"), c.caratteristiche["IST"] * 2 + maxi(c.caratteristiche["DES"], c.caratteristiche["FOR"]) * 2, "punti: IST x2 + migliore fra DES e FOR x2")
+	uguale(c.valore("Valore di Credito"), 9, "il Valore di Credito parte dal minimo")
+	uguale(c.abilita_professione().has("Legge"), true, "abilita' di professione")
+	uguale(c.assegna("Occultismo", 10, false), 0, "niente punti professione fuori professione")
+	uguale(c.assegna("Legge", 1000, false) <= c.totale_professione(), true, "non piu' punti di quelli che ci sono")
+	uguale(c.valore("Legge") <= 99, true, "nessuna abilita' oltre 99")
+	c.assegna("Legge", -1000, false)
+	uguale(c.assegna("Valore di Credito", 50, false), 21, "Valore di Credito fermo al massimo della professione")
+	uguale(c.assegna("Miti di Cthulhu", 10, true), 0, "niente Miti di Cthulhu alla creazione")
+	uguale(c.assegna("Occultismo", 10, true), 10, "interessi personali su qualsiasi abilita'")
+	uguale(c.denaro(30)["tenore"], "Medio", "Valore di Credito 30: tenore medio")
+	uguale(c.denaro(30)["contanti"], 60.0, "contanti: Credito x2")
+	c.scegli_professione("Antiquario")
+	uguale(c.opzioni_posto({"scelta": "Arti e Mestieri"}).has("Arti e Mestieri (Fotografia)"), true, "specializzazioni fra le scelte")
+	uguale(c.mancanze().size() > 0, true, "senza nome e punti la creazione non e' finita")
+	var inv: Investigatore = Investigatore.crea({"nome": "Spec", "caratteristiche": {"DES": 50}, "abilita": {"Arti e Mestieri (Fotografia)": 60}}, _amb)
+	uguale(inv.valore("Arti e Mestieri"), 60, "il generico vale la migliore specializzazione")
+	uguale(inv.valore("Lingua (Tedesco)"), 1, "lingua mai studiata: 1")
+	uguale(inv.valore("Pilotare (Aereo)"), 1, "specializzazione mai studiata: base del generico")
