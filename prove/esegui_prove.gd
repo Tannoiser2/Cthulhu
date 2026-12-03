@@ -24,6 +24,7 @@ func _init() -> void:
 	_prove_branco()
 	_prove_pacchetto()
 	_prove_testo_libero()
+	_prove_corazza_logora()
 	print("\nProve eseguite: %d, fallite: %d" % [_fatte, _fallite])
 	quit(1 if _fallite > 0 else 0)
 
@@ -660,3 +661,20 @@ func _prove_testo_libero() -> void:
 	uguale(msg.size(), 2, "messaggi per il modello: istruzioni e scena")
 	uguale(str(msg[1]["content"]).contains("RICHIESTA DEL GIOCATORE: mi guardo intorno"), true, "la richiesta e' nel messaggio")
 	uguale(str(msg[1]["content"]).contains("Graffi sulla botola"), false, "gli indizi non trovati non sono nel messaggio")
+
+
+func _prove_corazza_logora() -> void:
+	var d := Dadi.new(3)
+	var c: Investigatore = Investigatore.crea({"nome": "Stregone", "caratteristiche": {"FOR": 90, "COS": 115, "TAG": 55, "DES": 35, "POT": 90}, "pf_max": 16, "armatura": 7, "speciali": {"corazza_logora": true, "non_sviene": true}}, _amb)
+	var r: Dictionary = Combattimento.applica_danno(d, c, 5)
+	uguale(r["danno"], 0, "la corazza ferma tutto il colpo")
+	uguale(c.armatura, 2, "e si consuma di quanto ha fermato")
+	r = Combattimento.applica_danno(d, c, 10)
+	uguale(r["danno"], 8, "poi passa il resto")
+	uguale(c.armatura, 0, "corazza finita")
+	uguale(c.svenuto, false, "chi non sviene resta in piedi anche con una ferita grave")
+	r = Combattimento.applica_danno(d, c, 20)
+	uguale(c.morto, true, "a zero Punti Ferita e' distrutto")
+	var normale: Investigatore = Investigatore.crea({"nome": "Cucciolo", "pf_max": 6, "armatura": 3}, _amb)
+	Combattimento.applica_danno(d, normale, 2)
+	uguale(normale.armatura, 3, "una corazza normale non si consuma")

@@ -32,6 +32,7 @@ const FRASI := {
 	"ferito": ["{i} ferisce {c}.", "Il colpo di {i} va a segno su {c}."],
 	"assorbito": ["Il colpo di {i} non riesce a ferire {c}."],
 	"abbattuto": ["{c} crolla a terra."],
+	"distrutto": ["Il colpo di {i} raggiunge {c}, che si sgretola e svanisce."],
 	"mancato": ["{i} attacca {c}, ma manca."],
 	"spina": ["{c} lancia qualcosa contro {i}."],
 	"avvinghia": ["{c} afferra {i} e non lo lascia."],
@@ -364,6 +365,13 @@ func _attacca(inv: Investigatore, o: Dictionary) -> void:
 		"penalita_difensore": _limita(penalita_di(c, true)), "ignora_armatura": mirato,
 		"arma_difensore": {"danno": _tipo.get("danno", "1D3"), "abilita": "Combattere (Rissa)"},
 	})
+	# Debolezza: un'arma precisa (per esempio il pugnale dello stregone)
+	# lo distrugge al primo colpo, qualunque sia la sua protezione.
+	if r["esito"] == "colpito" and str(_tipo.get("speciali", {}).get("debolezza", "")) == str(o["arma"]):
+		c.pf = 0
+		c.morto = true
+		_racconta("distrutto", c, inv, "colpito con %s" % o["arma"], r)
+		return
 	match r["esito"]:
 		"colpito":
 			if r["danno"] > 0:

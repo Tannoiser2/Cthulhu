@@ -166,9 +166,20 @@ static func applica_danno(dadi: Dadi, inv: Investigatore, punti: int, ignora_arm
 	# L'armatura toglie i suoi punti da ogni colpo, salvo colpi mirati ai punti deboli.
 	var lordo: int = punti
 	if not ignora_armatura:
-		punti = maxi(punti - inv.armatura, 0)
+		var bloccati: int = mini(punti, inv.armatura)
+		punti -= bloccati
+		if inv.has_meta("corazza_logora"):
+			inv.armatura -= bloccati
 	var esito := {"lordo": lordo, "danno": punti, "ferita_grave": false, "tiro_cos": {}, "svenuto": false, "morente": false, "morto": false}
 	if punti <= 0 or inv.morto:
+		return esito
+	if inv.has_meta("non_sviene"):
+		# Non sviene e non agonizza: resta in piedi finche' i Punti Ferita
+		# non arrivano a zero, e allora e' distrutto.
+		inv.pf = maxi(inv.pf - punti, 0)
+		if inv.pf == 0:
+			inv.morto = true
+			esito["morto"] = true
 		return esito
 	# Un colpo pari o superiore ai Punti Ferita massimi uccide all'istante.
 	if punti >= inv.pf_max:

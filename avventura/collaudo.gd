@@ -10,6 +10,10 @@ static func esegui(avventura: Dictionary, amb: Ambientazione, partite: int = 200
 	var luoghi_visti: Dictionary = {}
 	var chiusure: Dictionary = {}
 	var minuti_totali: int = 0
+	# Le avventure lunghe possono chiedere piu' tempo di gioco e piu' mosse.
+	var limiti: Dictionary = avventura.get("collaudo", {})
+	var massimo_minuti: int = int(limiti.get("minuti", 24 * 60))
+	var massimo_passi: int = int(limiti.get("passi", 400))
 	for n in range(partite):
 		var dadi := Dadi.new(n + 1)
 		var gruppo: Array = []
@@ -22,7 +26,7 @@ static func esegui(avventura: Dictionary, amb: Ambientazione, partite: int = 200
 		var p: Partita = Partita.nuova(avventura, amb, gruppo, dadi)
 		var esito: String = "limite di mosse"
 		var passi: int = 0
-		while passi < 400:
+		while passi < massimo_passi:
 			passi += 1
 			if not p.finale.is_empty():
 				esito = "finale: " + p.finale
@@ -39,8 +43,8 @@ static func esegui(avventura: Dictionary, amb: Ambientazione, partite: int = 200
 			if vivi.is_empty():
 				esito = "nessuno in grado di agire"
 				break
-			if p.minuti > 24 * 60:
-				esito = "oltre un giorno di gioco"
+			if p.minuti > massimo_minuti:
+				esito = "oltre il tempo massimo di gioco"
 				break
 			var inv: Investigatore = vivi[dadi.d(vivi.size()) - 1]
 			if not p.in_sospeso.is_empty():

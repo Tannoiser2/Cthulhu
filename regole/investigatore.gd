@@ -63,6 +63,13 @@ static func crea(dati: Dictionary, ambientazione: Ambientazione = null) -> Inves
 	inv.bonus_danno = str(dati.get("bonus_danno", derivati["bonus_danno"]))
 	inv.struttura = int(dati.get("struttura", derivati["struttura"]))
 	inv.armatura = int(dati.get("armatura", 0))
+	# Tratti speciali che toccano il danno (creature): corazza che si consuma
+	# coi colpi che blocca, e chi non sviene ma a zero Punti Ferita si dissolve.
+	var tratti: Dictionary = dati.get("speciali", {})
+	if tratti.get("corazza_logora", false):
+		inv.set_meta("corazza_logora", true)
+	if tratti.get("non_sviene", false):
+		inv.set_meta("non_sviene", true)
 	inv.oggetti = dati.get("oggetti", []).duplicate()
 	return inv
 
