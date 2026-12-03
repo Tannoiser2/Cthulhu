@@ -28,6 +28,7 @@ func _init() -> void:
 	_prove_creazione()
 	_prove_follia_e_cure()
 	_prove_magia_e_scontri_misti()
+	_prove_inseguimento()
 	print("\nProve eseguite: %d, fallite: %d" % [_fatte, _fallite])
 	quit(1 if _fallite > 0 else 0)
 
@@ -868,3 +869,37 @@ func _prove_magia_e_scontri_misti() -> void:
 	p3.applica([{"tomo": "Liber Ivonis", "lettura": "completo"}], cleo)
 	uguale(cleo.valore("Miti di Cthulhu"), 2 + 1 + 5 if cleo.episodi_miti > 0 else 7, "studio completo: +MCC")
 	uguale(p3.azioni_di_regola(cleo).map(func(a): return a["id"]).has("_impara_Dominare"), true, "imparare un incantesimo dal tomo")
+
+
+func _prove_inseguimento() -> void:
+	var av: Dictionary = _avventura()
+	av["creature"]["cane"] = {"nome": "Cane", "caratteristiche": {"FOR": 40, "COS": 60, "TAG": 30, "DES": 70, "POT": 30}, "movimento": 12, "pf_max": 6}
+	av["creature"]["lumaca"] = {"nome": "Lumaca", "caratteristiche": {"FOR": 10, "COS": 10, "TAG": 10, "DES": 10, "POT": 10}, "movimento": 1, "pf_max": 3}
+	av["inseguimenti"] = {
+		"cani": {"nome": "I cani", "inseguitori": [{"tipo": "cane", "numero": 2}], "lunghezza": 6, "raggiunti": [{"fatto": "morsi"}], "seminati": [{"fatto": "salvi"}]},
+		"lumaca": {"nome": "Lenta", "inseguitori": [{"tipo": "lumaca", "numero": 1}], "seminati": [{"fatto": "lumaca_seminata"}]},
+	}
+	var ada: Investigatore = _inv({"nome": "Ada"})
+	var p: Partita = Partita.nuova(av, _amb, [ada], Dadi.new(6))
+	p.applica([{"inseguimento": "lumaca"}], ada)
+	var s: Inseguimento = Inseguimento.avvia(p, "lumaca")
+	uguale(s.finito and p.fatti.has("lumaca_seminata"), true, "chi e' molto piu' veloce semina subito")
+	var vinte: int = 0
+	var prese: int = 0
+	for n in range(40):
+		var b: Investigatore = _inv({"nome": "Bea"})
+		var p2: Partita = Partita.nuova(av, _amb, [b], Dadi.new(100 + n))
+		var c: Inseguimento = Inseguimento.avvia(p2, "cani")
+		if n == 0:
+			var lepre: Dictionary = c._voce("Bea")
+			uguale(lepre["pos"] >= 2, true, "il fuggitivo parte due luoghi avanti")
+		var k: int = 0
+		while not c.finito and k < 100:
+			k += 1
+			c.scegli({"azione": "corri"})
+		if p2.fatti.has("salvi"):
+			vinte += 1
+		if p2.fatti.has("morsi"):
+			prese += 1
+	uguale(vinte + prese, 40, "ogni inseguimento finisce in un modo o nell'altro")
+	uguale(prese > vinte, true, "i cani (MOV 12) raggiungono quasi sempre chi corre a MOV 8")

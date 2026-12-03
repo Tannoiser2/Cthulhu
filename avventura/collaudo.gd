@@ -31,6 +31,14 @@ static func esegui(avventura: Dictionary, amb: Ambientazione, partite: int = 200
 			if not p.finale.is_empty():
 				esito = "finale: " + p.finale
 				break
+			if not p.inseguimento_richiesto.is_empty():
+				var corsa: Inseguimento = Inseguimento.avvia(p, p.inseguimento_richiesto)
+				var mosse: int = 0
+				while not corsa.finito and mosse < 300:
+					mosse += 1
+					var scelte_corsa: Array = corsa.opzioni()
+					corsa.scegli(scelte_corsa[dadi.d(scelte_corsa.size()) - 1] if not scelte_corsa.is_empty() else {})
+				continue
 			if not p.scontro_richiesto.is_empty():
 				var s: Scontro = Scontro.avvia(p, p.scontro_richiesto)
 				var scelte: int = 0

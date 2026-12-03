@@ -17,6 +17,7 @@ var pagine: Array = []
 var indice_pagina: int = 0
 var _riga: int = 0
 var _pagina_azioni: int = 0
+var inseguimento: Inseguimento
 var _bersaglio: String = ""
 var _immagini: Dictionary = {}
 var _ultimo_tiro: Dictionary = {}
@@ -701,6 +702,24 @@ func _aggiorna() -> void:
 		_nuova_pagina(prima)
 		if scontro.finito:
 			scontro = null
+	while scontro == null and inseguimento == null and not partita.inseguimento_richiesto.is_empty() and partita.finale.is_empty():
+		var prima_corsa: int = partita.diario.size()
+		inseguimento = Inseguimento.avvia(partita, partita.inseguimento_richiesto)
+		_nuova_pagina(prima_corsa)
+		if inseguimento.finito:
+			inseguimento = null
+		# Un inseguimento perso puo' far partire uno scontro.
+		while scontro == null and not partita.scontro_richiesto.is_empty() and partita.finale.is_empty():
+			var prima_s: int = partita.diario.size()
+			scontro = Scontro.avvia(partita, partita.scontro_richiesto)
+			_bersaglio = ""
+			_nuova_pagina(prima_s)
+			if scontro.finito:
+				scontro = null
+	if inseguimento != null and not inseguimento.attesa.is_empty():
+		for i in range(partita.gruppo.size()):
+			if partita.gruppo[i].nome == inseguimento.attesa["chi"]:
+				attivo = i
 	if scontro != null and not scontro.attesa.is_empty():
 		for i in range(partita.gruppo.size()):
 			if partita.gruppo[i].nome == scontro.attesa["chi"]:
@@ -805,6 +824,8 @@ func _aggiorna_azioni() -> void:
 		voci.append({"titolo": "Torna al menu", "sotto": "", "tipo": "primario", "fai": _fine_partita})
 	elif scontro != null:
 		voci = _voci_scontro()
+	elif inseguimento != null:
+		voci = _voci_inseguimento()
 	elif not partita.in_sospeso.is_empty():
 		var sospeso: Dictionary = partita.in_sospeso
 		_guida.text = "Tiro fallito. Che cosa fai?"
@@ -949,9 +970,38 @@ func _formula(arma: String, bonus: String) -> String:
 	return arma if bonus.is_empty() or bonus == "0" else "%s%s%s" % [arma, "" if bonus.begins_with("-") else "+", bonus]
 
 
+## L'inseguimento: il percorso dal fondo (in alto) al punto di partenza,
+## con i pericoli e chi si trova in ciascun luogo.
+func _disegna_inseguimento() -> void:
+	_campo.add_child(Stile.titolo(str(inseguimento.definizione.get("nome", "Inseguimento")), 22, Stile.ACCENTO, 300))
+	var nota: String = "Arrivare in fondo significa seminarli." if inseguimento.fuga else "Raggiungilo prima che arrivi in fondo."
+	_campo.add_child(Stile.a_capo(Stile.etichetta(nota, 13, Stile.TENUE, 240)))
+	var fine: int = inseguimento.fine()
+	var minimo: int = fine
+	for v in inseguimento.partecipanti:
+		if not v["fuori"]:
+			minimo = mini(minimo, int(v["pos"]))
+	# Si vedono al massimo 11 luoghi, a partire da chi e' piu' indietro.
+	var cima: int = mini(fine, minimo + 10)
+	if cima < fine:
+		_campo.add_child(Stile.etichetta("Ancora %d %s fino alla fine" % [fine - cima, "luogo" if fine - cima == 1 else "luoghi"], 13, Stile.TENUE, 220))
+	for i in range(cima, minimo - 1, -1):
+		var chi: Array = []
+		for v in inseguimento.partecipanti:
+			if int(v["pos"]) == i and not (v["fuori"] and inseguimento.scappano(v)):
+				chi.append(v["chi"].nome + (" (fuori)" if v["fuori"] else ""))
+		var luogo: Dictionary = inseguimento.luoghi[i]
+		var descr: String = "Fine del percorso" if i == fine else (("%s (%s)" % [luogo["testo"], luogo.get("difficolta", "normale")]) if not luogo.is_empty() else "Libero")
+		var riga: PanelContainer = Stile.pannello(Stile.PANNELLO, Stile.ACCENTO if not chi.is_empty() else Stile.BORDO)
+		var testo: Label = Stile.etichetta("%s%s" % [descr, ("   " + ", ".join(chi)) if not chi.is_empty() else ""], 13, Stile.TESTO if not chi.is_empty() else Stile.TENUE, 220)
+		testo.clip_text = true
+		riga.add_child(testo)
+		_campo.add_child(riga)
+
+
 ## Durante uno scontro la mappa lascia il posto agli avversari e al gruppo.
 func _aggiorna_campo() -> void:
-	var attivo_scontro: bool = scontro != null
+	var attivo_scontro: bool = scontro != null or inseguimento != null
 	_campo.visible = attivo_scontro
 	_cornice_mappa.visible = not attivo_scontro
 	for fratello in _cornice_mappa.get_parent().get_children():
@@ -960,6 +1010,9 @@ func _aggiorna_campo() -> void:
 	_unito.visible = not attivo_scontro and partita.gruppo.size() > 1
 	Stile.svuota(_campo)
 	if not attivo_scontro:
+		return
+	if scontro == null:
+		_disegna_inseguimento()
 		return
 	_campo.add_child(Stile.titolo(scontro.definizione.get("nome", "Scontro"), 22, Stile.ACCENTO, 300))
 	_campo.add_child(Stile.etichetta("AVVERSARI", 12, Stile.TENUE, 200))
@@ -1329,6 +1382,35 @@ func _vai(id: String) -> void:
 
 
 ## Esegue una mossa e trasforma le nuove voci del diario in una pagina.
+func _voci_inseguimento() -> Array:
+	var voci: Array = []
+	if inseguimento.attesa.is_empty():
+		return voci
+	var inv: Investigatore = _inv()
+	var v: Dictionary = inseguimento._voce(inv.nome)
+	_guida.text = "Inseguimento, round %d: %s ha %d %s di movimento." % [inseguimento.numero_round, inv.nome, int(v.get("azioni", 1)), "azione" if int(v.get("azioni", 1)) == 1 else "azioni"]
+	for o in inseguimento.opzioni():
+		var scelta: Dictionary = o
+		match o["azione"]:
+			"corri":
+				voci.append({"titolo": "Corri" if inseguimento.fuga else "Insegui", "sotto": "Tutte le azioni per avanzare", "tipo": "primario", "fai": func(): _corri(scelta)})
+			"prudenza":
+				voci.append({"titolo": "Avanza con prudenza", "sotto": "Un'azione in più per un dado bonus sul pericolo", "tipo": "normale", "fai": func(): _corri(scelta)})
+			"affronta":
+				voci.append({"titolo": "Fermati e affrontali", "sotto": "Finisce la fuga, comincia lo scontro", "tipo": "normale", "fai": func(): _corri(scelta)})
+	return voci
+
+
+func _corri(scelta: Dictionary) -> void:
+	var prima: int = partita.diario.size()
+	inseguimento.scegli(scelta)
+	if inseguimento.finito:
+		inseguimento = null
+	_pagina_azioni = 0
+	_nuova_pagina(prima)
+	_aggiorna()
+
+
 func _gioca(mossa: Callable) -> void:
 	var prima: int = partita.diario.size()
 	mossa.call()
@@ -1391,6 +1473,10 @@ func _testo_voci(da: int) -> String:
 				_ultimo_tiro = {"prova": {"tiro": v.get("esito", {}).get("tiro", 0), "riuscito": v.get("esito", {}).get("riuscito", false)}, "testo": v["testo"]}
 			"scontro_fine":
 				righe.append(_riga_tecnica("Lo scontro finisce: %s." % testo))
+			"inseguimento":
+				righe.append(testo if not testo.begins_with("Tiro Velocità") else _riga_tecnica(testo))
+			"inseguimento_fine":
+				righe.append(_riga_tecnica("L'inseguimento finisce: %s." % testo))
 			"follia":
 				righe.append("[color=#8a2c1c][b]%s[/b][/color]" % testo)
 			"cura", "danno":
@@ -1886,6 +1972,25 @@ func _schermate_creazione(cartella: String) -> void:
 	await _scatta(cartella, "51_in_gioco")
 	_mostra_scheda(_inv())
 	await _scatta(cartella, "52_scheda")
+	_chiudi_velo()
+	partita.avventura["creature"]["cane"] = {"nome": "Cane nero", "caratteristiche": {"FOR": 40, "COS": 60, "TAG": 30, "DES": 70, "POT": 30}, "movimento": 9, "pf_max": 6, "abilita": {"Combattere (Rissa)": 40}, "danno": "1D6"}
+	partita.avventura["inseguimenti"] = {"cani": {"nome": "I cani del guardiano", "inseguitori": [{"tipo": "cane", "numero": 2}], "lunghezza": 8, "raggiunti": [{"scontro": "branco"}]}}
+	partita.avventura["png"] = {"guardia": {"nome": "Il guardiano", "caratteristiche": {"FOR": 60, "COS": 60, "TAG": 60, "DES": 50, "POT": 50}, "abilita": {"Combattere (Rissa)": 50}, "arma": {"nome": "Bastone", "danno": "1D6", "mischia": true}}}
+	partita.avventura["scontri"]["branco"] = {"nome": "Cani e ombre", "creature": [{"tipo": "cane", "numero": 2}, {"tipo": "cosa", "numero": 1}], "alleati": ["guardia"]}
+	_inv().incantesimi = ["Dominare"]
+	partita.applica([{"inseguimento": "cani"}], _inv())
+	_aggiorna()
+	await _scatta(cartella, "53_inseguimento")
+	if inseguimento != null:
+		_corri({"azione": "corri"})
+	await _scatta(cartella, "54_inseguimento_dopo")
+	if inseguimento != null:
+		inseguimento.finito = true
+		inseguimento = null
+	partita.inseguimento_richiesto = ""
+	partita.scontro_richiesto = "branco"
+	_aggiorna()
+	await _scatta(cartella, "55_scontro_misto")
 	get_tree().quit()
 
 

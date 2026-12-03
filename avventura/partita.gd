@@ -21,6 +21,7 @@ var visitati: Dictionary = {}
 var diario: Array = []
 var finale: String = ""
 var scontro_richiesto: String = ""
+var inseguimento_richiesto: String = ""
 var in_sospeso: Dictionary = {}
 var munizioni: Dictionary = {}
 ## Creature gia' incontrate, per tipo: chi e' ferito resta ferito.
@@ -83,7 +84,7 @@ func uscite(inv: Investigatore) -> Array:
 ## Azioni che il gioco puo' proporre come pulsanti in questo momento.
 func azioni_disponibili(inv: Investigatore) -> Array:
 	var elenco: Array = []
-	if not finale.is_empty() or not in_sospeso.is_empty() or not scontro_richiesto.is_empty():
+	if not finale.is_empty() or not in_sospeso.is_empty() or not scontro_richiesto.is_empty() or not inseguimento_richiesto.is_empty():
 		return elenco
 	for a in avventura.get("azioni", []):
 		if a.get("luogo", "") != "" and a["luogo"] != luogo_di(inv):
@@ -425,6 +426,8 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 		if e.has("scontro"):
 			scontro_richiesto = e["scontro"]
 			_scrivi("scontro", e["scontro"])
+		if e.has("inseguimento"):
+			inseguimento_richiesto = e["inseguimento"]
 		if e.has("cura"):
 			_cura(e["cura"], inv)
 		if e.has("lancia") and inv != null:
@@ -456,6 +459,15 @@ func chiudi_scontro(esito: String) -> void:
 	scontro_richiesto = ""
 	var effetti: Variant = definizione.get(esito + "_esito", definizione.get(esito, []))
 	applica(effetti if typeof(effetti) == TYPE_ARRAY else [], null)
+	_controlla_eventi(null)
+
+
+## Chiude l'inseguimento: "seminati" o "raggiunti" quando si scappa,
+## "presi" o "persi" quando si insegue.
+func chiudi_inseguimento(id: String, esito: String) -> void:
+	inseguimento_richiesto = ""
+	_scrivi("inseguimento_fine", {"seminati": "li avete seminati", "raggiunti": "vi hanno raggiunti", "presi": "l'avete preso", "persi": "vi è sfuggito"}.get(esito, esito), {"inseguimento": id})
+	applica(avventura.get("inseguimenti", {}).get(id, {}).get(esito, []), null)
 	_controlla_eventi(null)
 
 
@@ -751,7 +763,7 @@ func _riposa(ore: int) -> void:
 ## realta', la Psicoanalisi su chi e' pazzo.
 func azioni_di_regola(inv: Investigatore) -> Array:
 	var elenco: Array = []
-	if not finale.is_empty() or not in_sospeso.is_empty() or not scontro_richiesto.is_empty():
+	if not finale.is_empty() or not in_sospeso.is_empty() or not scontro_richiesto.is_empty() or not inseguimento_richiesto.is_empty():
 		return elenco
 	var qui: Array = presenti(luogo_di(inv))
 	for paziente in qui:
