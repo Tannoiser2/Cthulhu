@@ -14,6 +14,52 @@ const TENUE := Color("a9b6ba")
 const ACCENTO := Color("e0a64a")
 const SU_ACCENTO := Color("14100a")
 const PEDINE := [Color("2f6e8a"), Color("7a4e8c"), Color("4f7a4a"), Color("9a5a3a")]
+const PERGAMENA := Color("e9dfc6")
+const PERGAMENA_BORDO := Color("b9a47a")
+const INCHIOSTRO := Color("2b2118")
+const INCHIOSTRO_TENUE := Color("6e5b45")
+const RIUSCITO := Color("8cc084")
+const FALLITO := Color("d0644c")
+
+## Caratteri: Spectral per la narrazione, Special Elite per i titoli,
+## Inter per l'interfaccia. Licenze in interfaccia/caratteri/LICENZE.txt.
+const NARRAZIONE: FontFile = preload("res://interfaccia/caratteri/spectral.woff2")
+const NARRAZIONE_CORSIVO: FontFile = preload("res://interfaccia/caratteri/spectral-corsivo.woff2")
+const NARRAZIONE_GRASSETTO: FontFile = preload("res://interfaccia/caratteri/spectral-grassetto.woff2")
+const TITOLI: FontFile = preload("res://interfaccia/caratteri/special-elite.woff2")
+const INTERFACCIA: FontFile = preload("res://interfaccia/caratteri/inter.woff2")
+const INTERFACCIA_GRASSETTO: FontFile = preload("res://interfaccia/caratteri/inter-grassetto.woff2")
+
+
+static func tema() -> Theme:
+	var t := Theme.new()
+	t.default_font = INTERFACCIA
+	t.default_font_size = 15
+	return t
+
+
+static func titolo(testo: String, corpo: int = 22, colore: Color = ACCENTO, larghezza_minima: float = 120.0) -> Label:
+	var l: Label = etichetta(testo, corpo, colore, larghezza_minima)
+	l.add_theme_font_override("font", TITOLI)
+	return l
+
+
+## Barra delle ferite disegnata: verde, ambra o rossa secondo cio' che resta.
+static func barra(valore: int, massimo: int, larghezza: float = 120.0) -> ProgressBar:
+	var b := ProgressBar.new()
+	b.max_value = maxi(massimo, 1)
+	b.value = clampi(valore, 0, maxi(massimo, 1))
+	b.show_percentage = false
+	b.custom_minimum_size = Vector2(larghezza, 10)
+	var quota: float = float(valore) / float(maxi(massimo, 1))
+	var colore: Color = RIUSCITO if quota > 0.6 else (ACCENTO if quota > 0.3 else FALLITO)
+	var fondo := riquadro(Color("0b1113"), BORDO, 4, 1)
+	fondo.set_content_margin_all(0)
+	var pieno := riquadro(colore, colore, 4, 0)
+	pieno.set_content_margin_all(0)
+	b.add_theme_stylebox_override("background", fondo)
+	b.add_theme_stylebox_override("fill", pieno)
+	return b
 
 
 static func riquadro(fondo: Color, bordo: Color = BORDO, raggio: int = 6, spessore: int = 1) -> StyleBoxFlat:

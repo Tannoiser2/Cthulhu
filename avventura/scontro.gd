@@ -22,6 +22,20 @@ var _spina_usata: Dictionary = {}
 var _ordine: Array = []
 var _indice: int = 0
 var _tipo: Dictionary = {}
+var _caso := RandomNumberGenerator.new()
+
+## Frasi di riserva, per le creature che non ne hanno di proprie.
+const FRASI := {
+	"colpisce": ["{c} colpisce {i}.", "{c} raggiunge {i} con violenza."],
+	"manca": ["{c} attacca {i}, ma manca il bersaglio."],
+	"schivato": ["{i} schiva l'attacco di {c}."],
+	"ferito": ["{i} ferisce {c}.", "Il colpo di {i} va a segno su {c}."],
+	"assorbito": ["Il colpo di {i} non riesce a ferire {c}."],
+	"abbattuto": ["{c} crolla a terra."],
+	"mancato": ["{i} attacca {c}, ma manca."],
+	"spina": ["{c} lancia qualcosa contro {i}."],
+	"avvinghia": ["{c} afferra {i} e non lo lascia."],
+}
 
 
 static func avvia(p: Partita, id_scontro: String) -> Scontro:
@@ -35,12 +49,24 @@ static func avvia(p: Partita, id_scontro: String) -> Scontro:
 			continue
 		if zona.is_empty() or p.luogo(p.luogo_di(inv)).get("zona", "") == zona:
 			s.investigatori.append(inv)
-	s._tipo = p.avventura.get("creature", {}).get(s.definizione.get("creatura", ""), {})
-	var quante: int = int(s.definizione.get("numero_fisso", s.investigatori.size()))
-	for i in range(quante):
-		var dati: Dictionary = s._tipo.duplicate(true)
-		dati["nome"] = "%s %d" % [s._tipo.get("nome", "Creatura"), i + 1]
-		s.creature.append(Investigatore.crea(dati, p.ambientazione))
+	var id_tipo: String = s.definizione.get("creatura", "")
+	s._tipo = p.avventura.get("creature", {}).get(id_tipo, {})
+	if p.branco.has(id_tipo):
+		# Lo stesso branco di prima: tornano solo i sopravvissuti, con le loro ferite.
+		for superstite in p.branco[id_tipo]:
+			if superstite.get("fuori", false):
+				continue
+			var dati_s: Dictionary = s._tipo.duplicate(true)
+			dati_s["nome"] = superstite["nome"]
+			var c: Investigatore = Investigatore.crea(dati_s, p.ambientazione)
+			c.pf = int(superstite["pf"])
+			s.creature.append(c)
+	else:
+		var quante: int = int(s.definizione.get("numero_fisso", s.investigatori.size()))
+		for i in range(quante):
+			var dati: Dictionary = s._tipo.duplicate(true)
+			dati["nome"] = "%s %d" % [s._tipo.get("nome", "Creatura"), i + 1]
+			s.creature.append(Investigatore.crea(dati, p.ambientazione))
 	s._nuovo_round()
 	s.avanza()
 	return s
@@ -131,6 +157,9 @@ func opzioni() -> Array:
 	for compagno in investigatori:
 		if compagno != inv and not compagno.morto and (compagno.svenuto or compagno.morente) and not fuggiti.has(compagno.nome):
 			elenco.append({"azione": "soccorri", "bersaglio": compagno.nome})
+	var esca: Dictionary = definizione.get("esca", {})
+	if not esca.is_empty() and inv.oggetti.has(esca.get("oggetto", "")):
+		elenco.append({"azione": "esca"})
 	if definizione.has("ritirata") and not avvinghiati.values().has(inv.nome):
 		elenco.append({"azione": "fuggi"})
 	elenco.append({"azione": "passa"})
@@ -179,6 +208,11 @@ func scegli(opzione: Dictionary) -> void:
 			"soccorri":
 				var r: Dictionary = Combattimento.primo_soccorso(partita.dadi, inv, _investigatore(opzione["bersaglio"]))
 				_nota("%s soccorre %s: %s" % [inv.nome, opzione["bersaglio"], "riuscito" if r["riuscito"] else "fallito"])
+			"esca":
+				inv.oggetti.erase(definizione["esca"]["oggetto"])
+				_nota(definizione["esca"].get("testo", "%s getta l'esca." % inv.nome))
+				_chiudi("esca")
+				return
 			"fuggi":
 				_fuggi(inv)
 			_:
@@ -228,6 +262,11 @@ func _controlla_fine() -> bool:
 
 
 func _chiudi(come: String) -> void:
+	# Il branco ricorda chi e' ferito e chi e' fuori combattimento.
+	var stato: Array = []
+	for c in creature:
+		stato.append({"nome": c.nome, "pf": c.pf, "fuori": not c.puo_agire() or come == "esca"})
+	partita.branco[definizione.get("creatura", "")] = stato
 	finito = true
 	esito = come
 	attesa = {}
@@ -268,21 +307,22 @@ func _spina(c: Investigatore, bersaglio: Investigatore, regola: Dictionary) -> v
 		if partita.indizi.has(indizio):
 			ignari = false
 	var pen_difesa: int = penalita_di(bersaglio, false) + (int(regola.get("penalita_difesa_se_ignari", 1)) if ignari else 0)
+	_racconta("spina", c, bersaglio)
 	var att: Dictionary = Prove.tiro_abilita(partita.dadi, c.valore("Spina Proiettile"), Prove.NORMALE, 0, _limita(penalita_di(c, true)))
 	var dif: Dictionary = Prove.tiro_abilita(partita.dadi, bersaglio.valore("Schivare"), Prove.NORMALE, 0, _limita(pen_difesa))
 	bersaglio.risposte_round += 1
 	var grado_att: int = att["livello"] if att["riuscito"] else Prove.FALLIMENTO
 	var grado_dif: int = dif["livello"] if dif["riuscito"] else Prove.FALLIMENTO
 	if grado_att <= Prove.FALLIMENTO or grado_att <= grado_dif:
-		_nota("%s lancia una spina contro %s: mancato" % [c.nome, bersaglio.nome])
+		_nota("Le spine si piantano nel legno e nel muro: %s le ha evitate." % bersaglio.nome)
 		return
 	var resistenza: Dictionary = Prove.tiro_abilita(partita.dadi, bersaglio.car("COS"), Prove.ESTREMO)
 	if resistenza["riuscito"]:
-		_nota("%s colpisce %s con una spina, ma il veleno non fa effetto" % [c.nome, bersaglio.nome])
+		_nota("Una spina si pianta nel collo di %s, che la strappa via. Per un attimo la vista trema, poi torna nitida: il veleno non ha fatto presa." % bersaglio.nome)
 		return
 	var durata: int = partita.dadi.tira(regola.get("effetto", {}).get("round", "1D6+1"))["totale"]
 	veleno[bersaglio.nome] = durata
-	_nota("%s colpisce %s con una spina: vista annebbiata per %d round" % [c.nome, bersaglio.nome, durata])
+	_nota("Una spina si pianta nella pelle di %s. Il mondo si sdoppia e si annebbia: per %d round ogni gesto sarà più difficile." % [bersaglio.nome, durata])
 
 
 func _morso(c: Investigatore, bersaglio: Investigatore, scelta: Dictionary) -> void:
@@ -294,14 +334,22 @@ func _morso(c: Investigatore, bersaglio: Investigatore, scelta: Dictionary) -> v
 	})
 	match r["esito"]:
 		"colpito":
-			_nota("%s morde %s: %d danni" % [c.nome, bersaglio.nome, r["danno"]], r)
+			_racconta("colpisce", c, bersaglio, "%d danni a %s" % [r["danno"], bersaglio.nome], r)
 			if r["estremo"] and _tipo.get("speciali", {}).has("avvinghiare") and bersaglio.puo_agire():
 				avvinghiati[c.nome] = bersaglio.nome
-				_nota("%s si avvinghia a %s" % [c.nome, bersaglio.nome])
+				_racconta("avvinghia", c, bersaglio, "si stacca con FOR, successo Arduo")
+			_stato_investigatore(bersaglio)
 		"contrattacco":
-			_nota("%s respinge %s e gli infligge %d danni" % [bersaglio.nome, c.nome, r["danno_al_attaccante"]], r)
+			var ferite: Dictionary = r.get("ferite_attaccante", {})
+			if r["danno_al_attaccante"] > 0:
+				_racconta("ferito", c, bersaglio, "contrattacco: %d danni" % r["danno_al_attaccante"], r)
+			else:
+				_racconta("assorbito", c, bersaglio, "contrattacco: %d contro corazza %d" % [ferite.get("lordo", 0), c.armatura], r)
+			_caduta(c)
+		"evitato":
+			_racconta("schivato", c, bersaglio, "", r)
 		_:
-			_nota("%s attacca %s: mancato" % [c.nome, bersaglio.nome], r)
+			_racconta("manca", c, bersaglio, "", r)
 
 
 # --- Azioni degli investigatori -----------------------------------------
@@ -318,12 +366,16 @@ func _attacca(inv: Investigatore, o: Dictionary) -> void:
 	})
 	match r["esito"]:
 		"colpito":
-			_nota("%s colpisce %s: %d danni" % [inv.nome, c.nome, r["danno"]], r)
+			if r["danno"] > 0:
+				_racconta("ferito", c, inv, "%d danni" % r["danno"], r)
+			else:
+				_racconta("assorbito", c, inv, "colpo da %d contro corazza %d" % [r["ferite"].get("lordo", 0), c.armatura], r)
 			_caduta(c)
 		"contrattacco":
-			_nota("%s manca e %s lo ferisce: %d danni" % [inv.nome, c.nome, r["danno_al_attaccante"]], r)
+			_racconta("colpisce", c, inv, "%s contrattacca: %d danni a %s" % [c.nome, r["danno_al_attaccante"], inv.nome], r)
+			_stato_investigatore(inv)
 		_:
-			_nota("%s attacca %s: mancato" % [inv.nome, c.nome], r)
+			_racconta("mancato", c, inv, "", r)
 
 
 func _spara(inv: Investigatore, o: Dictionary) -> void:
@@ -335,7 +387,19 @@ func _spara(inv: Investigatore, o: Dictionary) -> void:
 		"penalita": maxi(_limita(penalita_di(inv, false) + (1 if mirato else 0) + (1 if colpi > 1 else 0)) - (1 if colpi > 1 else 0), 0),
 	})
 	partita.munizioni[inv.nome + "|" + o["arma"]] = colpi_rimasti(inv, o["arma"]) - r["colpi"].size()
-	_nota("%s spara %d colpi a %s: %d danni" % [inv.nome, r["colpi"].size(), c.nome, r["danno_totale"]], r)
+	var a_segno: int = 0
+	var lordo: int = 0
+	for colpo in r["colpi"]:
+		if colpo["colpito"]:
+			a_segno += 1
+			lordo += int(colpo["ferite"].get("lordo", 0))
+	var spari: String = "%d %s, %d a segno" % [r["colpi"].size(), "colpo" if r["colpi"].size() == 1 else "colpi", a_segno]
+	if a_segno == 0:
+		_racconta("mancato", c, inv, spari, r)
+	elif r["danno_totale"] > 0:
+		_racconta("ferito", c, inv, "%s: %d danni" % [spari, r["danno_totale"]], r)
+	else:
+		_racconta("assorbito", c, inv, "%s: %d contro corazza %d" % [spari, lordo, c.armatura], r)
 	_caduta(c)
 
 
@@ -361,7 +425,24 @@ func _fuggi(inv: Investigatore) -> void:
 func _caduta(c: Investigatore) -> void:
 	if not c.puo_agire():
 		avvinghiati.erase(c.nome)
-		_nota("%s è a terra" % c.nome)
+		_racconta("abbattuto", c, null)
+
+
+## Una frase dalla narrazione della creatura, con i fatti di gioco fra parentesi.
+func _racconta(chiave: String, c: Investigatore, inv: Investigatore, fatti: String = "", dettagli: Dictionary = {}) -> void:
+	var frasi: Array = _tipo.get("narrazione", {}).get(chiave, FRASI.get(chiave, ["{c}"]))
+	var frase: String = str(frasi[_caso.randi_range(0, frasi.size() - 1)])
+	frase = frase.replace("{c}", c.nome).replace("{i}", inv.nome if inv != null else "")
+	_nota(frase + (" (%s)" % fatti if not fatti.is_empty() else ""), dettagli)
+
+
+func _stato_investigatore(inv: Investigatore) -> void:
+	if inv.morto:
+		_nota("%s non si rialza più." % inv.nome)
+	elif inv.morente:
+		_nota("%s è a terra in una pozza di sangue: sta morendo." % inv.nome)
+	elif inv.svenuto:
+		_nota("%s perde i sensi." % inv.nome)
 
 
 func _arma(inv: Investigatore, id_arma: String) -> Dictionary:

@@ -31,10 +31,16 @@ var _ora: Label
 var _mappa: MappaVista
 var _uscite: VBoxContainer
 var _titolo: Label
-var _testo: Label
+var _testo: RichTextLabel
+var _finestra: Control
+var _inizi_pagina: Array = [0]
 var _dado: PanelContainer
-var _dado_numero: Label
+var _dado_decine: Label
+var _dado_unita: Label
+var _dado_esito: Label
 var _dado_testo: Label
+var _campo: VBoxContainer
+var _cornice_mappa: PanelContainer
 var _indietro: Button
 var _avanti: Button
 var _conta_pagine: Label
@@ -49,10 +55,27 @@ var _velo: Control
 func _ready() -> void:
 	amb = Ambientazione.carica("res://ambientazioni/cthulhu_7e.json")
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	theme = Stile.tema()
+	# Fondo: un alone appena piu' chiaro al centro, come una lampada sul tavolo.
 	var fondo := ColorRect.new()
 	fondo.color = Stile.FONDO
 	fondo.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(fondo)
+	var sfumatura := Gradient.new()
+	sfumatura.set_color(0, Color("1a262b"))
+	sfumatura.set_color(1, Color("080d0f"))
+	var alone := GradientTexture2D.new()
+	alone.gradient = sfumatura
+	alone.fill = GradientTexture2D.FILL_RADIAL
+	alone.fill_from = Vector2(0.5, 0.45)
+	alone.fill_to = Vector2(1.1, 1.1)
+	var luce := TextureRect.new()
+	luce.texture = alone
+	luce.stretch_mode = TextureRect.STRETCH_SCALE
+	luce.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	luce.set_anchors_preset(Control.PRESET_FULL_RECT)
+	luce.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fondo.add_child(luce)
 	var richiesta: String = ""
 	var rete_di_prova: String = ""
 	var stanza_di_prova: String = ""
@@ -117,7 +140,7 @@ func _mostra_menu() -> void:
 	colonna.custom_minimum_size = Vector2(520, 0)
 	colonna.add_theme_constant_override("separation", 12)
 	centro.add_child(colonna)
-	colonna.add_child(Stile.etichetta("GURPS", 44, Stile.ACCENTO, 300))
+	colonna.add_child(Stile.titolo("GURPS", 52, Stile.ACCENTO, 300))
 	colonna.add_child(Stile.a_capo(Stile.etichetta("Gioco di ruolo con Custode digitale. Scegli un'avventura.", 16, Stile.TENUE, 400)))
 	if FileAccess.file_exists(SALVATAGGIO):
 		var riprendi: Button = Stile.bottone("Riprendi la partita salvata", "primario", Vector2(520, 56))
@@ -489,7 +512,7 @@ func _mostra_gioco() -> void:
 	var riga := HBoxContainer.new()
 	riga.add_theme_constant_override("separation", 24)
 	barra.add_child(riga)
-	riga.add_child(Stile.etichetta(partita.avventura.get("titolo", "GURPS"), 20, Stile.ACCENTO, 240))
+	riga.add_child(Stile.titolo(partita.avventura.get("titolo", "GURPS"), 22, Stile.ACCENTO, 240))
 	_luogo = Stile.etichetta("", 14, Stile.TENUE, 260)
 	riga.add_child(_luogo)
 	_ora = Stile.etichetta("", 14, Stile.TENUE, 120)
@@ -523,6 +546,12 @@ func _colonna_mappa() -> Control:
 	var cornice: PanelContainer = Stile.pannello(Stile.SCURO, Stile.BORDO)
 	cornice.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	colonna.add_child(cornice)
+	_cornice_mappa = cornice
+	_campo = VBoxContainer.new()
+	_campo.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_campo.add_theme_constant_override("separation", 8)
+	_campo.visible = false
+	colonna.add_child(_campo)
 	var pila := VBoxContainer.new()
 	cornice.add_child(pila)
 	_mappa = MappaVista.new()
@@ -535,7 +564,9 @@ func _colonna_mappa() -> Control:
 	_unito = Stile.bottone("", "piatto", Vector2(384, 44))
 	_unito.pressed.connect(func(): gruppo_unito = not gruppo_unito; _aggiorna())
 	colonna.add_child(_unito)
-	colonna.add_child(Stile.a_capo(Stile.etichetta("Tocca un luogo per andarci. Un dito sposta la mappa, due la ingrandiscono.", 13, Stile.TENUE, 360)))
+	var aiuto: Label = Stile.a_capo(Stile.etichetta("Tocca un luogo per andarci. Un dito sposta la mappa, due la ingrandiscono.", 13, Stile.TENUE, 360))
+	aiuto.set_meta("aiuto_mappa", true)
+	colonna.add_child(aiuto)
 	return colonna
 
 
@@ -544,47 +575,74 @@ func _colonna_centro() -> Control:
 	colonna.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	colonna.custom_minimum_size = Vector2(400, 0)
 	colonna.add_theme_constant_override("separation", 10)
-	var cornice: PanelContainer = Stile.pannello()
+	var cornice := PanelContainer.new()
+	var carta: StyleBoxFlat = Stile.riquadro(Stile.PERGAMENA, Stile.PERGAMENA_BORDO, 6, 2)
+	carta.shadow_color = Color(0, 0, 0, 0.45)
+	carta.shadow_size = 10
+	carta.shadow_offset = Vector2(0, 4)
+	cornice.add_theme_stylebox_override("panel", carta)
 	cornice.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	colonna.add_child(cornice)
 	var dentro := VBoxContainer.new()
 	dentro.add_theme_constant_override("separation", 10)
-	cornice.add_child(Stile.margine(dentro, 10))
-	_titolo = Stile.etichetta("", 21, Stile.TESTO, 300)
+	cornice.add_child(Stile.margine(dentro, 12))
+	_titolo = Stile.titolo("", 24, Stile.INCHIOSTRO, 300)
 	_titolo.clip_text = true
 	dentro.add_child(_titolo)
-	# Il testo sta in un contenitore che non cresce: quello che non entra si sfoglia.
-	var finestra := Control.new()
-	finestra.clip_contents = true
-	finestra.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	finestra.custom_minimum_size = Vector2(300, 120)
-	dentro.add_child(finestra)
-	_testo = Stile.etichetta("", 17, Stile.TESTO, 300)
+	var filetto := ColorRect.new()
+	filetto.color = Color(Stile.PERGAMENA_BORDO, 0.8)
+	filetto.custom_minimum_size = Vector2(0, 1)
+	dentro.add_child(filetto)
+	# Il testo sta in una finestra che non cresce: quello che non entra si sfoglia.
+	_finestra = Control.new()
+	_finestra.clip_contents = true
+	_finestra.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_finestra.custom_minimum_size = Vector2(300, 120)
+	dentro.add_child(_finestra)
+	_testo = RichTextLabel.new()
+	_testo.bbcode_enabled = true
+	_testo.scroll_active = false
 	_testo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_testo.add_theme_constant_override("line_spacing", 5)
-	_testo.set_anchors_preset(Control.PRESET_FULL_RECT)
-	finestra.add_child(_testo)
-	finestra.resized.connect(_impagina)
-	_dado = Stile.pannello(Color("0f171a"), Color("3a4b52"))
+	_testo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_testo.add_theme_font_override("normal_font", Stile.NARRAZIONE)
+	_testo.add_theme_font_override("italics_font", Stile.NARRAZIONE_CORSIVO)
+	_testo.add_theme_font_override("bold_font", Stile.NARRAZIONE_GRASSETTO)
+	for chiave in ["normal_font_size", "italics_font_size", "bold_font_size"]:
+		_testo.add_theme_font_size_override(chiave, 19)
+	_testo.add_theme_color_override("default_color", Stile.INCHIOSTRO)
+	_testo.add_theme_constant_override("line_separation", 4)
+	_testo.add_theme_constant_override("paragraph_separation", 10)
+	_finestra.add_child(_testo)
+	_finestra.resized.connect(func(): _impagina.call_deferred())
+	# Il dado: decine e unita' disegnate come due dadi a dieci facce.
+	_dado = PanelContainer.new()
+	_dado.add_theme_stylebox_override("panel", Stile.riquadro(Color("2b2118", 0.07), Stile.PERGAMENA_BORDO, 6, 1))
 	dentro.add_child(_dado)
 	var riga_dado := HBoxContainer.new()
-	riga_dado.add_theme_constant_override("separation", 14)
+	riga_dado.add_theme_constant_override("separation", 8)
 	_dado.add_child(riga_dado)
-	_dado_numero = Stile.etichetta("", 24, Stile.ACCENTO, 56)
-	_dado_numero.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	riga_dado.add_child(_dado_numero)
-	_dado_testo = Stile.a_capo(Stile.etichetta("", 14, Stile.TESTO, 240))
-	riga_dado.add_child(_dado_testo)
+	_dado_decine = _faccia_dado()
+	riga_dado.add_child(_dado_decine)
+	_dado_unita = _faccia_dado()
+	riga_dado.add_child(_dado_unita)
+	var parole := VBoxContainer.new()
+	parole.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parole.add_theme_constant_override("separation", 0)
+	riga_dado.add_child(parole)
+	_dado_esito = Stile.titolo("", 18, Stile.INCHIOSTRO, 200)
+	parole.add_child(_dado_esito)
+	_dado_testo = Stile.a_capo(Stile.etichetta("", 13, Stile.INCHIOSTRO_TENUE, 200))
+	parole.add_child(_dado_testo)
 	var sfoglia := HBoxContainer.new()
 	dentro.add_child(sfoglia)
-	_indietro = Stile.bottone("Indietro", "piatto", Vector2(110, 44))
+	_indietro = _bottone_carta("Indietro")
 	_indietro.pressed.connect(func(): _sfoglia(-1))
 	sfoglia.add_child(_indietro)
-	_conta_pagine = Stile.etichetta("", 13, Stile.TENUE, 160)
+	_conta_pagine = Stile.etichetta("", 13, Stile.INCHIOSTRO_TENUE, 160)
 	_conta_pagine.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_conta_pagine.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sfoglia.add_child(_conta_pagine)
-	_avanti = Stile.bottone("Avanti", "piatto", Vector2(110, 44))
+	_avanti = _bottone_carta("Avanti")
 	_avanti.pressed.connect(func(): _sfoglia(1))
 	sfoglia.add_child(_avanti)
 	_guida = Stile.etichetta("", 13, Stile.TENUE, 300)
@@ -611,6 +669,35 @@ func _colonna_centro() -> Control:
 	_altre.pressed.connect(func(): _pagina_azioni += 1; _aggiorna())
 	fondo_riga.add_child(_altre)
 	return colonna
+
+
+func _faccia_dado() -> Label:
+	var l: Label = Stile.titolo("", 26, Stile.PERGAMENA, 50)
+	l.custom_minimum_size = Vector2(50, 50)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var faccia: StyleBoxFlat = Stile.riquadro(Color("3b2a1c"), Color("1e140c"), 9, 2)
+	faccia.set_content_margin_all(0)
+	l.add_theme_stylebox_override("normal", faccia)
+	return l
+
+
+func _bottone_carta(testo: String) -> Button:
+	var b := Button.new()
+	b.text = testo
+	b.custom_minimum_size = Vector2(110, 44)
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_override("font", Stile.TITOLI)
+	b.add_theme_font_size_override("font_size", 16)
+	var vuoto: StyleBoxFlat = Stile.riquadro(Color(0, 0, 0, 0), Stile.PERGAMENA_BORDO, 6, 1)
+	b.add_theme_stylebox_override("normal", vuoto)
+	b.add_theme_stylebox_override("hover", Stile.riquadro(Color("2b2118", 0.08), Stile.INCHIOSTRO_TENUE, 6, 1))
+	b.add_theme_stylebox_override("pressed", Stile.riquadro(Color("2b2118", 0.15), Stile.INCHIOSTRO_TENUE, 6, 1))
+	b.add_theme_stylebox_override("disabled", Stile.riquadro(Color(0, 0, 0, 0), Color(Stile.PERGAMENA_BORDO, 0.4), 6, 1))
+	for stato in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(stato, Stile.INCHIOSTRO)
+	b.add_theme_color_override("font_disabled_color", Color(Stile.INCHIOSTRO, 0.3))
+	return b
 
 
 # --- Aggiornamento -------------------------------------------------------
@@ -642,6 +729,7 @@ func _aggiorna() -> void:
 	_unito.text = "Il gruppo si muove insieme" if gruppo_unito else "Si muove solo chi agisce"
 	_unito.visible = partita.gruppo.size() > 1
 	_aggiorna_mappa()
+	_aggiorna_campo()
 	_aggiorna_azioni()
 	_aggiorna_scheda()
 	_mostra_pagina()
@@ -790,10 +878,16 @@ func _voci_scontro() -> Array:
 		var bersaglio: Investigatore = scontro._creatura(_bersaglio)
 		var stato: String = "ferito" if bersaglio.pf < bersaglio.pf_max else "illeso"
 		voci.append({"titolo": "Bersaglio: %s" % _bersaglio, "sotto": "%s. Tocca per cambiare" % stato, "tipo": "piatto", "fai": _cambia_bersaglio})
+	# Prima le scelte che servono, poi quelle che non possono far danno.
+	# Ogni scelta ha un peso: piu' e' basso, piu' sta in alto.
+	var pesate: Array = []
+	var bersaglio_ora: Investigatore = scontro._creatura(_bersaglio)
 	for o in opzioni:
 		var scelta: Dictionary = o
 		var titolo: String = ""
 		var sotto: String = ""
+		var peso: int = 4
+		var tipo: String = "normale"
 		match o["azione"]:
 			"attacca":
 				if o["bersaglio"] != _bersaglio:
@@ -801,28 +895,131 @@ func _voci_scontro() -> Array:
 				var arma: Dictionary = scontro._arma(inv, o["arma"])
 				var nome_arma: String = "a mani nude" if o["arma"] == "disarmato" else arma.get("nome", o["arma"])
 				titolo = ("Colpo mirato: %s" if o.get("mirato", false) else "Colpisci: %s") % nome_arma
-				sotto = "%s %d" % [arma.get("abilita", ""), inv.valore(arma.get("abilita", ""))]
+				var massimo: int = Dadi.massimo(arma.get("danno", "1D3")) + Dadi.massimo(inv.bonus_danno)
+				sotto = "%s %d, danno %s" % [arma.get("abilita", ""), inv.valore(arma.get("abilita", "")), _formula(arma.get("danno", "1D3"), inv.bonus_danno)]
 				if o.get("mirato", false):
-					sotto = "Dado penalità, ignora l'armatura"
+					sotto = "Dado penalità, passa la corazza"
+					peso = 5
+				elif bersaglio_ora != null and massimo <= bersaglio_ora.armatura:
+					sotto = "Non può superare la corazza (%d)" % bersaglio_ora.armatura
+					peso = 10
+					tipo = "piatto"
 			"spara":
 				if o["bersaglio"] != _bersaglio:
 					continue
 				var arma_fuoco: Dictionary = scontro._arma(inv, o["arma"])
 				titolo = "Spara %d %s%s" % [o["colpi"], "colpo" if o["colpi"] == 1 else "colpi", " mirati" if o.get("mirato", false) and o["colpi"] > 1 else (" mirato" if o.get("mirato", false) else "")]
-				sotto = "%s, %d nel tamburo" % [arma_fuoco.get("nome", o["arma"]), scontro.colpi_rimasti(inv, o["arma"])]
+				sotto = "%s, %s, %d nel tamburo" % [arma_fuoco.get("nome", o["arma"]), arma_fuoco.get("danno", ""), scontro.colpi_rimasti(inv, o["arma"])]
+				if o["colpi"] > 1:
+					sotto = "Dado penalità a ogni colpo, %d nel tamburo" % scontro.colpi_rimasti(inv, o["arma"])
+				peso = 2 if o["colpi"] == 1 else 7 + o["colpi"]
+				if o.get("mirato", false):
+					peso += 1
 			"libera":
 				titolo = "Stacca %s" % o["creatura"]
 				sotto = "FOR %d, successo Arduo" % inv.valore("FOR")
+				peso = 0
+			"esca":
+				var esca: Dictionary = scontro.definizione.get("esca", {})
+				titolo = "Getta: %s" % esca.get("oggetto", "esca")
+				sotto = "Forse è quello che cercano"
+				peso = 1
+				tipo = "primario"
 			"soccorri":
 				titolo = "Soccorri %s" % o["bersaglio"]
 				sotto = "Primo Soccorso %d" % inv.valore("Primo Soccorso")
+				peso = 6
 			"fuggi":
-				titolo = "Ritirati"
+				titolo = "Ritirati: %s" % partita.luogo(scontro.definizione["ritirata"].get("verso", "")).get("nome", "")
 				sotto = "DES %d contro la loro" % inv.car("DES")
+				peso = 6
 			_:
 				titolo = "Aspetta"
-		voci.append({"titolo": titolo, "sotto": sotto, "tipo": "normale", "fai": func(): _combatti(scelta)})
+				peso = 11
+				tipo = "piatto"
+		pesate.append({"peso": peso, "ritirata": o["azione"] == "fuggi", "voce": {"titolo": titolo, "sotto": sotto, "tipo": tipo, "fai": func(): _combatti(scelta)}})
+	pesate.sort_custom(func(x, y): return x["peso"] < y["peso"])
+	# La ritirata resta sempre nella prima pagina di scelte.
+	var ultimo_posto: int = AZIONI_PER_PAGINA - voci.size() - 1
+	for i in range(pesate.size()):
+		if pesate[i]["ritirata"] and i > ultimo_posto:
+			var ritirata: Dictionary = pesate[i]
+			pesate.remove_at(i)
+			pesate.insert(maxi(ultimo_posto, 0), ritirata)
+			break
+	for p in pesate:
+		voci.append(p["voce"])
 	return voci
+
+
+func _formula(arma: String, bonus: String) -> String:
+	return arma if bonus.is_empty() or bonus == "0" else "%s%s%s" % [arma, "" if bonus.begins_with("-") else "+", bonus]
+
+
+## Durante uno scontro la mappa lascia il posto agli avversari e al gruppo.
+func _aggiorna_campo() -> void:
+	var attivo_scontro: bool = scontro != null
+	_campo.visible = attivo_scontro
+	_cornice_mappa.visible = not attivo_scontro
+	for fratello in _cornice_mappa.get_parent().get_children():
+		if fratello.has_meta("aiuto_mappa"):
+			fratello.visible = not attivo_scontro
+	_unito.visible = not attivo_scontro and partita.gruppo.size() > 1
+	Stile.svuota(_campo)
+	if not attivo_scontro:
+		return
+	_campo.add_child(Stile.titolo(scontro.definizione.get("nome", "Scontro"), 22, Stile.ACCENTO, 300))
+	_campo.add_child(Stile.etichetta("AVVERSARI", 12, Stile.TENUE, 200))
+	for c in scontro.creature:
+		_campo.add_child(_scheda_combattente(c, true))
+	_campo.add_child(Stile.etichetta("INVESTIGATORI", 12, Stile.TENUE, 200))
+	for inv in scontro.investigatori:
+		_campo.add_child(_scheda_combattente(inv, false))
+	var riempi := Control.new()
+	riempi.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_campo.add_child(riempi)
+	var penalita: int = scontro.penalita_di(_inv(), false)
+	if penalita > 0:
+		_campo.add_child(Stile.a_capo(Stile.etichetta("Le condizioni danno a %s %d %s." % [_inv().nome, mini(penalita, 2), "dado penalità" if penalita == 1 else "dadi penalità"], 13, Stile.ACCENTO, 300)))
+
+
+func _scheda_combattente(chi: Investigatore, avversario: bool) -> Control:
+	var evidenza: bool = (avversario and chi.nome == _bersaglio) or (not avversario and chi == _inv())
+	var p: PanelContainer = Stile.pannello(Stile.PANNELLO, Stile.ACCENTO if evidenza else Stile.BORDO)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	p.add_child(v)
+	var riga := HBoxContainer.new()
+	v.add_child(riga)
+	var nome: Label = Stile.etichetta(chi.nome, 15, Stile.TESTO if chi.puo_agire() else Stile.TENUE, 150)
+	nome.clip_text = true
+	nome.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	riga.add_child(nome)
+	var stato: String = ""
+	if chi.morto:
+		stato = "Morto"
+	elif chi.morente:
+		stato = "Morente"
+	elif chi.svenuto or chi.pf <= 0:
+		stato = "A terra"
+	elif scontro.fuggiti.has(chi.nome):
+		stato = "Fuggito"
+	elif scontro.avvinghiati.has(chi.nome) or scontro.avvinghiati.values().has(chi.nome):
+		stato = "Avvinghiato"
+	elif scontro.veleno.get(chi.nome, 0) > 0:
+		stato = "Avvelenato"
+	elif avversario:
+		stato = "Illeso" if chi.pf >= chi.pf_max else "Ferito"
+	if not stato.is_empty():
+		riga.add_child(Stile.etichetta(stato, 13, Stile.ACCENTO if stato in ["Ferito", "Avvelenato", "Avvinghiato", "Morente"] else Stile.TENUE, 90))
+	var barra: ProgressBar = Stile.barra(chi.pf, chi.pf_max, 200)
+	barra.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(barra)
+	var dati: String = "Ferite %d/%d" % [chi.pf, chi.pf_max]
+	if avversario and chi.armatura > 0:
+		dati += ", corazza %d" % chi.armatura
+	v.add_child(Stile.etichetta(dati, 12, Stile.TENUE, 150))
+	return p
 
 
 func _cambia_bersaglio() -> void:
@@ -973,31 +1170,46 @@ func _testo_voci(da: int) -> String:
 	_ultimo_tiro = {}
 	for i in range(da, partita.diario.size()):
 		var v: Dictionary = partita.diario[i]
+		var testo: String = _sicuro(str(v["testo"]))
 		match v["tipo"]:
 			"narrazione", "finale":
-				righe.append(v["testo"])
+				righe.append(testo)
 			"spostamento":
-				righe.append(str(v["testo"]).to_upper())
+				righe.append("[font_size=15][color=#6e5b45]%s[/color][/font_size]" % testo.to_upper())
 			"azione":
-				righe.append("%s: %s" % [v.get("chi", ""), v["testo"]])
+				righe.append("[i][color=#6e5b45]%s: %s[/color][/i]" % [_sicuro(v.get("chi", "")), testo])
 			"indizio":
-				righe.append("Indizio. %s: %s" % [v["testo"], v.get("testo_indizio", partita.avventura.get("indizi", {}).get(v.get("indizio", ""), {}).get("testo", ""))])
+				var spiegazione: String = _sicuro(partita.avventura.get("indizi", {}).get(v.get("indizio", ""), {}).get("testo", ""))
+				righe.append("[b]%s.[/b] %s" % [testo, spiegazione])
 			"oggetto":
-				righe.append("%s prende: %s" % [v.get("chi", ""), v["testo"]])
+				righe.append("[i][color=#6e5b45]%s prende: %s[/color][/i]" % [_sicuro(v.get("chi", "")), testo])
 			"tiro":
-				righe.append("%s. %s" % [v.get("chi", ""), v["testo"]])
-				_ultimo_tiro = {"numero": str(v.get("prova", {}).get("tiro", "")), "testo": "%s. %s" % [v.get("chi", ""), v["testo"]]}
+				righe.append(_riga_tecnica("%s. %s" % [_sicuro(v.get("chi", "")), testo]))
+				_ultimo_tiro = {"prova": v.get("prova", {}), "testo": "%s. %s" % [v.get("chi", ""), v["testo"]]}
 			"sanita":
-				righe.append(v["testo"])
-				_ultimo_tiro = {"numero": str(v.get("esito", {}).get("tiro", "")), "testo": v["testo"]}
+				righe.append(_riga_tecnica(testo))
+				_ultimo_tiro = {"prova": {"tiro": v.get("esito", {}).get("tiro", 0), "riuscito": v.get("esito", {}).get("riuscito", false)}, "testo": v["testo"]}
 			"scontro_fine":
-				righe.append("Lo scontro finisce: %s." % v["testo"])
+				righe.append(_riga_tecnica("Lo scontro finisce: %s." % testo))
 			"scontro":
 				if v.has("round"):
-					righe.append(v["testo"])
+					# La frase narrativa, poi i fatti di gioco fra parentesi, in piccolo.
+					var parentesi: int = testo.rfind(" (")
+					if parentesi > 0 and testo.ends_with(")"):
+						righe.append("%s %s" % [testo.left(parentesi), _riga_tecnica(testo.substr(parentesi + 1))])
+					else:
+						righe.append(testo)
 			_:
-				righe.append(v["testo"])
+				righe.append(testo)
 	return "\n".join(righe)
+
+
+func _sicuro(testo: String) -> String:
+	return testo.replace("[", "[lb]")
+
+
+func _riga_tecnica(testo: String) -> String:
+	return "[font_size=15][color=#6e5b45]%s[/color][/font_size]" % testo
 
 
 func _mostra_pagina() -> void:
@@ -1006,44 +1218,54 @@ func _mostra_pagina() -> void:
 	indice_pagina = clampi(indice_pagina, 0, pagine.size() - 1)
 	_testo.text = pagine[indice_pagina]
 	var ultima: bool = indice_pagina == pagine.size() - 1
-	_dado.visible = ultima and not _ultimo_tiro.is_empty()
+	_dado.visible = ultima and not _ultimo_tiro.is_empty() and _ultimo_tiro.get("prova", {}).has("tiro")
 	if _dado.visible:
-		_dado_numero.text = _ultimo_tiro["numero"]
+		var prova: Dictionary = _ultimo_tiro["prova"]
+		var numero: int = int(prova["tiro"])
+		_dado_decine.text = "%02d" % ((numero / 10) * 10 % 100)
+		_dado_unita.text = str(numero % 10)
+		var livello: int = int(prova.get("livello", Prove.NORMALE if prova.get("riuscito", false) else Prove.FALLIMENTO))
+		_dado_esito.text = Prove.nome_livello(livello) if prova.has("livello") else ("Riuscito" if prova.get("riuscito", false) else "Fallito")
+		_dado_esito.add_theme_color_override("font_color", Color("4b7a43") if prova.get("riuscito", false) else Color("a63d2a"))
 		_dado_testo.text = _ultimo_tiro["testo"]
 	_impagina.call_deferred()
 
 
-## Mostra solo le righe che entrano; il resto si raggiunge con "Continua".
+## Divide il testo in pagine che entrano nella finestra, senza tagliare righe.
 func _impagina() -> void:
-	if _testo == null or pagine.is_empty():
+	if _testo == null or pagine.is_empty() or _finestra.size.x <= 0:
 		return
-	var altezza_riga: float = _testo.get_line_height() + _testo.get_theme_constant("line_spacing")
-	var visibili: int = maxi(1, int(floor((_testo.get_parent().size.y + 5.0) / altezza_riga)))
+	_testo.size = Vector2(_finestra.size.x, 100000)
+	var altezza: float = _finestra.size.y
 	var totali: int = _testo.get_line_count()
-	_riga = clampi(_riga, 0, maxi(0, totali - 1))
-	_testo.max_lines_visible = visibili
-	_testo.lines_skipped = _riga
-	var altro_sotto: bool = _riga + visibili < totali
+	_inizi_pagina = [0]
+	for i in range(1, totali):
+		var fine: float = _testo.get_line_offset(i + 1) if i + 1 < totali else _testo.get_content_height()
+		if fine - _testo.get_line_offset(_inizi_pagina.back()) > altezza:
+			_inizi_pagina.append(i)
+	_riga = clampi(_riga, 0, _inizi_pagina.size() - 1)
+	var inizio: float = _testo.get_line_offset(_inizi_pagina[_riga])
+	var fine_pagina: float = _testo.get_line_offset(_inizi_pagina[_riga + 1]) if _riga + 1 < _inizi_pagina.size() else _testo.get_content_height()
+	_testo.position = Vector2(0, -inizio)
+	# Si vede solo la pagina: le righe successive restano fuori dalla finestra.
+	_testo.size = Vector2(_finestra.size.x, fine_pagina)
+	var altro_sotto: bool = _riga + 1 < _inizi_pagina.size()
 	_avanti.text = "Continua" if altro_sotto else "Avanti"
 	_avanti.disabled = not altro_sotto and indice_pagina >= pagine.size() - 1
 	_indietro.disabled = _riga == 0 and indice_pagina == 0
 	_conta_pagine.text = "Pagina %d di %d" % [indice_pagina + 1, pagine.size()]
-	_avanti.set_meta("visibili", visibili)
-	_avanti.set_meta("totali", totali)
 
 
 func _sfoglia(verso: int) -> void:
-	var visibili: int = int(_avanti.get_meta("visibili", 1))
-	var totali: int = int(_avanti.get_meta("totali", 1))
 	if verso > 0:
-		if _riga + visibili < totali:
-			_riga += visibili
+		if _riga + 1 < _inizi_pagina.size():
+			_riga += 1
 		elif indice_pagina < pagine.size() - 1:
 			indice_pagina += 1
 			_riga = 0
 	else:
 		if _riga > 0:
-			_riga = maxi(0, _riga - visibili)
+			_riga -= 1
 		elif indice_pagina > 0:
 			indice_pagina -= 1
 			_riga = 0

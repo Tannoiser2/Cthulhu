@@ -21,6 +21,7 @@ func _init() -> void:
 	_prove_partita()
 	_prove_controllo()
 	_prove_scontro()
+	_prove_branco()
 	print("\nProve eseguite: %d, fallite: %d" % [_fatte, _fallite])
 	quit(1 if _fallite > 0 else 0)
 
@@ -568,3 +569,35 @@ func _prove_scontro() -> void:
 	uguale(s.esito, "sconfitta", "tutti a terra: sconfitta")
 	uguale(p.finale, "divorati", "il finale della sconfitta")
 	uguale(d.coda_vuota(), true, "_prove_scontro (fuoco e sconfitta): tutti i dadi preparati sono stati usati")
+
+
+
+func _prove_branco() -> void:
+	# Chi fugge e torna ritrova la stessa creatura, ancora ferita.
+	var d := Dadi.new(1)
+	var p: Partita = _partita_con_scontro(d, {"nome": "Ada", "oggetti": ["Randello", "Carne"]})
+	var ada: Investigatore = p.gruppo[0]
+	var s: Scontro = Scontro.avvia(p, "cosa")
+	uguale(s.opzioni().has({"azione": "esca"}), true, "con l'esca in tasca si puo' usarla")
+	s.creature[0].pf = 2
+	uguale(s.attesa, {"tipo": "turno", "chi": "Ada"}, "tocca ad Ada")
+	# Ritirata: DES 60 con 10 contro DES 40 con 90.
+	d.prepara([10, 1, 10, 9])
+	s.scegli({"azione": "fuggi"})
+	uguale(s.esito, "fuga", "ritirata riuscita")
+	uguale(p.branco["cosa"][0]["pf"], 2, "il branco ricorda le ferite")
+	p.scontro_richiesto = "cosa"
+	var di_nuovo: Scontro = Scontro.avvia(p, "cosa")
+	uguale(di_nuovo.creature[0].pf, 2, "al nuovo scontro la cosa e' ancora ferita")
+	var salvata: Partita = Partita.da_dizionario(JSON.parse_string(JSON.stringify(p.in_dizionario())), _avventura(), _amb, d)
+	uguale(salvata.branco["cosa"][0]["pf"], 2, "salvataggio: branco")
+	uguale(di_nuovo.attesa.get("tipo", ""), "turno", "di nuovo tocca ad Ada")
+	di_nuovo.scegli({"azione": "esca"})
+	uguale(di_nuovo.esito, "esca", "esca usata")
+	uguale(p.fatti.has("cosa_sazia"), true, "effetti dell'esca applicati")
+	uguale(ada.oggetti.has("Carne"), false, "l'esca e' stata consumata")
+	uguale(p.branco["cosa"][0]["fuori"], true, "la creatura saziata non torna")
+	p.orologi["cosa"] = 3
+	p.applica([{"azzera_orologio": "cosa"}])
+	uguale(p.orologi["cosa"], 0, "un orologio si puo' azzerare")
+	uguale(d.coda_vuota(), true, "_prove_branco: tutti i dadi preparati sono stati usati")

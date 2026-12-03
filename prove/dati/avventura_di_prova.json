@@ -236,6 +236,15 @@
     {
      "fatto": "fuggiti"
     }
+   ],
+   "esca": {
+    "oggetto": "Carne",
+    "testo": "La cosa addenta la carne e se ne va."
+   },
+   "esca_esito": [
+    {
+     "fatto": "cosa_sazia"
+    }
    ]
   }
  },

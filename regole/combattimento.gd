@@ -164,9 +164,10 @@ static func gittata_ravvicinata(tiratore: Investigatore) -> float:
 ## Toglie i Punti Ferita e applica Ferita Grave, svenimento, Morente e morte.
 static func applica_danno(dadi: Dadi, inv: Investigatore, punti: int, ignora_armatura: bool = false) -> Dictionary:
 	# L'armatura toglie i suoi punti da ogni colpo, salvo colpi mirati ai punti deboli.
+	var lordo: int = punti
 	if not ignora_armatura:
 		punti = maxi(punti - inv.armatura, 0)
-	var esito := {"danno": punti, "ferita_grave": false, "tiro_cos": {}, "svenuto": false, "morente": false, "morto": false}
+	var esito := {"lordo": lordo, "danno": punti, "ferita_grave": false, "tiro_cos": {}, "svenuto": false, "morente": false, "morto": false}
 	if punti <= 0 or inv.morto:
 		return esito
 	# Un colpo pari o superiore ai Punti Ferita massimi uccide all'istante.

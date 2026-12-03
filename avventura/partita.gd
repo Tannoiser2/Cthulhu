@@ -23,6 +23,8 @@ var finale: String = ""
 var scontro_richiesto: String = ""
 var in_sospeso: Dictionary = {}
 var munizioni: Dictionary = {}
+## Creature gia' incontrate, per tipo: chi e' ferito resta ferito.
+var branco: Dictionary = {}
 var _resto_orologi: Dictionary = {}
 
 
@@ -185,6 +187,8 @@ func muovi(inv: Investigatore, verso: String, con_il_gruppo: bool = true) -> boo
 	_scrivi("spostamento", luogo(verso).get("nome", verso), {"luogo": verso})
 	if primo_arrivo and luogo(verso).has("descrizione"):
 		_scrivi("narrazione", luogo(verso)["descrizione"], {"luogo": verso})
+	elif not primo_arrivo and luogo(verso).has("breve"):
+		_scrivi("narrazione", luogo(verso)["breve"], {"luogo": verso})
 	avanza_tempo(int(scelta.get("minuti", 1)), inv)
 	return true
 
@@ -390,6 +394,12 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 			if not visitati.has(e["sposta"]) and luogo(e["sposta"]).has("descrizione"):
 				_scrivi("narrazione", luogo(e["sposta"])["descrizione"], {"luogo": e["sposta"]})
 			visitati[e["sposta"]] = true
+		if e.has("azzera_orologio"):
+			orologi[e["azzera_orologio"]] = 0
+			_resto_orologi[e["azzera_orologio"]] = 0
+		if e.has("togli_oggetto"):
+			for membro in gruppo:
+				membro.oggetti.erase(e["togli_oggetto"])
 		if e.has("tempo"):
 			minuti += int(e["tempo"])
 		if e.has("scontro"):
@@ -405,7 +415,8 @@ func chiudi_scontro(esito: String) -> void:
 	var definizione: Dictionary = avventura.get("scontri", {}).get(scontro_richiesto, {})
 	_scrivi("scontro_fine", esito, {"scontro": scontro_richiesto})
 	scontro_richiesto = ""
-	applica(definizione.get(esito, []), null)
+	var effetti: Variant = definizione.get(esito + "_esito", definizione.get(esito, []))
+	applica(effetti if typeof(effetti) == TYPE_ARRAY else [], null)
 	_controlla_eventi(null)
 
 
@@ -518,7 +529,7 @@ func in_dizionario() -> Dictionary:
 		"resto_orologi": _resto_orologi, "azioni_fatte": azioni_fatte,
 		"eventi_scattati": eventi_scattati, "visitati": visitati,
 		"diario": diario, "finale": finale, "gruppo": schede,
-		"munizioni": munizioni, "scontro_richiesto": scontro_richiesto,
+		"munizioni": munizioni, "scontro_richiesto": scontro_richiesto, "branco": branco,
 	}
 
 
@@ -541,6 +552,7 @@ static func da_dizionario(d: Dictionary, dati_avventura: Dictionary, amb: Ambien
 	p.scontro_richiesto = d.get("scontro_richiesto", "")
 	for chiave in d.get("munizioni", {}):
 		p.munizioni[chiave] = int(d["munizioni"][chiave])
+	p.branco = d.get("branco", {})
 	for id in d.get("orologi", {}):
 		p.orologi[id] = int(d["orologi"][id])
 	for id in d.get("resto_orologi", {}):

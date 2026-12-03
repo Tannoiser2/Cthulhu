@@ -59,8 +59,9 @@ func mostra(immagine: Texture2D, segnaposti: Array, pedine: Array, etichette: St
 			continue
 		var n: int = contati.get(p["luogo"], 0)
 		contati[p["luogo"]] = n + 1
-		# Le pedine stanno dal lato opposto all'etichetta.
-		var scarto := Vector2(DIAMETRO * 0.5 + 4 + n * 30, -14) if etichette == "sinistra" else Vector2(-DIAMETRO * 0.5 - 30 - n * 30, -14)
+		# Le pedine stanno sopra il segnaposto, in fila: non coprono le etichette.
+		var quante: int = pedine.filter(func(x): return x["luogo"] == p["luogo"]).size()
+		var scarto := Vector2(-quante * 15 + n * 30, -DIAMETRO * 0.5 - 32)
 		_fissa(_pedina(p, centri[p["luogo"]] + scarto), centri[p["luogo"]])
 	if _da_adattare:
 		_adatta()
