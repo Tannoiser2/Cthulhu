@@ -22,6 +22,11 @@ var _spina_usata: Dictionary = {}
 var _ordine: Array = []
 var _indice: int = 0
 var _tipo: Dictionary = {}
+## Tipo di ogni creatura, per nome: uno scontro puo' mescolare creature diverse.
+var _tipi: Dictionary = {}
+var _id_tipi: Dictionary = {}
+## PNG che combattono con gli investigatori: agiscono da soli.
+var alleati: Array = []
 var _caso := RandomNumberGenerator.new()
 
 ## Frasi di riserva, per le creature che non ne hanno di proprie.
@@ -50,27 +55,53 @@ static func avvia(p: Partita, id_scontro: String) -> Scontro:
 			continue
 		if zona.is_empty() or p.luogo(p.luogo_di(inv)).get("zona", "") == zona:
 			s.investigatori.append(inv)
-	var id_tipo: String = s.definizione.get("creatura", "")
-	s._tipo = p.avventura.get("creature", {}).get(id_tipo, {})
-	if p.branco.has(id_tipo):
-		# Lo stesso branco di prima: tornano solo i sopravvissuti, con le loro ferite.
-		for superstite in p.branco[id_tipo]:
-			if superstite.get("fuori", false):
-				continue
-			var dati_s: Dictionary = s._tipo.duplicate(true)
-			dati_s["nome"] = superstite["nome"]
-			var c: Investigatore = Investigatore.crea(dati_s, p.ambientazione)
-			c.pf = int(superstite["pf"])
-			s.creature.append(c)
-	else:
-		var quante: int = int(s.definizione.get("numero_fisso", s.investigatori.size()))
-		for i in range(quante):
-			var dati: Dictionary = s._tipo.duplicate(true)
-			dati["nome"] = "%s %d" % [s._tipo.get("nome", "Creatura"), i + 1]
-			s.creature.append(Investigatore.crea(dati, p.ambientazione))
+	# Una o piu' schiere: "creature": [{"tipo": id, "numero": n}], oppure
+	# la forma breve "creatura" con "numero_fisso" (o una per investigatore).
+	var schiere: Array = s.definizione.get("creature", [])
+	# Una creatura sola dichiarata dal modulo si chiama col suo nome.
+	var numero_dichiarato: bool = s.definizione.has("creature") or s.definizione.has("numero_fisso")
+	if schiere.is_empty():
+		schiere = [{"tipo": s.definizione.get("creatura", ""), "numero": int(s.definizione.get("numero_fisso", s.investigatori.size()))}]
+	for schiera in schiere:
+		var id_tipo: String = str(schiera.get("tipo", ""))
+		var tipo: Dictionary = p.avventura.get("creature", {}).get(id_tipo, {})
+		if s._tipo.is_empty():
+			s._tipo = tipo
+		if p.branco.has(id_tipo):
+			# Lo stesso branco di prima: tornano solo i sopravvissuti, con le loro ferite.
+			for superstite in p.branco[id_tipo]:
+				if superstite.get("fuori", false):
+					continue
+				var dati_s: Dictionary = tipo.duplicate(true)
+				dati_s["nome"] = superstite["nome"]
+				var c: Investigatore = Investigatore.crea(dati_s, p.ambientazione)
+				c.pf = int(superstite["pf"])
+				s._aggiungi(c, tipo, id_tipo)
+		else:
+			var quante: int = int(schiera.get("numero", 1))
+			for i in range(quante):
+				var dati: Dictionary = tipo.duplicate(true)
+				dati["nome"] = str(tipo.get("nome", "Creatura")) if quante == 1 and numero_dichiarato else "%s %d" % [tipo.get("nome", "Creatura"), i + 1]
+				s._aggiungi(Investigatore.crea(dati, p.ambientazione), tipo, id_tipo)
+	for id_png in s.definizione.get("alleati", []):
+		var scheda: Dictionary = p.avventura.get("png", {}).get(id_png, {})
+		if not scheda.is_empty():
+			var alleato: Investigatore = Investigatore.crea(scheda, p.ambientazione)
+			alleato.set_meta("arma", scheda.get("arma", {}))
+			s.alleati.append(alleato)
 	s._nuovo_round()
 	s.avanza()
 	return s
+
+
+func _aggiungi(c: Investigatore, tipo: Dictionary, id_tipo: String) -> void:
+	creature.append(c)
+	_tipi[c.nome] = tipo
+	_id_tipi[c.nome] = id_tipo
+
+
+func _tipo_di(c: Investigatore) -> Dictionary:
+	return _tipi.get(c.nome, _tipo) if c != null else _tipo
 
 
 # --- Stato ---------------------------------------------------------------
@@ -105,8 +136,8 @@ func colpi_rimasti(inv: Investigatore, oggetto: String) -> int:
 	return partita.munizioni[chiave]
 
 
-func conosce_punti_deboli() -> bool:
-	var speciale: Dictionary = _tipo.get("speciali", {}).get("tiro_mirato", {})
+func conosce_punti_deboli(c: Investigatore = null) -> bool:
+	var speciale: Dictionary = _tipo_di(c).get("speciali", {}).get("tiro_mirato", {})
 	return not speciale.is_empty() and partita.indizi.has(speciale.get("richiede_indizio", ""))
 
 
@@ -139,8 +170,8 @@ func opzioni() -> Array:
 			if voce["arma"].get("mischia", true):
 				elenco.append({"risposta": Combattimento.CONTRATTACCO, "arma": voce["id"]})
 		return elenco
-	var mirato: bool = conosce_punti_deboli()
 	for c in creature_in_piedi():
+		var mirato: bool = conosce_punti_deboli(c)
 		for voce in armi_di(inv):
 			var base := {"bersaglio": c.nome, "arma": voce["id"]}
 			if voce["arma"].get("mischia", true):
@@ -155,6 +186,11 @@ func opzioni() -> Array:
 						elenco.append(base.merged({"azione": "spara", "colpi": n, "mirato": true}))
 	for nome_creatura in avvinghiati:
 		elenco.append({"azione": "libera", "creatura": nome_creatura})
+	for nome_inc in inv.incantesimi:
+		var inc: Dictionary = partita.incantesimo(nome_inc)
+		if inc.get("combattimento", false) and Magia.puo_lanciare(inv, inc):
+			for c in creature_in_piedi():
+				elenco.append({"azione": "incantesimo", "incantesimo": nome_inc, "bersaglio": c.nome})
 	for compagno in investigatori:
 		if compagno != inv and not compagno.morto and (compagno.svenuto or compagno.morente) and not fuggiti.has(compagno.nome):
 			elenco.append({"azione": "soccorri", "bersaglio": compagno.nome})
@@ -181,8 +217,13 @@ func avanza() -> void:
 		_indice += 1
 		if not attore.puo_agire() or fuggiti.has(attore.nome):
 			continue
-		if creature.has(attore):
+		if creature.has(attore) and attore.salta_prossimo_attacco:
+			attore.salta_prossimo_attacco = false
+			_nota("%s resta immobile, la volontà piegata." % attore.nome)
+		elif creature.has(attore):
 			_turno_creatura(attore)
+		elif alleati.has(attore):
+			_turno_alleato(attore)
 		elif attore.salta_prossimo_attacco:
 			attore.salta_prossimo_attacco = false
 		else:
@@ -206,6 +247,8 @@ func scegli(opzione: Dictionary) -> void:
 				_spara(inv, opzione)
 			"libera":
 				_libera(inv, opzione["creatura"])
+			"incantesimo":
+				_incantesimo(inv, opzione)
 			"soccorri":
 				var r: Dictionary = Combattimento.primo_soccorso(partita.dadi, inv, _investigatore(opzione["bersaglio"]))
 				_nota("%s soccorre %s: %s" % [inv.nome, opzione["bersaglio"], "riuscito" if r["riuscito"] else "fallito"])
@@ -235,6 +278,9 @@ func _nuovo_round() -> void:
 	for c in creature:
 		c.nuovo_round()
 		partecipanti.append({"chi": c})
+	for a in alleati:
+		a.nuovo_round()
+		partecipanti.append({"chi": a})
 	_ordine = []
 	for voce in Combattimento.ordine(partecipanti):
 		_ordine.append(voce["chi"])
@@ -264,11 +310,15 @@ func _controlla_fine() -> bool:
 
 
 func _chiudi(come: String) -> void:
-	# Il branco ricorda chi e' ferito e chi e' fuori combattimento.
-	var stato: Array = []
+	# Ogni branco ricorda chi e' ferito e chi e' fuori combattimento.
+	var stati: Dictionary = {}
 	for c in creature:
-		stato.append({"nome": c.nome, "pf": c.pf, "fuori": not c.puo_agire() or come == "esca"})
-	partita.branco[definizione.get("creatura", "")] = stato
+		var id_tipo: String = _id_tipi.get(c.nome, definizione.get("creatura", ""))
+		if not stati.has(id_tipo):
+			stati[id_tipo] = []
+		stati[id_tipo].append({"nome": c.nome, "pf": c.pf, "fuori": not c.puo_agire() or come == "esca"})
+	for id_tipo in stati:
+		partita.branco[id_tipo] = stati[id_tipo]
 	finito = true
 	esito = come
 	attesa = {}
@@ -281,7 +331,7 @@ func _chiudi(come: String) -> void:
 # --- Turno delle creature ------------------------------------------------
 
 func _turno_creatura(c: Investigatore) -> void:
-	var speciali: Dictionary = _tipo.get("speciali", {})
+	var speciali: Dictionary = _tipo_di(c).get("speciali", {})
 	if avvinghiati.has(c.nome):
 		var vittima: Investigatore = _investigatore(avvinghiati[c.nome])
 		var punti: int = partita.dadi.tira(speciali["avvinghiare"].get("danno_round", "1D3"))["totale"]
@@ -290,10 +340,15 @@ func _turno_creatura(c: Investigatore) -> void:
 		if not vittima.puo_agire():
 			avvinghiati.erase(c.nome)
 		return
-	var bersagli: Array = attivi()
+	var bersagli: Array = attivi() + alleati.filter(func(a): return a.puo_agire())
 	if bersagli.is_empty():
 		return
 	var bersaglio: Investigatore = bersagli[creature.find(c) % bersagli.size()]
+	if alleati.has(bersaglio):
+		# Un alleato si difende da solo: schiva se e' piu' bravo a schivare.
+		var risposta: String = Combattimento.SCHIVATA if bersaglio.valore("Schivare") >= bersaglio.valore("Combattere (Rissa)") else Combattimento.CONTRATTACCO
+		_morso(c, bersaglio, {"risposta": risposta})
+		return
 	if speciali.has("spina") and not _spina_usata.has(c.nome):
 		_spina_usata[c.nome] = true
 		_spina(c, bersaglio, speciali["spina"])
@@ -328,16 +383,17 @@ func _spina(c: Investigatore, bersaglio: Investigatore, regola: Dictionary) -> v
 
 
 func _morso(c: Investigatore, bersaglio: Investigatore, scelta: Dictionary) -> void:
-	var arma := {"nome": "Morso", "danno": _tipo.get("danno", "1D3"), "abilita": "Combattere (Rissa)", "trafigge": false}
+	var tipo: Dictionary = _tipo_di(c)
+	var arma := {"nome": "Morso", "danno": tipo.get("danno", "1D3"), "abilita": "Combattere (Rissa)", "trafigge": false}
 	var arma_difesa: Dictionary = _arma(bersaglio, scelta.get("arma", "disarmato"))
 	var r: Dictionary = Combattimento.attacco_mischia(partita.dadi, c, bersaglio, arma, scelta.get("risposta", Combattimento.SCHIVATA), {
 		"penalita": _limita(penalita_di(c, true)), "penalita_difensore": _limita(penalita_di(bersaglio, false)),
-		"arma_difensore": arma_difesa, "danno_estremo": not _tipo.get("speciali", {}).has("avvinghiare"),
+		"arma_difensore": arma_difesa, "danno_estremo": not tipo.get("speciali", {}).has("avvinghiare"),
 	})
 	match r["esito"]:
 		"colpito":
 			_racconta("colpisce", c, bersaglio, "%d danni a %s" % [r["danno"], bersaglio.nome], r)
-			if r["estremo"] and _tipo.get("speciali", {}).has("avvinghiare") and bersaglio.puo_agire():
+			if r["estremo"] and tipo.get("speciali", {}).has("avvinghiare") and bersaglio.puo_agire():
 				avvinghiati[c.nome] = bersaglio.nome
 				_racconta("avvinghia", c, bersaglio, "si stacca con FOR, successo Arduo")
 			_stato_investigatore(bersaglio)
@@ -360,15 +416,15 @@ func _attacca(inv: Investigatore, o: Dictionary) -> void:
 	var c: Investigatore = _creatura(o["bersaglio"])
 	var mirato: bool = o.get("mirato", false)
 	# Le creature contrattaccano sempre, tranne quando sono avvinghiate.
-	var risposta: String = Combattimento.NESSUNA if avvinghiati.has(c.nome) else _tipo.get("risposta", Combattimento.CONTRATTACCO)
+	var risposta: String = Combattimento.NESSUNA if avvinghiati.has(c.nome) else _tipo_di(c).get("risposta", Combattimento.CONTRATTACCO)
 	var r: Dictionary = Combattimento.attacco_mischia(partita.dadi, inv, c, _arma(inv, o["arma"]), risposta, {
 		"penalita": _limita(penalita_di(inv, false) + (1 if mirato else 0)),
 		"penalita_difensore": _limita(penalita_di(c, true)), "ignora_armatura": mirato,
-		"arma_difensore": {"danno": _tipo.get("danno", "1D3"), "abilita": "Combattere (Rissa)"},
+		"arma_difensore": {"danno": _tipo_di(c).get("danno", "1D3"), "abilita": "Combattere (Rissa)"},
 	})
 	# Debolezza: un'arma precisa (per esempio il pugnale dello stregone)
 	# lo distrugge al primo colpo, qualunque sia la sua protezione.
-	if r["esito"] == "colpito" and str(_tipo.get("speciali", {}).get("debolezza", "")) == str(o["arma"]):
+	if r["esito"] == "colpito" and str(_tipo_di(c).get("speciali", {}).get("debolezza", "")) == str(o["arma"]):
 		c.pf = 0
 		c.morto = true
 		_racconta("distrutto", c, inv, "colpito con %s" % o["arma"], r)
@@ -412,8 +468,69 @@ func _spara(inv: Investigatore, o: Dictionary) -> void:
 	_caduta(c)
 
 
+## Un alleato attacca da solo la creatura piu' malconcia con la sua arma.
+func _turno_alleato(a: Investigatore) -> void:
+	var bersagli: Array = creature_in_piedi()
+	if bersagli.is_empty():
+		return
+	bersagli.sort_custom(func(x, y): return x.pf < y.pf)
+	var c: Investigatore = bersagli[0]
+	var arma: Dictionary = a.get_meta("arma", {})
+	if arma.is_empty():
+		arma = partita.ambientazione.arma("disarmato")
+	if not arma.get("mischia", true):
+		var r: Dictionary = Combattimento.spara(partita.dadi, a, c, arma, {"colpi": 1})
+		if r["danno_totale"] > 0:
+			_racconta("ferito", c, a, "%s spara: %d danni" % [a.nome, r["danno_totale"]], r)
+		else:
+			_racconta("mancato", c, a, "%s spara" % a.nome, r)
+		_caduta(c)
+		return
+	var r2: Dictionary = Combattimento.attacco_mischia(partita.dadi, a, c, arma, _tipo_di(c).get("risposta", Combattimento.CONTRATTACCO), {
+		"arma_difensore": {"danno": _tipo_di(c).get("danno", "1D3"), "abilita": "Combattere (Rissa)"}})
+	match r2["esito"]:
+		"colpito":
+			_racconta("ferito", c, a, "%d danni" % r2["danno"], r2)
+			_caduta(c)
+		"contrattacco":
+			_racconta("colpisce", c, a, "%s contrattacca: %d danni a %s" % [c.nome, r2["danno_al_attaccante"], a.nome], r2)
+		_:
+			_racconta("mancato", c, a, "", r2)
+
+
+## Un incantesimo da combattimento: si paga e, se serve, si vince un
+## confronto di POT. Dominare blocca la creatura per il prossimo turno.
+func _incantesimo(inv: Investigatore, o: Dictionary) -> void:
+	var inc: Dictionary = partita.incantesimo(o["incantesimo"])
+	var c: Investigatore = _creatura(o.get("bersaglio", ""))
+	var esito: Dictionary = Magia.lancia(partita.dadi, inv, inc)
+	_nota("%s lancia %s (%s)" % [inv.nome, o["incantesimo"], esito["spesa"]])
+	if not esito["riuscito"]:
+		_nota(esito.get("testo", "L'incantesimo non prende forma."))
+		return
+	if inc.get("contrastato_pot", false) and c != null:
+		var r: Dictionary = Prove.contrastato(partita.dadi, inv.car("POT"), c.car("POT"))
+		if r["vincitore"] != "a":
+			_nota("%s resiste alla volontà di %s." % [c.nome, inv.nome], r)
+			return
+		Magia.forse_aumenta_pot(partita.dadi, inv)
+	match str(inc.get("effetto", {}).get("tipo", "")):
+		"blocca":
+			if c != null:
+				c.salta_prossimo_attacco = true
+				_nota("%s si irrigidisce: per un turno obbedirà a %s." % [c.nome, inv.nome])
+		"danno":
+			if c != null:
+				var punti: int = partita.dadi.tira(str(inc["effetto"].get("danno", "1D6")))["totale"]
+				var f: Dictionary = Combattimento.applica_danno(partita.dadi, c, punti, true)
+				_racconta("ferito", c, inv, "%d danni dall'incantesimo" % f["danno"])
+				_caduta(c)
+		_:
+			_nota(str(inc.get("testo", "")))
+
+
 func _libera(inv: Investigatore, nome_creatura: String) -> void:
-	var regola: Dictionary = _tipo.get("speciali", {}).get("avvinghiare", {}).get("liberarsi", {})
+	var regola: Dictionary = _tipo_di(_creatura(nome_creatura)).get("speciali", {}).get("avvinghiare", {}).get("liberarsi", {})
 	var r: Dictionary = Prove.tiro_abilita(partita.dadi, inv.valore(regola.get("abilita", "FOR")), Prove.ARDUO, 0, _limita(penalita_di(inv, false)))
 	if r["riuscito"]:
 		avvinghiati.erase(nome_creatura)
@@ -439,7 +556,7 @@ func _caduta(c: Investigatore) -> void:
 
 ## Una frase dalla narrazione della creatura, con i fatti di gioco fra parentesi.
 func _racconta(chiave: String, c: Investigatore, inv: Investigatore, fatti: String = "", dettagli: Dictionary = {}) -> void:
-	var frasi: Array = _tipo.get("narrazione", {}).get(chiave, FRASI.get(chiave, ["{c}"]))
+	var frasi: Array = _tipo_di(c).get("narrazione", {}).get(chiave, FRASI.get(chiave, ["{c}"]))
 	var frase: String = str(frasi[_caso.randi_range(0, frasi.size() - 1)])
 	frase = frase.replace("{c}", c.nome).replace("{i}", inv.nome if inv != null else "")
 	_nota(frase + (" (%s)" % fatti if not fatti.is_empty() else ""), dettagli)

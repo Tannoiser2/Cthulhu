@@ -200,7 +200,11 @@ func muovi(inv: Investigatore, verso: String, con_il_gruppo: bool = true) -> boo
 func avanza_tempo(quanti: int, inv: Investigatore = null) -> void:
 	if quanti > 0:
 		var giorno_prima: int = minuti / 1440
+		var ora_prima: int = minuti / 60
 		minuti += quanti
+		# Un Punto Magia all'ora.
+		for membro in gruppo:
+			membro.pm = mini(membro.pm + (minuti / 60 - ora_prima), membro.pm_max)
 		if minuti / 1440 > giorno_prima:
 			for membro in gruppo:
 				membro.nuovo_giorno()
@@ -423,6 +427,14 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 			_scrivi("scontro", e["scontro"])
 		if e.has("cura"):
 			_cura(e["cura"], inv)
+		if e.has("lancia") and inv != null:
+			_lancia_fuori(inv, str(e["lancia"]))
+		if e.has("impara") and inv != null:
+			if not inv.incantesimi.has(str(e["impara"])):
+				inv.incantesimi.append(str(e["impara"]))
+			_scrivi("narrazione", "%s ha imparato l'incantesimo %s." % [inv.nome, e["impara"]], {"chi": inv.nome})
+		if e.has("tomo") and inv != null:
+			_leggi_tomo(inv, str(e["tomo"]), str(e.get("lettura", "prima")))
 		if e.has("riposo"):
 			_riposa(int(e["riposo"]))
 		if e.has("prova_realta") and inv != null:
@@ -592,6 +604,14 @@ static func da_dizionario(d: Dictionary, dati_avventura: Dictionary, amb: Ambien
 ## Dopo un tiro Sanita': follia temporanea o indefinita portano un episodio;
 ## chi e' gia' pazzo e perde altra Sanita' ne ha subito un altro.
 func _dopo_sanita(inv: Investigatore, s: Dictionary, gia_pazzo: bool, miti: bool) -> void:
+	# La prima perdita per un'esperienza diretta dei Miti rende credenti: si
+	# perde anche tanta Sanita' quanto vale l'abilita' Miti di Cthulhu.
+	if miti and not inv.credente and int(s.get("perdita", 0)) > 0:
+		inv.credente = true
+		var extra: int = mini(inv.valore("Miti di Cthulhu"), inv.san)
+		if extra > 0:
+			inv.san -= extra
+			_scrivi("sanita", "%s ora crede: ciò che ha letto era vero. Perde altri %d punti Sanità." % [inv.nome, extra], {"chi": inv.nome})
 	if s.get("follia_permanente", false):
 		_scrivi("narrazione", "%s ha perso ogni contatto con la realtà: la sua mente è perduta." % inv.nome, {"chi": inv.nome})
 		return
@@ -753,10 +773,92 @@ func azioni_di_regola(inv: Investigatore) -> Array:
 				"etichetta": "Calma %s (Psicoanalisi)" % paziente.nome,
 				"prova": {"abilita": ["Psicoanalisi"], "difficolta": "normale", "forzabile": false},
 				"esiti": {"successo": [{"calma": paziente.nome}]}})
+	elenco.append_array(azioni_di_magia(inv))
 	if inv.pazzo():
 		elenco.append({"id": "_realta", "luogo": "", "regola": true, "minuti": 1, "una_volta": false,
 			"etichetta": "Prova di realtà", "esiti": {"sempre": [{"prova_realta": true}]}})
 	if gruppo.any(func(m): return not m.morto and (m.pf < m.pf_max or m.follia_temporanea)) and avventura.get("riposo", true):
 		elenco.append({"id": "_riposo", "luogo": "", "regola": true, "minuti": 0, "una_volta": false,
 			"etichetta": "Riposa per la notte (8 ore)", "esiti": {"sempre": [{"riposo": 8}]}})
+	return elenco
+
+
+# --- Magia ------------------------------------------------------------------------
+
+func incantesimo(nome: String) -> Dictionary:
+	var d: Dictionary = avventura.get("incantesimi", {}).get(nome, ambientazione.dati.get("grimorio", {}).get(nome, {}))
+	return d
+
+
+func tomo(nome: String) -> Dictionary:
+	return avventura.get("tomi", {}).get(nome, ambientazione.dati.get("tomi", {}).get(nome, {}))
+
+
+func _lancia_fuori(inv: Investigatore, nome: String) -> void:
+	var inc: Dictionary = incantesimo(nome)
+	var esito: Dictionary = Magia.lancia(dadi, inv, inc, nome)
+	_scrivi("tiro", "%s lancia %s: %s" % [inv.nome, nome, esito["spesa"]], {"chi": inv.nome})
+	if not esito["riuscito"]:
+		_scrivi("narrazione", str(esito["testo"]), {"chi": inv.nome})
+		return
+	var eff: Dictionary = inc.get("effetto", {})
+	match str(eff.get("tipo", "")):
+		"armatura":
+			var punti: int = 0
+			for i in range(int(inc.get("costo_pm", 1))):
+				punti += dadi.tira(str(eff.get("per_pm", "1D6")))["totale"]
+			inv.armatura += punti
+			inv.set_meta("corazza_logora", true)
+			_scrivi("narrazione", "La pelle di %s si fa dura come cuoio: %d punti di armatura." % [inv.nome, punti], {"chi": inv.nome})
+		"oggetto":
+			inv.oggetti.append(str(eff.get("oggetto", nome)))
+			_scrivi("oggetto", str(eff.get("oggetto", nome)), {"chi": inv.nome})
+	applica(inc.get("effetti", []), inv)
+
+
+func _leggi_tomo(inv: Investigatore, nome: String, lettura: String) -> void:
+	var t: Dictionary = tomo(nome)
+	if lettura == "prima":
+		var r: Dictionary = Magia.prima_lettura(dadi, inv, t)
+		_scrivi("tiro", "%s legge %s (%s): %s" % [inv.nome, nome, t.get("lingua", "Lingua Madre"), "capito" if r["riuscito"] else "non riesce a seguirlo"], {"chi": inv.nome, "prova": r["tiro"]})
+		if r["riuscito"]:
+			inv.letture[nome] = "prima"
+			_scrivi("narrazione", "%s +%d Miti di Cthulhu%s." % [inv.nome, r["miti"], ", perde %d Sanità" % r["san"] if r["san"] > 0 else ""], {"chi": inv.nome})
+	else:
+		var r2: Dictionary = Magia.studio_completo(dadi, inv, t)
+		inv.letture[nome] = "completo"
+		_scrivi("narrazione", "%s finisce di studiare %s: +%d Miti di Cthulhu%s." % [inv.nome, nome, r2["miti"], ", perde %d Sanità" % r2["san"] if r2["san"] > 0 else ""], {"chi": inv.nome})
+
+
+## Incantesimi fuori dagli scontri e tomi da leggere, come azioni.
+func azioni_di_magia(inv: Investigatore) -> Array:
+	var elenco: Array = []
+	if not ambientazione.regola("magia", true):
+		return elenco
+	for nome in inv.incantesimi:
+		var inc: Dictionary = incantesimo(nome)
+		if inc.is_empty() or inc.get("solo_combattimento", false) or (inc.get("combattimento", false) and not inc.has("effetti")):
+			continue
+		if Magia.puo_lanciare(inv, inc):
+			elenco.append({"id": "_inc_" + nome, "luogo": "", "regola": true, "minuti": int(inc.get("minuti", 1)), "una_volta": false,
+				"etichetta": "Lancia %s" % nome, "esiti": {"sempre": [{"lancia": nome}]}})
+	for oggetto in inv.oggetti:
+		var t: Dictionary = tomo(oggetto)
+		if t.is_empty():
+			continue
+		var letto: String = str(inv.letture.get(oggetto, ""))
+		if letto.is_empty():
+			elenco.append({"id": "_leggi_" + oggetto, "luogo": "", "regola": true, "minuti": int(t.get("ore_prima_lettura", 3)) * 60, "una_volta": false,
+				"etichetta": "Prima lettura: %s" % oggetto, "esiti": {"sempre": [{"tomo": oggetto, "lettura": "prima"}]}})
+			continue
+		if letto == "prima":
+			elenco.append({"id": "_studia_" + oggetto, "luogo": "", "regola": true, "minuti": int(t.get("settimane", 10)) * 7 * 1440, "una_volta": false,
+				"etichetta": "Studio completo: %s (%d settimane)" % [oggetto, int(t.get("settimane", 10))], "esiti": {"sempre": [{"tomo": oggetto, "lettura": "completo"}]}})
+		for nome_inc in t.get("incantesimi", []):
+			if inv.incantesimi.has(nome_inc):
+				continue
+			elenco.append({"id": "_impara_" + nome_inc, "luogo": "", "regola": true, "minuti": 7 * 7 * 1440, "una_volta": false,
+				"etichetta": "Impara %s da %s (circa 7 settimane)" % [nome_inc, oggetto],
+				"prova": {"abilita": ["INT"], "difficolta": "arduo", "forzabile": false},
+				"esiti": {"successo": [{"impara": nome_inc}], "fallimento": [{"testo": "Le formule sfuggono: servirà altro tempo."}]}})
 	return elenco

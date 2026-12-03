@@ -15,7 +15,7 @@
     "sanita": true,
     "spesa_fortuna": true,
     "tiro_forzato": true,
-    "magia": false,
+    "magia": true,
     "san_disastro_perdita_massima": true,
     "soglia_trauma": 5
   },
@@ -1335,5 +1335,36 @@
     "Clinomania: bisogno di stare a letto",
     "Ludomania: gioco d'azzardo compulsivo",
     "Nostomania: bisogno ossessivo di tornare a casa"
-  ]
+  ],
+  "grimorio": {
+    "Dominare": {
+      "costo_pm": 1,
+      "costo_san": "1",
+      "combattimento": true,
+      "contrastato_pot": true,
+      "effetto": {
+        "tipo": "blocca"
+      },
+      "descrizione": "Piega la volontà del bersaglio con un confronto di POT: per il prossimo turno obbedisce. Istantaneo, entro 10 metri."
+    },
+    "Tutela della Carne": {
+      "costo_pm": 2,
+      "costo_san": "1D4",
+      "minuti": 1,
+      "effetto": {
+        "tipo": "armatura",
+        "per_pm": "1D6"
+      },
+      "descrizione": "Ogni Punto Magia dà 1D6 punti di armatura contro gli attacchi non magici, che si consumano man mano che fermano i colpi. Dura 24 ore. Richiede 5 round: non si lancia nel mezzo di uno scontro."
+    },
+    "Segno degli Antichi": {
+      "costo_pot": 10,
+      "minuti": 60,
+      "effetto": {
+        "tipo": "oggetto",
+        "oggetto": "Segno degli Antichi"
+      },
+      "descrizione": "Crea un Segno degli Antichi sacrificando 10 punti di POT. Richiede un'ora."
+    }
+  }
 }

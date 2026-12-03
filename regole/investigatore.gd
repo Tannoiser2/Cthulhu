@@ -44,6 +44,13 @@ var episodi_miti: int = 0
 var calma_fino: int = -1
 ## Cure ricevute: Primo Soccorso dopo l'ultima ferita, Medicina per giorno.
 var cure: Dictionary = {}
+## Incantesimi conosciuti, e quelli gia' lanciati almeno una volta.
+var incantesimi: Array = []
+var incantesimi_provati: Array = []
+## Chi crede nei Miti perde Sanita' leggendo i tomi.
+var credente: bool = false
+## Tomi letti: nome -> "prima" oppure "completo".
+var letture: Dictionary = {}
 var risposte_round: int = 0
 var in_copertura: bool = false
 var salta_prossimo_attacco: bool = false
@@ -87,6 +94,8 @@ static func crea(dati: Dictionary, ambientazione: Ambientazione = null) -> Inves
 	inv.eta = int(dati.get("eta", 0))
 	inv.trascorsi = dati.get("trascorsi", {}).duplicate(true)
 	inv.denaro = dati.get("denaro", {}).duplicate(true)
+	inv.incantesimi = dati.get("incantesimi", []).duplicate()
+	inv.credente = bool(dati.get("credente", false))
 	return inv
 
 
@@ -210,6 +219,7 @@ func in_dizionario() -> Dictionary:
 		"fobie": fobie, "manie": manie, "spunte": spunte, "oggetti": oggetti,
 		"eta": eta, "trascorsi": trascorsi, "denaro": denaro,
 		"follia_fino": follia_fino, "episodi_miti": episodi_miti, "calma_fino": calma_fino, "cure": cure,
+		"incantesimi": incantesimi, "incantesimi_provati": incantesimi_provati, "credente": credente, "letture": letture,
 	}
 
 
@@ -221,7 +231,7 @@ static func da_dizionario(d: Dictionary, ambientazione: Ambientazione = null) ->
 	for chiave in ["ferita_grave", "svenuto", "morente", "morto", "follia_temporanea", "follia_indefinita", "follia_permanente"]:
 		if d.has(chiave):
 			inv.set(chiave, bool(d[chiave]))
-	for chiave in ["episodio", "fobie", "manie", "spunte", "cure"]:
+	for chiave in ["episodio", "fobie", "manie", "spunte", "cure", "incantesimi_provati", "letture"]:
 		if d.has(chiave):
 			inv.set(chiave, d[chiave])
 	return inv

@@ -27,6 +27,7 @@ func _init() -> void:
 	_prove_corazza_logora()
 	_prove_creazione()
 	_prove_follia_e_cure()
+	_prove_magia_e_scontri_misti()
 	print("\nProve eseguite: %d, fallite: %d" % [_fatte, _fallite])
 	quit(1 if _fallite > 0 else 0)
 
@@ -808,3 +809,62 @@ func _prove_follia_e_cure() -> void:
 	p.applica([{"riposo": 8}], ada)
 	uguale(bruno.pf, mini(pf + 1, bruno.pf_max), "una notte di riposo: +1 PF")
 	uguale(bruno.follia_temporanea, false, "e la follia temporanea passa")
+
+
+func _prove_magia_e_scontri_misti() -> void:
+	var d := Dadi.new(9)
+	var av: Dictionary = _avventura()
+	av["creature"]["ratto"] = {"nome": "Ratto", "caratteristiche": {"FOR": 20, "COS": 30, "TAG": 10, "DES": 60, "POT": 20}, "pf_max": 2, "abilita": {"Combattere (Rissa)": 30}, "danno": "1D2"}
+	av["png"] = {"sergente": {"nome": "Sergente Rossi", "caratteristiche": {"FOR": 70, "COS": 70, "TAG": 70, "DES": 60, "POT": 50}, "abilita": {"Combattere (Rissa)": 60, "Schivare": 30}, "arma": {"nome": "Manganello", "danno": "1D6", "abilita": "Combattere (Rissa)", "mischia": true}}}
+	av["scontri"]["misto"] = {"creature": [{"tipo": "cosa", "numero": 1}, {"tipo": "ratto", "numero": 2}], "alleati": ["sergente"]}
+	var ada: Investigatore = _inv({"nome": "Ada"})
+	ada.incantesimi = ["Dominare"]
+	var p: Partita = Partita.nuova(av, _amb, [ada], d)
+	var s: Scontro = Scontro.avvia(p, "misto")
+	uguale(s.creature.size(), 3, "scontro misto: tre creature di due tipi")
+	uguale(s.creature.map(func(c): return c.nome).has("Ratto 2"), true, "le schiere numerate")
+	uguale(s.alleati.size(), 1, "un PNG alleato")
+	uguale(s._tipo_di(s.creature[1]).get("nome", ""), "Ratto", "ogni creatura col suo tipo")
+	var con_incantesimo: bool = false
+	for o in s.opzioni():
+		if o.get("azione", "") == "incantesimo":
+			con_incantesimo = true
+	uguale(con_incantesimo, true, "Dominare fra le opzioni in combattimento")
+	var k: int = 0
+	while not s.finito and k < 200:
+		k += 1
+		var op: Array = s.opzioni()
+		s.scegli(op[0] if not op.is_empty() else {})
+	uguale(s.finito, true, "lo scontro misto finisce")
+	# Magia fuori dagli scontri.
+	var bea: Investigatore = _inv({"nome": "Bea"})
+	bea.caratteristiche["POT"] = 99
+	bea.pm = 10
+	bea.incantesimi = ["Tutela della Carne"]
+	var p2: Partita = Partita.nuova(_avventura(), _amb, [bea], Dadi.new(2))
+	var ids: Array = p2.azioni_di_regola(bea).map(func(a): return a["id"])
+	uguale(ids.has("_inc_Tutela della Carne"), true, "incantesimo da lanciare fuori dagli scontri")
+	var san: int = bea.san
+	p2.applica([{"lancia": "Tutela della Carne"}], bea)
+	uguale(bea.pm, 8, "costa 2 Punti Magia")
+	uguale(bea.san < san, true, "e Sanita'")
+	uguale(bea.armatura >= 2 and bea.has_meta("corazza_logora"), true, "da' armatura che si consuma")
+	p2.avanza_tempo(120)
+	uguale(bea.pm, 10, "un Punto Magia all'ora")
+	# Tomi.
+	var av3: Dictionary = _avventura()
+	av3["tomi"] = {"Liber Ivonis": {"lingua": "INT", "difficolta": "normale", "san": "1D4", "mci": 2, "mcc": 5, "valore_miti": 3, "settimane": 6, "incantesimi": ["Dominare"]}}
+	var cleo: Investigatore = _inv({"nome": "Cleo"})
+	cleo.caratteristiche["INT"] = 99
+	cleo.oggetti.append("Liber Ivonis")
+	var p3: Partita = Partita.nuova(av3, _amb, [cleo], Dadi.new(3))
+	uguale(p3.azioni_di_regola(cleo).map(func(a): return a["id"]).has("_leggi_Liber Ivonis"), true, "prima lettura di un tomo")
+	san = cleo.san
+	p3.applica([{"tomo": "Liber Ivonis", "lettura": "prima"}], cleo)
+	uguale(cleo.valore("Miti di Cthulhu"), 2, "prima lettura: +MCI")
+	uguale(cleo.san, san, "chi non crede non perde Sanita' leggendo")
+	p3.applica([{"sanita": "1/1", "chi": "attivo", "miti": true}], cleo)
+	uguale(cleo.credente, true, "la prima esperienza dei Miti rende credenti")
+	p3.applica([{"tomo": "Liber Ivonis", "lettura": "completo"}], cleo)
+	uguale(cleo.valore("Miti di Cthulhu"), 2 + 1 + 5 if cleo.episodi_miti > 0 else 7, "studio completo: +MCC")
+	uguale(p3.azioni_di_regola(cleo).map(func(a): return a["id"]).has("_impara_Dominare"), true, "imparare un incantesimo dal tomo")

@@ -915,6 +915,13 @@ func _voci_scontro() -> Array:
 				titolo = "Soccorri %s" % o["bersaglio"]
 				sotto = "Primo Soccorso %d" % inv.valore("Primo Soccorso")
 				peso = 6
+			"incantesimo":
+				if o["bersaglio"] != _bersaglio:
+					continue
+				var inc: Dictionary = partita.incantesimo(o["incantesimo"])
+				titolo = "Incantesimo: %s" % o["incantesimo"]
+				sotto = "%d PM%s%s" % [int(inc.get("costo_pm", 0)), ", %s SAN" % inc["costo_san"] if inc.has("costo_san") else "", ", POT contro POT" if inc.get("contrastato_pot", false) else ""]
+				peso = 3
 			"fuggi":
 				titolo = "Ritirati: %s" % partita.luogo(scontro.definizione["ritirata"].get("verso", "")).get("nome", "")
 				sotto = "DES %d contro la loro" % inv.car("DES")
@@ -961,6 +968,8 @@ func _aggiorna_campo() -> void:
 	_campo.add_child(Stile.etichetta("INVESTIGATORI", 12, Stile.TENUE, 200))
 	for inv in scontro.investigatori:
 		_campo.add_child(_scheda_combattente(inv, false))
+	for alleato in scontro.alleati:
+		_campo.add_child(_scheda_combattente(alleato, false))
 	var riempi := Control.new()
 	riempi.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_campo.add_child(riempi)
