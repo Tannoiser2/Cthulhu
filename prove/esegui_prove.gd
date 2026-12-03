@@ -711,6 +711,10 @@ func _prove_creazione() -> void:
 	uguale(c.caratteristiche["FAS"], 45, "eta' 40-49: Fascino -5")
 	uguale(c.caratteristiche["FOR"] + c.caratteristiche["COS"] + c.caratteristiche["DES"], 175, "eta' 40-49: -5 ripartiti")
 	uguale(c.effetti_eta["controlli"].size(), 2, "eta' 40-49: due controlli d'Istruzione")
+	var prima_cos: int = c.caratteristiche["COS"]
+	uguale(c.riduci_di_piu("COS"), true, "il giocatore sposta la riduzione")
+	uguale(c.caratteristiche["COS"], prima_cos - 5, "e la caratteristica scelta cala di 5")
+	uguale(c.caratteristiche["FOR"] + c.caratteristiche["COS"] + c.caratteristiche["DES"], 175, "il totale tolto resta 5")
 	uguale(c.caratteristiche["IST"] >= 80, true, "i controlli non abbassano l'Istruzione")
 	# FOR 60 e DES 60 contro TAG 50: movimento 9, meno 1 per l'eta'.
 	uguale(c.movimento(), 8, "movimento 9 meno 1 per l'eta'")
@@ -722,8 +726,8 @@ func _prove_creazione() -> void:
 	uguale(d["pf"], (c.caratteristiche["COS"] + c.caratteristiche["TAG"]) / 10, "Punti Ferita da COS e TAG")
 	uguale(d["san"], c.caratteristiche["POT"], "Sanita' pari al Potere")
 	# Professione: punti con la migliore fra due caratteristiche.
-	c.scegli_professione("Agente di Polizia")
-	uguale(c.punti_di("Agente di Polizia"), c.caratteristiche["IST"] * 2 + maxi(c.caratteristiche["DES"], c.caratteristiche["FOR"]) * 2, "punti: IST x2 + migliore fra DES e FOR x2")
+	c.scegli_professione("Ufficiale di Polizia")
+	uguale(c.punti_di("Ufficiale di Polizia"), c.caratteristiche["IST"] * 2 + maxi(c.caratteristiche["DES"], c.caratteristiche["FOR"]) * 2, "punti: IST x2 + migliore fra DES e FOR x2")
 	uguale(c.valore("Valore di Credito"), 9, "il Valore di Credito parte dal minimo")
 	uguale(c.abilita_professione().has("Legge"), true, "abilita' di professione")
 	uguale(c.assegna("Occultismo", 10, false), 0, "niente punti professione fuori professione")
@@ -734,6 +738,9 @@ func _prove_creazione() -> void:
 	uguale(c.assegna("Miti di Cthulhu", 10, true), 0, "niente Miti di Cthulhu alla creazione")
 	uguale(c.assegna("Occultismo", 10, true), 10, "interessi personali su qualsiasi abilita'")
 	uguale(c.denaro(30)["tenore"], "Medio", "Valore di Credito 30: tenore medio")
+	uguale(c.denaro(0)["tenore"], "Squattrinato", "Valore di Credito 0: squattrinato")
+	c.scegli_professione("Criminale")
+	uguale(c.abilita_professione().size(), 9, "criminale: otto abilita' (quattro a scelta) piu' il Credito")
 	uguale(c.denaro(30)["contanti"], 60.0, "contanti: Credito x2")
 	c.scegli_professione("Antiquario")
 	uguale(c.opzioni_posto({"scelta": "Arti e Mestieri"}).has("Arti e Mestieri (Fotografia)"), true, "specializzazioni fra le scelte")

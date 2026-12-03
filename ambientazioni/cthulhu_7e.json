@@ -65,7 +65,8 @@
     "Sopravvivenza": 10,
     "Storia": 5,
     "Valore di Credito": 0,
-    "Valutare": 5
+    "Valutare": 5,
+    "Immersione": 1
   },
   "armi": {
     "disarmato": {
@@ -144,12 +145,14 @@
   "specializzazioni": {
     "Arti e Mestieri": [
       "Arti e Mestieri (Fotografia)",
-      "Arti e Mestieri (Pittura)",
+      "Arti e Mestieri (Belle Arti)",
       "Arti e Mestieri (Letteratura)",
       "Arti e Mestieri (Recitazione)",
       "Arti e Mestieri (Strumento musicale)",
-      "Arti e Mestieri (Disegno tecnico)",
+      "Arti e Mestieri (Disegno Tecnico)",
       "Arti e Mestieri (Falegnameria)",
+      "Arti e Mestieri (Falsificare)",
+      "Arti e Mestieri (Agricoltura)",
       "Arti e Mestieri (Cucina)"
     ],
     "Lingua (Altra)": [
@@ -165,81 +168,32 @@
       "Lingua (Ebraico)"
     ],
     "Scienza": [
-      "Scienza (Biologia)",
-      "Scienza (Chimica)",
-      "Scienza (Farmacia)",
       "Scienza (Astronomia)",
-      "Scienza (Fisica)",
-      "Scienza (Ingegneria)",
-      "Scienza (Geologia)",
+      "Scienza (Biologia)",
       "Scienza (Botanica)",
-      "Scienza (Matematica)"
+      "Scienza (Chimica)",
+      "Scienza (Crittografia)",
+      "Scienza (Farmacia)",
+      "Scienza (Fisica)",
+      "Scienza (Geologia)",
+      "Scienza (Ingegneria)",
+      "Scienza (Matematica)",
+      "Scienza (Meteorologia)",
+      "Scienza (Scienza Forense)",
+      "Scienza (Zoologia)"
     ],
     "Pilotare": [
       "Pilotare (Aereo)",
       "Pilotare (Imbarcazione)"
+    ],
+    "Sopravvivenza": [
+      "Sopravvivenza (Deserto)",
+      "Sopravvivenza (Mare)",
+      "Sopravvivenza (Artico)",
+      "Sopravvivenza (Foresta)"
     ]
   },
   "professioni": {
-    "Agente di Polizia": {
-      "punti": [
-        "IST*2",
-        "DES|FOR*2"
-      ],
-      "credito": [
-        9,
-        30
-      ],
-      "abilita": [
-        "Combattere (Rissa)",
-        "Armi da Fuoco (Pistola)",
-        "Primo Soccorso",
-        {
-          "scelta": [
-            "Ammaliare",
-            "Intimidire",
-            "Persuadere",
-            "Raggirare"
-          ],
-          "quante": 1,
-          "nome": "una abilità sociale"
-        },
-        "Legge",
-        "Psicologia",
-        "Individuare",
-        {
-          "scelta": [
-            "Guidare Auto",
-            "Cavalcare"
-          ],
-          "quante": 1,
-          "nome": "Guidare Auto o Cavalcare"
-        }
-      ]
-    },
-    "Agente Federale": {
-      "punti": [
-        "IST*4"
-      ],
-      "credito": [
-        20,
-        40
-      ],
-      "abilita": [
-        "Guidare Auto",
-        "Combattere (Rissa)",
-        "Armi da Fuoco (Pistola)",
-        "Legge",
-        "Persuadere",
-        "Furtività",
-        "Individuare",
-        {
-          "scelta": "qualsiasi",
-          "quante": 1,
-          "nome": "una a scelta"
-        }
-      ]
-    },
     "Antiquario": {
       "punti": [
         "IST*4"
@@ -248,20 +202,22 @@
         30,
         70
       ],
+      "lovecraftiana": true,
       "abilita": [
-        "Valutare",
         {
           "scelta": "Arti e Mestieri",
           "quante": 1,
-          "nome": "Arti e Mestieri (una)"
+          "nome": "Arti e Mestieri (qualsiasi)"
         },
-        "Storia",
         "Biblioteconomia",
+        "Individuare",
         {
           "scelta": "Lingua (Altra)",
           "quante": 1,
-          "nome": "Lingua straniera"
+          "nome": "Lingua (Altra)"
         },
+        "Storia",
+        "Valutare",
         {
           "scelta": [
             "Ammaliare",
@@ -270,43 +226,12 @@
             "Raggirare"
           ],
           "quante": 1,
-          "nome": "una abilità sociale"
+          "nome": "una abilità interpersonale"
         },
-        "Individuare",
         {
           "scelta": "qualsiasi",
           "quante": 1,
-          "nome": "una a scelta"
-        }
-      ]
-    },
-    "Archeologo": {
-      "punti": [
-        "IST*4"
-      ],
-      "credito": [
-        10,
-        40
-      ],
-      "abilita": [
-        "Valutare",
-        "Archeologia",
-        "Storia",
-        {
-          "scelta": "Lingua (Altra)",
-          "quante": 1,
-          "nome": "Lingua straniera"
-        },
-        "Biblioteconomia",
-        "Individuare",
-        "Riparazioni Meccaniche",
-        {
-          "scelta": [
-            "Navigare",
-            "Scienza (Geologia)"
-          ],
-          "quante": 1,
-          "nome": "Navigare o Scienza (Geologia)"
+          "nome": "una abilità a scelta"
         }
       ]
     },
@@ -323,16 +248,23 @@
         {
           "scelta": "Arti e Mestieri",
           "quante": 1,
-          "nome": "Arti e Mestieri (una)"
+          "nome": "Arti e Mestieri (qualsiasi)"
+        },
+        "Individuare",
+        {
+          "scelta": "Lingua (Altra)",
+          "quante": 1,
+          "nome": "Lingua (Altra)"
         },
         {
           "scelta": [
-            "Storia",
-            "Naturalistica"
+            "Naturalistica",
+            "Storia"
           ],
           "quante": 1,
-          "nome": "Storia o Naturalistica"
+          "nome": "Naturalistica o Storia"
         },
+        "Psicologia",
         {
           "scelta": [
             "Ammaliare",
@@ -341,19 +273,12 @@
             "Raggirare"
           ],
           "quante": 1,
-          "nome": "una abilità sociale"
+          "nome": "una abilità interpersonale"
         },
-        {
-          "scelta": "Lingua (Altra)",
-          "quante": 1,
-          "nome": "Lingua straniera"
-        },
-        "Psicologia",
-        "Individuare",
         {
           "scelta": "qualsiasi",
           "quante": 2,
-          "nome": "due a scelta"
+          "nome": "due abilità a scelta"
         }
       ]
     },
@@ -367,10 +292,12 @@
         70
       ],
       "abilita": [
-        "Scalare",
-        "Saltare",
-        "Combattere (Rissa)",
         "Cavalcare",
+        "Combattere (Rissa)",
+        "Lanciare",
+        "Nuotare",
+        "Saltare",
+        "Scalare",
         {
           "scelta": [
             "Ammaliare",
@@ -379,14 +306,41 @@
             "Raggirare"
           ],
           "quante": 1,
-          "nome": "una abilità sociale"
+          "nome": "una abilità interpersonale"
         },
-        "Nuotare",
-        "Lanciare",
         {
           "scelta": "qualsiasi",
           "quante": 1,
-          "nome": "una a scelta"
+          "nome": "una abilità a scelta"
+        }
+      ]
+    },
+    "Autore": {
+      "punti": [
+        "IST*4"
+      ],
+      "credito": [
+        9,
+        30
+      ],
+      "lovecraftiana": true,
+      "abilita": [
+        "Arti e Mestieri (Letteratura)",
+        "Biblioteconomia",
+        {
+          "scelta": "Lingua (Altra)",
+          "quante": 1,
+          "nome": "Lingua (Altra)"
+        },
+        "Lingua Madre",
+        "Naturalistica",
+        "Occultismo",
+        "Psicologia",
+        "Storia",
+        {
+          "scelta": "qualsiasi",
+          "quante": 1,
+          "nome": "una abilità a scelta"
         }
       ]
     },
@@ -399,34 +353,24 @@
         80
       ],
       "abilita": [
+        "Biblioteconomia",
         "Contabilità",
         "Legge",
-        "Biblioteconomia",
-        {
-          "scelta": [
-            "Ammaliare",
-            "Intimidire",
-            "Persuadere",
-            "Raggirare"
-          ],
-          "quante": 1,
-          "nome": "una abilità sociale"
-        },
-        {
-          "scelta": [
-            "Ammaliare",
-            "Intimidire",
-            "Persuadere",
-            "Raggirare"
-          ],
-          "quante": 1,
-          "nome": "una abilità sociale"
-        },
         "Psicologia",
+        {
+          "scelta": [
+            "Ammaliare",
+            "Intimidire",
+            "Persuadere",
+            "Raggirare"
+          ],
+          "quante": 2,
+          "nome": "due abilità interpersonali"
+        },
         {
           "scelta": "qualsiasi",
           "quante": 2,
-          "nome": "due a scelta"
+          "nome": "due abilità a scelta"
         }
       ]
     },
@@ -438,19 +382,89 @@
         9,
         35
       ],
+      "lovecraftiana": true,
       "abilita": [
-        "Contabilità",
         "Biblioteconomia",
+        "Contabilità",
         {
           "scelta": "Lingua (Altra)",
           "quante": 1,
-          "nome": "Lingua straniera"
+          "nome": "Lingua (Altra)"
         },
         "Lingua Madre",
         {
           "scelta": "qualsiasi",
           "quante": 4,
-          "nome": "quattro a scelta"
+          "nome": "quattro abilità a scelta"
+        }
+      ]
+    },
+    "Clero, Persona del": {
+      "punti": [
+        "IST*4"
+      ],
+      "credito": [
+        9,
+        60
+      ],
+      "abilita": [
+        "Ascoltare",
+        "Biblioteconomia",
+        "Contabilità",
+        {
+          "scelta": "Lingua (Altra)",
+          "quante": 1,
+          "nome": "Lingua (Altra)"
+        },
+        "Psicologia",
+        "Storia",
+        {
+          "scelta": [
+            "Ammaliare",
+            "Intimidire",
+            "Persuadere",
+            "Raggirare"
+          ],
+          "quante": 1,
+          "nome": "una abilità interpersonale"
+        },
+        {
+          "scelta": "qualsiasi",
+          "quante": 1,
+          "nome": "una abilità a scelta"
+        }
+      ]
+    },
+    "Contadino": {
+      "punti": [
+        "IST*2",
+        "DES|FOR*2"
+      ],
+      "credito": [
+        9,
+        30
+      ],
+      "abilita": [
+        "Arti e Mestieri (Agricoltura)",
+        "Guidare Auto",
+        "Manovrare Macchinari Pesanti",
+        "Naturalistica",
+        "Riparazioni Meccaniche",
+        "Seguire Tracce",
+        {
+          "scelta": [
+            "Ammaliare",
+            "Intimidire",
+            "Persuadere",
+            "Raggirare"
+          ],
+          "quante": 1,
+          "nome": "una abilità interpersonale"
+        },
+        {
+          "scelta": "qualsiasi",
+          "quante": 1,
+          "nome": "una abilità a scelta"
         }
       ]
     },
@@ -464,67 +478,9 @@
         65
       ],
       "abilita": [
-        {
-          "scelta": [
-            "Arti e Mestieri (Recitazione)",
-            "Camuffare"
-          ],
-          "quante": 1,
-          "nome": "Arti e Mestieri (Recitazione) o Camuffare"
-        },
-        "Valutare",
-        {
-          "scelta": [
-            "Ammaliare",
-            "Intimidire",
-            "Persuadere",
-            "Raggirare"
-          ],
-          "quante": 1,
-          "nome": "una abilità sociale"
-        },
-        {
-          "scelta": [
-            "Combattere (Rissa)",
-            "Armi da Fuoco (Pistola)"
-          ],
-          "quante": 1,
-          "nome": "Combattere (Rissa) o Armi da Fuoco (Pistola)"
-        },
-        {
-          "scelta": [
-            "Scassinare",
-            "Riparazioni Meccaniche"
-          ],
-          "quante": 1,
-          "nome": "Scassinare o Riparazioni Meccaniche"
-        },
         "Furtività",
+        "Individuare",
         "Psicologia",
-        "Individuare"
-      ]
-    },
-    "Detective della Polizia": {
-      "punti": [
-        "IST*2",
-        "DES|FOR*2"
-      ],
-      "credito": [
-        20,
-        50
-      ],
-      "abilita": [
-        {
-          "scelta": [
-            "Arti e Mestieri (Recitazione)",
-            "Camuffare"
-          ],
-          "quante": 1,
-          "nome": "Arti e Mestieri (Recitazione) o Camuffare"
-        },
-        "Armi da Fuoco (Pistola)",
-        "Legge",
-        "Ascoltare",
         {
           "scelta": [
             "Ammaliare",
@@ -533,14 +489,20 @@
             "Raggirare"
           ],
           "quante": 1,
-          "nome": "una abilità sociale"
+          "nome": "una abilità interpersonale"
         },
-        "Psicologia",
-        "Individuare",
         {
-          "scelta": "qualsiasi",
-          "quante": 1,
-          "nome": "una a scelta"
+          "scelta": [
+            "Armi da Fuoco (Pistola)",
+            "Camuffare",
+            "Combattere (Rissa)",
+            "Rapidità di Mano",
+            "Riparazioni Meccaniche",
+            "Scassinare",
+            "Valutare"
+          ],
+          "quante": 4,
+          "nome": "quattro tra Armi da Fuoco, Camuffare, Combattere, Rapidità di Mano, Riparazioni Meccaniche, Scassinare, Valutare"
         }
       ]
     },
@@ -553,19 +515,27 @@
         50,
         99
       ],
+      "lovecraftiana": true,
       "abilita": [
+        {
+          "scelta": [
+            "Armi da Fuoco (Pistola)",
+            "Armi da Fuoco (Fucile/Shotgun)"
+          ],
+          "quante": 1,
+          "nome": "Armi da Fuoco"
+        },
         {
           "scelta": "Arti e Mestieri",
           "quante": 1,
-          "nome": "Arti e Mestieri (una)"
+          "nome": "Arti e Mestieri (qualsiasi)"
         },
-        "Armi da Fuoco (Fucile/Shotgun)",
+        "Cavalcare",
         {
           "scelta": "Lingua (Altra)",
           "quante": 1,
-          "nome": "Lingua straniera"
+          "nome": "Lingua (Altra)"
         },
-        "Cavalcare",
         {
           "scelta": [
             "Ammaliare",
@@ -574,25 +544,50 @@
             "Raggirare"
           ],
           "quante": 1,
-          "nome": "una abilità sociale"
+          "nome": "una abilità interpersonale"
         },
         {
           "scelta": "qualsiasi",
           "quante": 3,
-          "nome": "tre a scelta"
+          "nome": "tre abilità a scelta"
         }
       ]
     },
-    "Fotografo": {
+    "Dottore in Medicina": {
       "punti": [
         "IST*4"
       ],
       "credito": [
-        9,
+        30,
+        80
+      ],
+      "abilita": [
+        "Lingua (Latino)",
+        "Medicina",
+        "Primo Soccorso",
+        "Psicologia",
+        "Scienza (Biologia)",
+        "Scienza (Farmacia)",
+        {
+          "scelta": "qualsiasi",
+          "quante": 2,
+          "nome": "due abilità a scelta"
+        }
+      ]
+    },
+    "Fanatico": {
+      "punti": [
+        "IST*2",
+        "FAS|POT*2"
+      ],
+      "credito": [
+        0,
         30
       ],
       "abilita": [
-        "Arti e Mestieri (Fotografia)",
+        "Furtività",
+        "Psicologia",
+        "Storia",
         {
           "scelta": [
             "Ammaliare",
@@ -600,17 +595,13 @@
             "Persuadere",
             "Raggirare"
           ],
-          "quante": 1,
-          "nome": "una abilità sociale"
+          "quante": 2,
+          "nome": "due abilità interpersonali"
         },
-        "Psicologia",
-        "Scienza (Chimica)",
-        "Furtività",
-        "Individuare",
         {
           "scelta": "qualsiasi",
-          "quante": 2,
-          "nome": "due a scelta"
+          "quante": 3,
+          "nome": "tre abilità a scelta"
         }
       ]
     },
@@ -622,48 +613,13 @@
         9,
         30
       ],
+      "lovecraftiana": true,
       "abilita": [
-        {
-          "scelta": [
-            "Arti e Mestieri (Fotografia)",
-            "Arti e Mestieri (Letteratura)"
-          ],
-          "quante": 1,
-          "nome": "Arti e Mestieri (Fotografia) o Arti e Mestieri (Letteratura)"
-        },
-        {
-          "scelta": [
-            "Ammaliare",
-            "Intimidire",
-            "Persuadere",
-            "Raggirare"
-          ],
-          "quante": 1,
-          "nome": "una abilità sociale"
-        },
-        "Storia",
+        "Arti e Mestieri (Fotografia)",
         "Biblioteconomia",
         "Lingua Madre",
         "Psicologia",
-        {
-          "scelta": "qualsiasi",
-          "quante": 2,
-          "nome": "due a scelta"
-        }
-      ]
-    },
-    "Infermiere": {
-      "punti": [
-        "IST*4"
-      ],
-      "credito": [
-        9,
-        30
-      ],
-      "abilita": [
-        "Primo Soccorso",
-        "Ascoltare",
-        "Medicina",
+        "Storia",
         {
           "scelta": [
             "Ammaliare",
@@ -672,12 +628,13 @@
             "Raggirare"
           ],
           "quante": 1,
-          "nome": "una abilità sociale"
+          "nome": "una abilità interpersonale"
         },
-        "Psicologia",
-        "Scienza (Biologia)",
-        "Scienza (Chimica)",
-        "Individuare"
+        {
+          "scelta": "qualsiasi",
+          "quante": 2,
+          "nome": "due abilità a scelta"
+        }
       ]
     },
     "Ingegnere": {
@@ -689,17 +646,96 @@
         60
       ],
       "abilita": [
-        "Arti e Mestieri (Disegno tecnico)",
-        "Riparazioni Elettriche",
+        "Arti e Mestieri (Disegno Tecnico)",
         "Biblioteconomia",
         "Manovrare Macchinari Pesanti",
+        "Riparazioni Elettriche",
         "Riparazioni Meccaniche",
-        "Scienza (Ingegneria)",
         "Scienza (Fisica)",
+        "Scienza (Ingegneria)",
         {
           "scelta": "qualsiasi",
           "quante": 1,
-          "nome": "una a scelta"
+          "nome": "una abilità a scelta"
+        }
+      ]
+    },
+    "Intrattenitore": {
+      "punti": [
+        "IST*2",
+        "FAS*2"
+      ],
+      "credito": [
+        9,
+        70
+      ],
+      "abilita": [
+        "Arti e Mestieri (Recitazione)",
+        "Ascoltare",
+        "Camuffare",
+        "Psicologia",
+        {
+          "scelta": [
+            "Ammaliare",
+            "Intimidire",
+            "Persuadere",
+            "Raggirare"
+          ],
+          "quante": 2,
+          "nome": "due abilità interpersonali"
+        },
+        {
+          "scelta": "qualsiasi",
+          "quante": 2,
+          "nome": "due abilità a scelta"
+        }
+      ]
+    },
+    "Investigatore di Polizia": {
+      "punti": [
+        "IST*2",
+        "DES|FOR*2"
+      ],
+      "credito": [
+        20,
+        50
+      ],
+      "lovecraftiana": true,
+      "abilita": [
+        {
+          "scelta": [
+            "Armi da Fuoco (Pistola)",
+            "Armi da Fuoco (Fucile/Shotgun)"
+          ],
+          "quante": 1,
+          "nome": "Armi da Fuoco"
+        },
+        {
+          "scelta": [
+            "Arti e Mestieri (Recitazione)",
+            "Camuffare"
+          ],
+          "quante": 1,
+          "nome": "Arti e Mestieri (Recitazione) o Camuffare"
+        },
+        "Ascoltare",
+        "Individuare",
+        "Legge",
+        "Psicologia",
+        {
+          "scelta": [
+            "Ammaliare",
+            "Intimidire",
+            "Persuadere",
+            "Raggirare"
+          ],
+          "quante": 1,
+          "nome": "una abilità interpersonale"
+        },
+        {
+          "scelta": "qualsiasi",
+          "quante": 1,
+          "nome": "una abilità a scelta"
         }
       ]
     },
@@ -714,9 +750,11 @@
       ],
       "abilita": [
         "Arti e Mestieri (Fotografia)",
-        "Camuffare",
-        "Legge",
         "Biblioteconomia",
+        "Camuffare",
+        "Individuare",
+        "Legge",
+        "Psicologia",
         {
           "scelta": [
             "Ammaliare",
@@ -725,78 +763,78 @@
             "Raggirare"
           ],
           "quante": 1,
-          "nome": "una abilità sociale"
+          "nome": "una abilità interpersonale"
         },
-        "Psicologia",
-        "Individuare",
-        {
-          "scelta": [
-            "Scassinare",
-            "Armi da Fuoco (Pistola)"
-          ],
-          "quante": 1,
-          "nome": "Scassinare o Armi da Fuoco (Pistola)"
-        }
-      ]
-    },
-    "Medico": {
-      "punti": [
-        "IST*4"
-      ],
-      "credito": [
-        30,
-        80
-      ],
-      "abilita": [
-        "Primo Soccorso",
-        "Lingua (Latino)",
-        "Medicina",
-        "Psicologia",
-        "Scienza (Biologia)",
-        "Scienza (Farmacia)",
         {
           "scelta": "qualsiasi",
-          "quante": 2,
-          "nome": "due a scelta"
+          "quante": 1,
+          "nome": "una abilità a scelta"
         }
       ]
     },
-    "Militare": {
+    "Membro della Tribù": {
       "punti": [
         "IST*2",
         "DES|FOR*2"
       ],
       "credito": [
-        9,
+        0,
+        15
+      ],
+      "abilita": [
+        "Ascoltare",
+        {
+          "scelta": [
+            "Combattere (Rissa)",
+            "Lanciare"
+          ],
+          "quante": 1,
+          "nome": "Combattere (Rissa) o Lanciare"
+        },
+        "Individuare",
+        "Naturalistica",
+        "Nuotare",
+        "Occultismo",
+        "Scalare",
+        {
+          "scelta": "Sopravvivenza",
+          "quante": 1,
+          "nome": "Sopravvivenza"
+        }
+      ]
+    },
+    "Missionario": {
+      "punti": [
+        "IST*4"
+      ],
+      "credito": [
+        0,
         30
       ],
       "abilita": [
         {
-          "scelta": [
-            "Scalare",
-            "Nuotare"
-          ],
+          "scelta": "Arti e Mestieri",
           "quante": 1,
-          "nome": "Scalare o Nuotare"
+          "nome": "Arti e Mestieri (qualsiasi)"
         },
-        "Schivare",
-        "Combattere (Rissa)",
-        "Armi da Fuoco (Fucile/Shotgun)",
-        "Furtività",
-        "Sopravvivenza",
+        "Medicina",
+        "Naturalistica",
+        "Primo Soccorso",
+        "Riparazioni Meccaniche",
         {
           "scelta": [
-            "Primo Soccorso",
-            "Riparazioni Meccaniche",
-            "Lingua (Francese)"
+            "Ammaliare",
+            "Intimidire",
+            "Persuadere",
+            "Raggirare"
           ],
           "quante": 1,
-          "nome": "Primo Soccorso o Riparazioni Meccaniche o Lingua (Francese)"
+          "nome": "una abilità interpersonale"
         },
         {
           "scelta": "qualsiasi",
-          "quante": 1,
-          "nome": "una a scelta"
+          "quante": 2,
+          "nome": "due abilità a scelta"
         }
       ]
     },
@@ -811,6 +849,8 @@
       ],
       "abilita": [
         "Arti e Mestieri (Strumento musicale)",
+        "Ascoltare",
+        "Psicologia",
         {
           "scelta": [
             "Ammaliare",
@@ -819,14 +859,12 @@
             "Raggirare"
           ],
           "quante": 1,
-          "nome": "una abilità sociale"
+          "nome": "una abilità interpersonale"
         },
-        "Ascoltare",
-        "Psicologia",
         {
           "scelta": "qualsiasi",
           "quante": 4,
-          "nome": "quattro a scelta"
+          "nome": "quattro abilità a scelta"
         }
       ]
     },
@@ -841,19 +879,19 @@
       "abilita": [
         "Antropologia",
         "Arti e Mestieri (Fotografia)",
-        "Storia",
         "Biblioteconomia",
-        "Occultismo",
         {
           "scelta": "Lingua (Altra)",
           "quante": 1,
-          "nome": "Lingua straniera"
+          "nome": "Lingua (Altra)"
         },
+        "Occultismo",
         "Psicologia",
+        "Storia",
         {
           "scelta": "qualsiasi",
           "quante": 1,
-          "nome": "una a scelta"
+          "nome": "una abilità a scelta"
         }
       ]
     },
@@ -867,16 +905,16 @@
         70
       ],
       "abilita": [
+        "Manovrare Macchinari Pesanti",
+        "Navigare",
+        "Pilotare (Aereo)",
         "Riparazioni Elettriche",
         "Riparazioni Meccaniche",
-        "Navigare",
-        "Manovrare Macchinari Pesanti",
-        "Pilotare (Aereo)",
         "Scienza (Astronomia)",
         {
           "scelta": "qualsiasi",
           "quante": 2,
-          "nome": "due a scelta"
+          "nome": "due abilità a scelta"
         }
       ]
     },
@@ -888,106 +926,93 @@
         20,
         70
       ],
+      "lovecraftiana": true,
       "abilita": [
         "Biblioteconomia",
+        "Lingua Madre",
         {
           "scelta": "Lingua (Altra)",
           "quante": 1,
-          "nome": "Lingua straniera"
+          "nome": "Lingua (Altra)"
         },
-        "Lingua Madre",
         "Psicologia",
         {
           "scelta": "qualsiasi",
           "quante": 4,
-          "nome": "quattro a scelta"
+          "nome": "quattro abilità a scelta"
         }
       ]
     },
-    "Religioso": {
+    "Soldato": {
       "punti": [
-        "IST*4"
-      ],
-      "credito": [
-        9,
-        60
-      ],
-      "abilita": [
-        "Contabilità",
-        "Storia",
-        "Biblioteconomia",
-        "Ascoltare",
-        {
-          "scelta": "Lingua (Altra)",
-          "quante": 1,
-          "nome": "Lingua straniera"
-        },
-        {
-          "scelta": [
-            "Ammaliare",
-            "Intimidire",
-            "Persuadere",
-            "Raggirare"
-          ],
-          "quante": 1,
-          "nome": "una abilità sociale"
-        },
-        "Psicologia",
-        {
-          "scelta": "qualsiasi",
-          "quante": 1,
-          "nome": "una a scelta"
-        }
-      ]
-    },
-    "Scrittore": {
-      "punti": [
-        "IST*4"
+        "IST*2",
+        "DES|FOR*2"
       ],
       "credito": [
         9,
         30
       ],
       "abilita": [
-        "Arti e Mestieri (Letteratura)",
-        "Storia",
-        "Biblioteconomia",
         {
           "scelta": [
-            "Naturalistica",
-            "Occultismo"
+            "Armi da Fuoco (Pistola)",
+            "Armi da Fuoco (Fucile/Shotgun)"
           ],
           "quante": 1,
-          "nome": "Naturalistica o Occultismo"
+          "nome": "Armi da Fuoco"
+        },
+        "Combattere (Rissa)",
+        "Furtività",
+        {
+          "scelta": [
+            "Nuotare",
+            "Scalare"
+          ],
+          "quante": 1,
+          "nome": "Nuotare o Scalare"
+        },
+        "Schivare",
+        {
+          "scelta": "Sopravvivenza",
+          "quante": 1,
+          "nome": "Sopravvivenza"
         },
         {
-          "scelta": "Lingua (Altra)",
-          "quante": 1,
-          "nome": "Lingua straniera"
-        },
-        "Lingua Madre",
-        "Psicologia",
-        {
-          "scelta": "qualsiasi",
-          "quante": 1,
-          "nome": "una a scelta"
+          "scelta": [
+            "Lingua (Francese)",
+            "Lingua (Tedesco)",
+            "Medicina",
+            "Primo Soccorso",
+            "Riparazioni Meccaniche"
+          ],
+          "quante": 2,
+          "nome": "due tra Lingua (Altra), Medicina, Primo Soccorso, Riparazioni Meccaniche"
         }
       ]
     },
-    "Vagabondo": {
+    "Ufficiale di Polizia": {
       "punti": [
         "IST*2",
-        "FAS|DES*2"
+        "DES|FOR*2"
       ],
       "credito": [
-        0,
-        5
+        9,
+        30
       ],
       "abilita": [
-        "Saltare",
-        "Scalare",
-        "Ascoltare",
-        "Navigare",
+        {
+          "scelta": [
+            "Armi da Fuoco (Pistola)",
+            "Armi da Fuoco (Fucile/Shotgun)"
+          ],
+          "quante": 1,
+          "nome": "Armi da Fuoco"
+        },
+        "Combattere (Rissa)",
+        "Individuare",
+        "Legge",
+        "Primo Soccorso",
+        "Psicologia",
         {
           "scelta": [
             "Ammaliare",
@@ -996,13 +1021,58 @@
             "Raggirare"
           ],
           "quante": 1,
-          "nome": "una abilità sociale"
+          "nome": "una abilità interpersonale"
         },
-        "Furtività",
+        {
+          "scelta": [
+            "Cavalcare",
+            "Guidare Auto"
+          ],
+          "quante": 1,
+          "nome": "Cavalcare o Guidare Auto"
+        }
+      ]
+    },
+    "Ufficiale Militare": {
+      "punti": [
+        "IST*2",
+        "DES|FOR*2"
+      ],
+      "credito": [
+        20,
+        70
+      ],
+      "abilita": [
+        {
+          "scelta": [
+            "Armi da Fuoco (Pistola)",
+            "Armi da Fuoco (Fucile/Shotgun)"
+          ],
+          "quante": 1,
+          "nome": "Armi da Fuoco"
+        },
+        "Contabilità",
+        "Navigare",
+        "Psicologia",
+        {
+          "scelta": "Sopravvivenza",
+          "quante": 1,
+          "nome": "Sopravvivenza"
+        },
+        {
+          "scelta": [
+            "Ammaliare",
+            "Intimidire",
+            "Persuadere",
+            "Raggirare"
+          ],
+          "quante": 2,
+          "nome": "due abilità interpersonali"
+        },
         {
           "scelta": "qualsiasi",
-          "quante": 2,
-          "nome": "due a scelta"
+          "quante": 1,
+          "nome": "una abilità a scelta"
         }
       ]
     }
@@ -1106,7 +1176,7 @@
   "credito": [
     {
       "fino_a": 0,
-      "tenore": "Indigente",
+      "tenore": "Squattrinato",
       "contanti": 0.5,
       "spese": 0.5,
       "beni": 0
@@ -1141,7 +1211,7 @@
     },
     {
       "fino_a": 99,
-      "tenore": "Ricchissimo",
+      "tenore": "Nababbo",
       "contanti": 50000,
       "spese": 5000,
       "beni": 5000000

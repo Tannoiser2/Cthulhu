@@ -208,6 +208,15 @@ func _carta_caratteristica(sigla: String) -> Control:
 	riga.add_child(v)
 	if finale != int(c.base.get(sigla, 0)):
 		riga.add_child(Stile.etichetta("era %d" % int(c.base[sigla]), 12, Stile.ACCENTO, 50))
+	var f_eta: Dictionary = c.fascia_eta(c.eta)
+	if int(f_eta.get("quanto", 0)) > 0 and f_eta.get("riduci", []).has(sigla) and f_eta.get("riduci", []).size() > 1:
+		var togli: Button = Stile.bottone("togli qui per l'età", "piatto", Vector2(150, 30))
+		togli.add_theme_font_size_override("font_size", 12)
+		togli.pressed.connect(func():
+			if not c.riduci_di_piu(sigla):
+				_stato.text = "Non si può togliere altro da %s." % sigla
+			_ridisegna_corpo())
+		col.add_child(togli)
 	if c.metodo == "punti":
 		var tasti := HBoxContainer.new()
 		tasti.add_theme_constant_override("separation", 4)
@@ -245,7 +254,10 @@ func _testo_eta() -> String:
 	var f: Dictionary = c.fascia_eta(c.eta)
 	var parti: Array = []
 	if int(f.get("quanto", 0)) > 0:
-		parti.append("-%d ripartiti fra %s" % [int(f["quanto"]), ", ".join(f["riduci"])])
+		var pezzi: Array = []
+		for sigla in c.riparto:
+			pezzi.append("%s -%d" % [sigla, int(c.riparto[sigla])])
+		parti.append("-%d fra %s (%s; tocca \"togli qui\" per spostarli)" % [int(f["quanto"]), " o ".join(f["riduci"]), ", ".join(pezzi)])
 	if int(f.get("IST", 0)) != 0:
 		parti.append("Istruzione %d" % int(f["IST"]))
 	if int(f.get("FAS", 0)) != 0:
@@ -257,7 +269,7 @@ func _testo_eta() -> String:
 		aumenti += int(controllo["aumento"])
 	if int(f.get("controlli_IST", 0)) > 0:
 		var n: int = int(f["controlli_IST"])
-		parti.append("%d %s d'Istruzione (+%d)" % [n, "controllo" if n == 1 else "controlli", aumenti])
+		parti.append("%d %s d'esperienza per l'Istruzione (+%d)" % [n, "prova" if n == 1 else "prove", aumenti])
 	if f.get("fortuna_doppia", false):
 		parti.append("Fortuna tirata due volte, si tiene la migliore")
 	return ("Effetti dell'età: " + "; ".join(parti) + ".") if not parti.is_empty() else ""

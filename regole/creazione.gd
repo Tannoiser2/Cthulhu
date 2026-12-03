@@ -16,6 +16,9 @@ var base: Dictionary = {}
 var fortuna: int = 50
 var eta: int = 30
 var effetti_eta: Dictionary = {}
+## Come la riduzione per l'eta' si divide fra le caratteristiche: la sceglie
+## il giocatore (all'inizio la ripartisce il gioco).
+var riparto: Dictionary = {}
 var professione: String = ""
 ## Per ogni posto della professione, l'abilita' scelta.
 var scelte: Array = []
@@ -121,6 +124,7 @@ func fascia_eta(anni: int) -> Dictionary:
 func imposta_eta(anni: int) -> void:
 	eta = clampi(anni, 15, 89)
 	effetti_eta = {}
+	riparto = {}
 	applica_eta()
 
 
@@ -149,18 +153,51 @@ func applica_eta() -> void:
 		ist_finale += int(c["aumento"])
 	caratteristiche["IST"] = clampi(ist_finale, 1, 99)
 	caratteristiche["FAS"] = maxi(int(base["FAS"]) + int(f.get("FAS", 0)), 1)
-	# Le riduzioni si ripartiscono fra le caratteristiche indicate, a turno,
-	# togliendo 5 punti per volta a quella che ne ha di piu'.
-	var da_togliere: int = int(f.get("quanto", 0))
+	# La riduzione si divide fra le caratteristiche indicate come vuole il
+	# giocatore; finche' non sceglie, il gioco toglie 5 punti per volta a
+	# quella che ne ha di piu'.
+	var quanto: int = int(f.get("quanto", 0))
 	var quali: Array = f.get("riduci", [])
-	while da_togliere > 0 and not quali.is_empty():
-		var piu_alta: String = quali[0]
+	var somma: int = 0
+	for s in riparto:
+		somma += int(riparto[s])
+	if somma != quanto or riparto.keys().any(func(k): return not quali.has(k)):
+		riparto = {}
+		var prova: Dictionary = {}
 		for s in quali:
-			if caratteristiche[s] > caratteristiche[piu_alta]:
-				piu_alta = s
-		var passo: int = mini(5, da_togliere)
-		caratteristiche[piu_alta] = maxi(caratteristiche[piu_alta] - passo, 1)
-		da_togliere -= passo
+			prova[s] = int(caratteristiche[s])
+		var resto: int = quanto
+		while resto > 0 and not quali.is_empty():
+			var piu_alta: String = quali[0]
+			for s in quali:
+				if prova[s] > prova[piu_alta]:
+					piu_alta = s
+			var passo: int = mini(5, resto)
+			prova[piu_alta] -= passo
+			riparto[piu_alta] = int(riparto.get(piu_alta, 0)) + passo
+			resto -= passo
+	for s in riparto:
+		caratteristiche[s] = maxi(int(caratteristiche[s]) - int(riparto[s]), 1)
+
+
+## Sposta 5 punti di riduzione per l'eta' su "sigla", togliendoli dalla
+## caratteristica che ne ha di piu' fra le altre.
+func riduci_di_piu(sigla: String) -> bool:
+	var quali: Array = fascia_eta(eta).get("riduci", [])
+	if not quali.has(sigla) or int(base.get(sigla, 0)) - int(riparto.get(sigla, 0)) - 5 < 1:
+		return false
+	var da: String = ""
+	for s in quali:
+		if s != sigla and int(riparto.get(s, 0)) > 0 and (da.is_empty() or int(riparto[s]) > int(riparto[da])):
+			da = s
+	if da.is_empty():
+		return false
+	riparto[da] = int(riparto[da]) - 5
+	if riparto[da] <= 0:
+		riparto.erase(da)
+	riparto[sigla] = int(riparto.get(sigla, 0)) + 5
+	applica_eta()
+	return true
 
 
 func fortuna_finale() -> int:
