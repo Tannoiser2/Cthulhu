@@ -50,7 +50,8 @@ static func esegui(avventura: Dictionary, amb: Ambientazione, partite: int = 200
 			if not p.in_sospeso.is_empty():
 				p.accetta_sospeso()
 				continue
-			var azioni: Array = p.azioni_disponibili(inv)
+			# Le azioni di regola (cure, riposo) non misurano l'avventura.
+			var azioni: Array = p.azioni_disponibili(inv).filter(func(a): return not a.get("regola", false))
 			var uscite: Array = p.uscite(inv)
 			if azioni.is_empty() and uscite.is_empty():
 				esito = "vicolo cieco in " + p.luogo_di(inv)

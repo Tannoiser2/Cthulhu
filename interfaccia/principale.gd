@@ -1059,6 +1059,10 @@ func _aggiorna_scheda() -> void:
 		stati.append("Follia temporanea")
 	if scontro != null and scontro.veleno.get(inv.nome, 0) > 0:
 		stati.append("Avvelenato")
+	if int(inv.episodio.get("turni", 0)) > 0:
+		stati.append("Episodio: %s" % str(inv.episodio.get("nome", "")).to_lower())
+	if inv.penalita_follia(partita.minuti) > 0 and int(inv.episodio.get("turni", 0)) == 0:
+		stati.append("dado penalità per fobie e manie")
 	if not stati.is_empty():
 		_scheda.add_child(Stile.a_capo(Stile.etichetta(", ".join(stati), 14, Stile.ACCENTO, 240)))
 	_scheda.add_child(Stile.etichetta("ABILITÀ MIGLIORI", 12, Stile.TENUE, 200))
@@ -1378,6 +1382,10 @@ func _testo_voci(da: int) -> String:
 				_ultimo_tiro = {"prova": {"tiro": v.get("esito", {}).get("tiro", 0), "riuscito": v.get("esito", {}).get("riuscito", false)}, "testo": v["testo"]}
 			"scontro_fine":
 				righe.append(_riga_tecnica("Lo scontro finisce: %s." % testo))
+			"follia":
+				righe.append("[color=#8a2c1c][b]%s[/b][/color]" % testo)
+			"cura", "danno":
+				righe.append(_riga_tecnica(testo))
 			"scontro":
 				if v.has("round"):
 					# La frase narrativa, poi i fatti di gioco fra parentesi, in piccolo.

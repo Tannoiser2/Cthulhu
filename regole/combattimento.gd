@@ -173,6 +173,8 @@ static func applica_danno(dadi: Dadi, inv: Investigatore, punti: int, ignora_arm
 	var esito := {"lordo": lordo, "danno": punti, "ferita_grave": false, "tiro_cos": {}, "svenuto": false, "morente": false, "morto": false}
 	if punti <= 0 or inv.morto:
 		return esito
+	# Una ferita nuova si puo' di nuovo medicare con il Primo Soccorso.
+	inv.cure.erase("primo_soccorso")
 	if inv.has_meta("non_sviene"):
 		# Non sviene e non agonizza: resta in piedi finche' i Punti Ferita
 		# non arrivano a zero, e allora e' distrutto.

@@ -26,6 +26,7 @@ func _init() -> void:
 	_prove_testo_libero()
 	_prove_corazza_logora()
 	_prove_creazione()
+	_prove_follia_e_cure()
 	print("\nProve eseguite: %d, fallite: %d" % [_fatte, _fallite])
 	quit(1 if _fallite > 0 else 0)
 
@@ -749,3 +750,61 @@ func _prove_creazione() -> void:
 	uguale(inv.valore("Arti e Mestieri"), 60, "il generico vale la migliore specializzazione")
 	uguale(inv.valore("Lingua (Tedesco)"), 1, "lingua mai studiata: 1")
 	uguale(inv.valore("Pilotare (Aereo)"), 1, "specializzazione mai studiata: base del generico")
+
+
+func _prove_follia_e_cure() -> void:
+	var d := Dadi.new(4)
+	var ada: Investigatore = _inv({"nome": "Ada"})
+	var bruno: Investigatore = _inv({"nome": "Bruno"})
+	ada.abilita["Primo Soccorso"] = 60
+	ada.abilita["Medicina"] = 50
+	ada.abilita["Psicoanalisi"] = 40
+	var p: Partita = Partita.nuova(_avventura(), _amb, [ada, bruno], d)
+	# Episodio in tempo reale: c'e' un compagno.
+	var e: Dictionary = p.episodio(ada, true)
+	uguale(e["reale"], true, "con un compagno l'episodio e' in tempo reale")
+	uguale(e["turni"] >= 1 and e["turni"] <= 10, true, "dura 1D10 turni")
+	uguale(ada.valore("Miti di Cthulhu"), 5, "primo episodio dai Miti: +5 Miti di Cthulhu")
+	p.episodio(ada, true)
+	uguale(ada.valore("Miti di Cthulhu"), 6, "dal secondo: +1")
+	ada.episodio = {"numero": 6, "turni": 2}
+	uguale(ada.puo_agire(), false, "durante lo svenimento non si agisce")
+	p.scorri_episodi()
+	p.scorri_episodi()
+	uguale(ada.puo_agire(), true, "finito l'episodio si torna ad agire")
+	# Da soli: riassunto, passano ore.
+	p.posizioni["Bruno"] = "cucina"
+	var prima: int = p.minuti
+	var r: Dictionary = p.episodio(bruno)
+	uguale(r["reale"], false, "da solo l'episodio e' un riassunto")
+	uguale(p.minuti - prima >= 60, true, "e passano delle ore")
+	# Fobia: penalita' quando e' pazzo.
+	bruno.fobie = ["Nictofobia: paura del buio"]
+	bruno.follia_temporanea = true
+	bruno.episodio = {}
+	uguale(bruno.penalita_follia(p.minuti), 1, "pazzo con una fobia: dado penalita'")
+	bruno.calma_fino = p.minuti + 60
+	uguale(bruno.penalita_follia(p.minuti), 0, "la Psicoanalisi la tiene a bada")
+	# Cure.
+	p.posizioni["Bruno"] = p.luogo_di(ada)
+	# Le ore passate hanno fatto scattare lo scontro dell'avventura di prova.
+	p.scontro_richiesto = ""
+	bruno.pf = 3
+	var azioni: Array = p.azioni_di_regola(ada).map(func(a): return a["id"])
+	uguale(azioni.has("_ps_Bruno") and azioni.has("_med_Bruno"), true, "si puo' curare un compagno ferito")
+	p.applica([{"cura": {"chi": "Bruno", "tipo": "primo_soccorso"}}], ada)
+	uguale(bruno.pf, 4, "Primo Soccorso: +1 PF")
+	uguale(p.azioni_di_regola(ada).map(func(a): return a["id"]).has("_ps_Bruno"), false, "una volta per ferita")
+	Combattimento.applica_danno(d, bruno, 1)
+	uguale(p.azioni_di_regola(ada).map(func(a): return a["id"]).has("_ps_Bruno"), true, "una ferita nuova si medica di nuovo")
+	bruno.morente = true
+	p.applica([{"cura": {"chi": "Bruno", "tipo": "primo_soccorso"}}], ada)
+	uguale(bruno.morente, false, "il Primo Soccorso stabilizza chi muore")
+	var pf: int = bruno.pf
+	p.applica([{"cura": {"chi": "Bruno", "tipo": "medicina"}}], ada)
+	uguale(bruno.pf - pf >= 1 and bruno.pf - pf <= 3, true, "Medicina: +1D3 PF")
+	uguale(p.azioni_di_regola(ada).map(func(a): return a["id"]).has("_med_Bruno"), false, "Medicina una volta al giorno")
+	pf = bruno.pf
+	p.applica([{"riposo": 8}], ada)
+	uguale(bruno.pf, mini(pf + 1, bruno.pf_max), "una notte di riposo: +1 PF")
+	uguale(bruno.follia_temporanea, false, "e la follia temporanea passa")

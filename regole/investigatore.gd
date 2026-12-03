@@ -36,6 +36,14 @@ var eta: int = 0
 var trascorsi: Dictionary = {}
 ## Tenore di vita, contanti, beni e spese quotidiane (dal Valore di Credito).
 var denaro: Dictionary = {}
+## Follia temporanea: il minuto di gioco in cui finisce (-1 = nessuna).
+var follia_fino: int = -1
+## Quanti episodi di follia causati dai Miti (il primo vale +5 Miti, poi +1).
+var episodi_miti: int = 0
+## Fino a quando la Psicoanalisi tiene a bada fobie e manie.
+var calma_fino: int = -1
+## Cure ricevute: Primo Soccorso dopo l'ultima ferita, Medicina per giorno.
+var cure: Dictionary = {}
 var risposte_round: int = 0
 var in_copertura: bool = false
 var salta_prossimo_attacco: bool = false
@@ -156,7 +164,26 @@ func spunta(nome_abilita: String) -> void:
 
 
 func puo_agire() -> bool:
-	return not (svenuto or morente or morto)
+	return not (svenuto or morente or morto or bloccato_da_episodio())
+
+
+## Svenimento e isteria tolgono il controllo per tutto l'episodio.
+func bloccato_da_episodio() -> bool:
+	return int(episodio.get("turni", 0)) > 0 and int(episodio.get("numero", 0)) in [6, 8]
+
+
+func pazzo() -> bool:
+	return follia_temporanea or follia_indefinita or follia_permanente
+
+
+## Dado penalita' per la follia: durante un episodio, o quando e' pazzo e ha
+## fobie o manie che la Psicoanalisi non sta tenendo a bada.
+func penalita_follia(adesso: int) -> int:
+	if int(episodio.get("turni", 0)) > 0:
+		return 1
+	if pazzo() and not (fobie.is_empty() and manie.is_empty()) and adesso >= calma_fino:
+		return 1
+	return 0
 
 
 func nuovo_round() -> void:
@@ -182,18 +209,19 @@ func in_dizionario() -> Dictionary:
 		"follia_permanente": follia_permanente, "episodio": episodio,
 		"fobie": fobie, "manie": manie, "spunte": spunte, "oggetti": oggetti,
 		"eta": eta, "trascorsi": trascorsi, "denaro": denaro,
+		"follia_fino": follia_fino, "episodi_miti": episodi_miti, "calma_fino": calma_fino, "cure": cure,
 	}
 
 
 static func da_dizionario(d: Dictionary, ambientazione: Ambientazione = null) -> Investigatore:
 	var inv: Investigatore = crea(d, ambientazione)
-	for chiave in ["pf", "san", "san_iniziale", "san_inizio_giorno", "san_persa_giorno", "pm"]:
+	for chiave in ["pf", "san", "san_iniziale", "san_inizio_giorno", "san_persa_giorno", "pm", "follia_fino", "episodi_miti", "calma_fino"]:
 		if d.has(chiave):
 			inv.set(chiave, int(d[chiave]))
 	for chiave in ["ferita_grave", "svenuto", "morente", "morto", "follia_temporanea", "follia_indefinita", "follia_permanente"]:
 		if d.has(chiave):
 			inv.set(chiave, bool(d[chiave]))
-	for chiave in ["episodio", "fobie", "manie", "spunte"]:
+	for chiave in ["episodio", "fobie", "manie", "spunte", "cure"]:
 		if d.has(chiave):
 			inv.set(chiave, d[chiave])
 	return inv

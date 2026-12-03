@@ -93,6 +93,8 @@ func azioni_disponibili(inv: Investigatore) -> Array:
 		if not valuta(a.get("condizione", {}), inv):
 			continue
 		elenco.append(a)
+	# Cure, riposo e prova di realta' vengono dopo le azioni dell'avventura.
+	elenco.append_array(azioni_di_regola(inv))
 	return elenco
 
 
@@ -177,6 +179,7 @@ func muovi(inv: Investigatore, verso: String, con_il_gruppo: bool = true) -> boo
 			scelta = u
 	if scelta.is_empty():
 		return false
+	scorri_episodi()
 	var partenza: String = luogo_di(inv)
 	var chi: Array = presenti(partenza) if con_il_gruppo else [inv]
 	for membro in chi:
@@ -196,7 +199,16 @@ func muovi(inv: Investigatore, verso: String, con_il_gruppo: bool = true) -> boo
 ## Fa passare il tempo: avanzano gli orologi a cadenza e scattano gli eventi.
 func avanza_tempo(quanti: int, inv: Investigatore = null) -> void:
 	if quanti > 0:
+		var giorno_prima: int = minuti / 1440
 		minuti += quanti
+		if minuti / 1440 > giorno_prima:
+			for membro in gruppo:
+				membro.nuovo_giorno()
+		for membro in gruppo:
+			if membro.follia_temporanea and membro.follia_fino >= 0 and minuti >= membro.follia_fino:
+				Sanita.rinsavisci(membro)
+				membro.follia_fino = -1
+				_scrivi("narrazione", "%s torna in sé. Le fobie e le manie restano." % membro.nome if not (membro.fobie.is_empty() and membro.manie.is_empty()) else "%s torna in sé." % membro.nome)
 		for id in orologi:
 			var ogni: int = int(avventura["orologi"][id].get("ogni_minuti", 0))
 			if ogni <= 0 or not valuta(avventura["orologi"][id].get("attivo_se", {}), inv):
@@ -243,6 +255,7 @@ func _controlla_eventi(inv: Investigatore) -> void:
 ## pagare con la Fortuna, la partita resta "in sospeso": l'interfaccia chiama
 ## poi forza_sospeso(), fortuna_sospeso() oppure accetta_sospeso().
 func esegui(id_azione: String, inv: Investigatore, abilita_scelta: String = "") -> Dictionary:
+	scorri_episodi()
 	var azione: Dictionary = {}
 	for a in azioni_disponibili(inv):
 		if a["id"] == id_azione:
@@ -259,7 +272,8 @@ func esegui(id_azione: String, inv: Investigatore, abilita_scelta: String = "") 
 		nome_abilita = migliore_abilita(inv, prova.get("abilita", []))
 	var difficolta: int = _difficolta(prova.get("difficolta", "normale"))
 	var bonus: int = int(prova.get("bonus", 0)) + int(prova.get("bonus_per", {}).get(inv.professione, 0))
-	var r: Dictionary = Prove.tiro_abilita(dadi, inv.valore(nome_abilita), difficolta, bonus, int(prova.get("penalita", 0)))
+	var penalita: int = int(prova.get("penalita", 0)) + inv.penalita_follia(minuti)
+	var r: Dictionary = Prove.tiro_abilita(dadi, inv.valore(nome_abilita), difficolta, bonus, penalita)
 	r["abilita"] = nome_abilita
 	r["chi"] = inv.nome
 	_scrivi("tiro", "%s: %d su %d, %s" % [nome_abilita, r["tiro"], r["soglia"], Prove.nome_livello(r["livello"])], {"chi": inv.nome, "prova": r})
@@ -374,8 +388,10 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 				var speciali: Dictionary = e.get("sanita_per", {})
 				if speciali.has(bersaglio.professione):
 					formula = speciali[bersaglio.professione]
+				var gia_pazzo: bool = bersaglio.pazzo()
 				var s: Dictionary = Sanita.tiro(dadi, bersaglio, formula, ambientazione)
 				_scrivi("sanita", "Tiro Sanità di %s: %d su %d, perde %d" % [bersaglio.nome, s["tiro"], s["san_prima"], s["perdita"]], {"chi": bersaglio.nome, "esito": s})
+				_dopo_sanita(bersaglio, s, gia_pazzo, bool(e.get("miti", false)))
 		if e.has("danno"):
 			for bersaglio in _bersagli(e.get("chi", "attivo"), inv):
 				var punti: int = dadi.tira(e["danno"])["totale"]
@@ -405,6 +421,17 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 		if e.has("scontro"):
 			scontro_richiesto = e["scontro"]
 			_scrivi("scontro", e["scontro"])
+		if e.has("cura"):
+			_cura(e["cura"], inv)
+		if e.has("riposo"):
+			_riposa(int(e["riposo"]))
+		if e.has("prova_realta") and inv != null:
+			_prova_realta(inv)
+		if e.has("calma"):
+			var paziente: Investigatore = _trova(str(e["calma"]))
+			if paziente != null:
+				paziente.calma_fino = minuti + 60
+				_scrivi("narrazione", "%s si calma: per un'ora fobie e manie non lo dominano." % paziente.nome)
 		if e.has("finale"):
 			_chiudi(e["finale"])
 
@@ -558,3 +585,178 @@ static func da_dizionario(d: Dictionary, dati_avventura: Dictionary, amb: Ambien
 	for id in d.get("resto_orologi", {}):
 		p._resto_orologi[id] = int(d["resto_orologi"][id])
 	return p
+
+
+# --- Follia ---------------------------------------------------------------------
+
+## Dopo un tiro Sanita': follia temporanea o indefinita portano un episodio;
+## chi e' gia' pazzo e perde altra Sanita' ne ha subito un altro.
+func _dopo_sanita(inv: Investigatore, s: Dictionary, gia_pazzo: bool, miti: bool) -> void:
+	if s.get("follia_permanente", false):
+		_scrivi("narrazione", "%s ha perso ogni contatto con la realtà: la sua mente è perduta." % inv.nome, {"chi": inv.nome})
+		return
+	var nuova: bool = s.get("follia_temporanea", false) or s.get("follia_indefinita", false)
+	if s.get("follia_temporanea", false):
+		inv.follia_fino = minuti + dadi.d(10) * 60
+	if nuova or (gia_pazzo and int(s.get("perdita", 0)) > 0):
+		if s.get("follia_indefinita", false):
+			_scrivi("narrazione", "%s ha perso troppo in un giorno solo: follia indefinita." % inv.nome, {"chi": inv.nome})
+		episodio(inv, miti)
+
+
+## Un episodio di follia: in tempo reale se c'e' qualcuno con lui o si
+## combatte, riassunto (ore che passano) se e' solo.
+func episodio(inv: Investigatore, miti: bool = false) -> Dictionary:
+	var numero: int = dadi.d(10)
+	var compagni: Array = presenti(luogo_di(inv)).filter(func(m): return m != inv and m.puo_agire())
+	var reale: bool = not compagni.is_empty() or not scontro_richiesto.is_empty()
+	var testi: Array = ambientazione.dati.get("episodi_reale" if reale else "episodi_riassunto", [])
+	var testo: String = testi[numero - 1] if numero <= testi.size() else ambientazione.episodio_follia(numero)
+	_scrivi("follia", "Episodio di follia di %s. %s" % [inv.nome, testo], {"chi": inv.nome, "numero": numero, "reale": reale})
+	if miti:
+		var piu: int = 5 if inv.episodi_miti == 0 else 1
+		inv.episodi_miti += 1
+		inv.abilita["Miti di Cthulhu"] = inv.valore("Miti di Cthulhu") + piu
+		_scrivi("narrazione", "%s ora sa qualcosa che nessuno dovrebbe sapere (+%d Miti di Cthulhu)." % [inv.nome, piu], {"chi": inv.nome})
+	if numero == 9:
+		_nuova_voce(inv, "fobie")
+	elif numero == 10:
+		_nuova_voce(inv, "manie")
+	if reale:
+		inv.episodio = {"numero": numero, "nome": ambientazione.episodio_follia(numero), "turni": dadi.d(10), "reale": true}
+		if numero == 7 and scontro_richiesto.is_empty():
+			var vie: Array = uscite(inv)
+			if not vie.is_empty():
+				var dove: String = vie[dadi.d(vie.size()) - 1]["verso"]
+				posizioni[inv.nome] = dove
+				visitati[dove] = true
+				_scrivi("spostamento", "%s fugge verso: %s" % [inv.nome, luogo(dove).get("nome", dove)], {"luogo": dove, "chi": inv.nome})
+	else:
+		var ore: int = dadi.d(10)
+		inv.episodio = {"numero": numero, "nome": ambientazione.episodio_follia(numero), "turni": 0, "reale": false, "ore": ore}
+		match numero:
+			2:
+				var tenuti: Array = []
+				for o in inv.oggetti:
+					if not avventura.get("armi", {}).has(o) and dadi.d(100) <= inv.fortuna:
+						tenuti.append(o)
+				inv.oggetti = tenuti
+			3:
+				inv.pf = maxi(inv.pf / 2, 1)
+		_scrivi("narrazione", "Passano %d ore di cui %s non saprà mai raccontare tutto." % [ore, inv.nome], {"chi": inv.nome})
+		avanza_tempo(ore * 60, inv)
+	return inv.episodio
+
+
+func _nuova_voce(inv: Investigatore, tipo: String) -> void:
+	var elenco: Array = ambientazione.dati.get(tipo, [])
+	if elenco.is_empty():
+		return
+	var voce: String = elenco[dadi.d(elenco.size()) - 1]
+	(inv.fobie if tipo == "fobie" else inv.manie).append(voce)
+	_scrivi("narrazione", "%s: %s." % [inv.nome, voce], {"chi": inv.nome})
+
+
+## Fa passare un turno agli episodi in tempo reale.
+func scorri_episodi() -> void:
+	for membro in gruppo:
+		var turni: int = int(membro.episodio.get("turni", 0))
+		if turni <= 0:
+			continue
+		membro.episodio["turni"] = turni - 1
+		if turni - 1 == 0:
+			_scrivi("narrazione", "L'episodio di %s si placa." % membro.nome, {"chi": membro.nome})
+
+
+## Prova di realta': un tiro Sanita'. Fallisce: -1 SAN e, se e' pazzo, un
+## altro episodio. Riesce: vede le cose per quello che sono.
+func _prova_realta(inv: Investigatore) -> void:
+	var t: Dictionary = dadi.d100()
+	if t["valore"] <= inv.san:
+		_scrivi("tiro", "Prova di realtà di %s: %d su %d, riuscita" % [inv.nome, t["valore"], inv.san], {"chi": inv.nome})
+		_scrivi("narrazione", "%s si costringe a guardare meglio: ciò che è reale resta, il resto svanisce." % inv.nome)
+	else:
+		inv.san = maxi(inv.san - 1, 0)
+		_scrivi("tiro", "Prova di realtà di %s: %d su %d, fallita: perde 1 Sanità" % [inv.nome, t["valore"], inv.san + 1], {"chi": inv.nome})
+		if inv.pazzo():
+			episodio(inv)
+
+
+# --- Cure e riposo ---------------------------------------------------------------
+
+## {"cura": {"chi": nome, "tipo": "primo_soccorso" | "medicina"}}.
+## Primo Soccorso: +1 PF (una volta per ferita) e stabilizza chi muore.
+## Medicina: +1D3 PF, una volta al giorno; completa la stabilizzazione.
+func _cura(d: Dictionary, medico: Investigatore) -> void:
+	var paziente: Investigatore = _trova(str(d.get("chi", "")))
+	if paziente == null or paziente.morto:
+		return
+	var tipo: String = str(d.get("tipo", "primo_soccorso"))
+	var guariti: int = 1 if tipo == "primo_soccorso" else dadi.tira("1D3")["totale"]
+	if paziente.morente:
+		paziente.morente = false
+		paziente.cure["stabilizzato"] = minuti
+		_scrivi("narrazione", "%s smette di perdere sangue: per ora è fuori pericolo%s." % [paziente.nome, "" if tipo == "medicina" else ", ma servono cure mediche entro un'ora"], {"chi": paziente.nome})
+	if tipo == "medicina":
+		paziente.cure.erase("stabilizzato")
+	paziente.pf = mini(paziente.pf + guariti, paziente.pf_max)
+	if paziente.pf > 0 and not paziente.morente:
+		paziente.svenuto = false
+	paziente.cure[tipo] = minuti / 1440 if tipo == "medicina" else true
+	_scrivi("cura", "%s recupera %d Punti Ferita (%s)" % [paziente.nome, guariti, "Primo Soccorso" if tipo == "primo_soccorso" else "Medicina"], {"chi": paziente.nome})
+
+
+## Riposo: passano le ore; ogni giorno chi non ha ferite gravi recupera 1 PF.
+## Una notte di sonno fa passare la follia temporanea.
+func _riposa(ore: int) -> void:
+	var giorni: int = maxi(1, ore / 8) if ore >= 8 else 0
+	avanza_tempo(ore * 60)
+	for membro in gruppo:
+		if membro.morto:
+			continue
+		if giorni > 0 and not membro.ferita_grave:
+			var prima: int = membro.pf
+			membro.pf = mini(membro.pf + giorni, membro.pf_max)
+			if membro.pf > prima:
+				_scrivi("cura", "%s recupera %d Punti Ferita riposando" % [membro.nome, membro.pf - prima], {"chi": membro.nome})
+		if ore >= 8 and membro.follia_temporanea:
+			Sanita.rinsavisci(membro)
+			membro.follia_fino = -1
+			_scrivi("narrazione", "Una notte di sonno restituisce %s a sé stesso." % membro.nome)
+	if giorni > 0 and gruppo.any(func(m): return m.ferita_grave and not m.morto):
+		_scrivi("narrazione", "Le ferite gravi non guariscono in una notte: servono settimane di riposo e cure.")
+
+
+## Azioni sempre possibili secondo le regole: curare, riposare, la prova di
+## realta', la Psicoanalisi su chi e' pazzo.
+func azioni_di_regola(inv: Investigatore) -> Array:
+	var elenco: Array = []
+	if not finale.is_empty() or not in_sospeso.is_empty() or not scontro_richiesto.is_empty():
+		return elenco
+	var qui: Array = presenti(luogo_di(inv))
+	for paziente in qui:
+		if paziente.morto:
+			continue
+		var ferito: bool = paziente.pf < paziente.pf_max or paziente.morente
+		if ferito and not paziente.cure.has("primo_soccorso"):
+			elenco.append({"id": "_ps_" + paziente.nome, "luogo": "", "regola": true, "minuti": 10, "una_volta": false,
+				"etichetta": "Primo Soccorso a %s" % ("te stesso" if paziente == inv else paziente.nome),
+				"prova": {"abilita": ["Primo Soccorso"], "difficolta": "normale"},
+				"esiti": {"successo": [{"cura": {"chi": paziente.nome, "tipo": "primo_soccorso"}}]}})
+		if ferito and int(paziente.cure.get("medicina", -1)) != minuti / 1440 and inv.valore("Medicina") > 1:
+			elenco.append({"id": "_med_" + paziente.nome, "luogo": "", "regola": true, "minuti": 60, "una_volta": false,
+				"etichetta": "Cure mediche a %s" % ("te stesso" if paziente == inv else paziente.nome),
+				"prova": {"abilita": ["Medicina"], "difficolta": "normale"},
+				"esiti": {"successo": [{"cura": {"chi": paziente.nome, "tipo": "medicina"}}]}})
+		if paziente != inv and paziente.pazzo() and inv.valore("Psicoanalisi") > 1 and minuti >= paziente.calma_fino:
+			elenco.append({"id": "_psi_" + paziente.nome, "luogo": "", "regola": true, "minuti": 20, "una_volta": false,
+				"etichetta": "Calma %s (Psicoanalisi)" % paziente.nome,
+				"prova": {"abilita": ["Psicoanalisi"], "difficolta": "normale", "forzabile": false},
+				"esiti": {"successo": [{"calma": paziente.nome}]}})
+	if inv.pazzo():
+		elenco.append({"id": "_realta", "luogo": "", "regola": true, "minuti": 1, "una_volta": false,
+			"etichetta": "Prova di realtà", "esiti": {"sempre": [{"prova_realta": true}]}})
+	if gruppo.any(func(m): return not m.morto and (m.pf < m.pf_max or m.follia_temporanea)) and avventura.get("riposo", true):
+		elenco.append({"id": "_riposo", "luogo": "", "regola": true, "minuti": 0, "una_volta": false,
+			"etichetta": "Riposa per la notte (8 ore)", "esiti": {"sempre": [{"riposo": 8}]}})
+	return elenco

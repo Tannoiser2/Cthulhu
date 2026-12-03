@@ -222,6 +222,7 @@ func scegli(opzione: Dictionary) -> void:
 
 
 func _nuovo_round() -> void:
+	partita.scorri_episodi()
 	numero_round += 1
 	var partecipanti: Array = []
 	for inv in investigatori:
