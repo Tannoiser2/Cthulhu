@@ -21,6 +21,7 @@ const SEZIONI := [
 	{"id": "scontri", "nome": "Scontri", "chiave": "scontri", "tipo": "dizionario", "campi": [["nome", "riga"], ["creatura", "riga"]]},
 	{"id": "finali", "nome": "Finali", "chiave": "finali", "tipo": "elenco", "campi": [["testo", "testo"]]},
 	{"id": "collegamenti", "nome": "Collegamenti"},
+	{"id": "mappe", "nome": "Mappe e nebbia"},
 	{"id": "immagini", "nome": "Immagini"},
 	{"id": "controllo", "nome": "Controllo"},
 ]
@@ -112,6 +113,8 @@ func _disegna() -> void:
 			_collegamenti()
 		"immagini":
 			_immagini()
+		"mappe":
+			_mappe()
 		"controllo":
 			_controllo()
 		_:
@@ -571,6 +574,96 @@ func _collegamenti() -> void:
 
 
 # --- Immagini ----------------------------------------------------------------
+
+# --- Mappe e nebbia: le zone che i giocatori non hanno ancora scoperto ------
+
+var _zona: String = ""
+
+
+func _mappe() -> void:
+	_lista.visible = true
+	var mappe: Dictionary = avventura.get("mappe", {})
+	_lista.add_child(Stile.etichetta("%d mappe" % mappe.size(), 13, Stile.TENUE, 200))
+	if _scelto.is_empty() or not mappe.has(_scelto):
+		_scelto = mappe.keys()[0] if not mappe.is_empty() else ""
+		_zona = ""
+	for id in mappe:
+		var b: Button = Stile.bottone("%s (%d zone)" % [id, mappe[id].get("nebbia", []).size()], "primario" if id == _scelto else "normale", Vector2(280, 40))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var scelto: String = id
+		b.pressed.connect(func(): _scelto = scelto; _zona = ""; _disegna())
+		_lista.add_child(b)
+	if _scelto.is_empty():
+		_dettaglio.add_child(Stile.a_capo(Stile.etichetta("Il modulo non ha mappe.", 15, Stile.TENUE, 300)))
+		return
+	var mappa: Dictionary = mappe[_scelto]
+	var nebbia: Array = mappa.get("nebbia", [])
+	_dettaglio.add_child(Stile.a_capo(Stile.etichetta("Trascina sulla mappa per coprire una zona: resta scura (buio) o tagliata via (ritaglio) finché qualcuno non entra in uno dei suoi luoghi. Tocca una zona per modificarla.", 13, Stile.TENUE, 300)))
+	var vista := EditorMappa.new()
+	vista.immagine = pacchetto.immagine(str(mappa.get("file", "")))
+	vista.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vista.custom_minimum_size = Vector2(300, 260)
+	vista.nebbia = nebbia
+	vista.scelta = _zona
+	for id_luogo in avventura.get("luoghi", {}):
+		var dove: Dictionary = avventura["luoghi"][id_luogo].get("mappa", {})
+		if dove.has(_scelto):
+			vista.luoghi.append({"id": id_luogo, "nome": avventura["luoghi"][id_luogo].get("nome", id_luogo), "pos": Vector2(dove[_scelto][0], dove[_scelto][1])})
+	vista.zona_scelta.connect(func(id): _zona = id; _disegna())
+	vista.zona_disegnata.connect(func(area: Array):
+		# I luoghi che cadono nella zona la scoprono quando ci si entra.
+		var dentro: Array = []
+		for l in vista.luoghi:
+			if l["pos"].x >= area[0] and l["pos"].x <= area[2] and l["pos"].y >= area[1] and l["pos"].y <= area[3]:
+				dentro.append(l["id"])
+		var nuovo_id: String = "zona_%d" % (nebbia.size() + 1)
+		while nebbia.any(func(n): return n.get("id", "") == nuovo_id):
+			nuovo_id += "b"
+		nebbia.append({"id": nuovo_id, "area": area, "modo": "buio", "luoghi": dentro})
+		mappa["nebbia"] = nebbia
+		_zona = nuovo_id
+		_segna_modificato()
+		_disegna())
+	_dettaglio.add_child(vista)
+	var zona: Dictionary = {}
+	for n in nebbia:
+		if n.get("id", "") == _zona:
+			zona = n
+	if zona.is_empty():
+		return
+	var riga := HBoxContainer.new()
+	riga.add_theme_constant_override("separation", 8)
+	_dettaglio.add_child(riga)
+	var nome := LineEdit.new()
+	nome.text = str(zona.get("id", ""))
+	nome.custom_minimum_size = Vector2(140, 40)
+	riga.add_child(nome)
+	var modo: Button = Stile.bottone("Ritaglio" if zona.get("modo", "buio") == "ritaglio" else "Buio", "normale", Vector2(110, 40))
+	modo.pressed.connect(func(): modo.text = "Buio" if modo.text == "Ritaglio" else "Ritaglio")
+	riga.add_child(modo)
+	var luoghi := LineEdit.new()
+	luoghi.text = ", ".join(zona.get("luoghi", []))
+	luoghi.placeholder_text = "luoghi che la scoprono"
+	luoghi.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	luoghi.custom_minimum_size = Vector2(200, 40)
+	riga.add_child(luoghi)
+	var applica: Button = Stile.bottone("Applica", "primario", Vector2(100, 40))
+	applica.pressed.connect(func():
+		zona["id"] = nome.text.strip_edges().replace(" ", "_")
+		zona["modo"] = "ritaglio" if modo.text == "Ritaglio" else "buio"
+		zona["luoghi"] = Array(luoghi.text.split(",", false)).map(func(x): return x.strip_edges()).filter(func(x): return not x.is_empty())
+		_zona = zona["id"]
+		_segna_modificato()
+		_disegna())
+	riga.add_child(applica)
+	var via: Button = Stile.bottone("Elimina", "piatto", Vector2(100, 40))
+	via.pressed.connect(func():
+		nebbia.erase(zona)
+		_zona = ""
+		_segna_modificato()
+		_disegna())
+	riga.add_child(via)
+
 
 func _immagini() -> void:
 	_lista.visible = true

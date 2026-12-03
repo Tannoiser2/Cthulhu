@@ -121,6 +121,34 @@ func _esegui() -> void:
 	online.modello = "finto/modello-economico"
 	uguale((await online.chiedi([{"role": "user", "content": "RICHIESTA DEL GIOCATORE: telefono"}])).get("tipo", ""), "impossibile", "OpenAI compatibile risponde")
 	uguale(await rete.elimina_modulo(id_modulo), true, "modulo eliminato")
+	# Archivio del giocatore: due dispositivi, stessi investigatori e stessa partita.
+	var ipad := Rete.new(config)
+	root.add_child(ipad)
+	var mio: String = await ipad.archivio()
+	uguale(mio, ipad.uid, "un dispositivo nuovo ha il suo archivio")
+	uguale((await ipad.investigatori_archivio())["ok"], true, "archivio vuoto ma raggiungibile")
+	uguale(await ipad.salva_investigatore_archivio({"id": "ADA00001", "nome": "Ada", "aggiornato": 5.0}), true, "investigatore salvato online")
+	uguale(await ipad.salva_partita_archivio({"percorso": "x", "aggiornato": 7.0}), true, "partita salvata online")
+	await ipad.ricorda_stanza(codice, "Il Faro")
+	var invito: String = await ipad.invita_archivio()
+	uguale(invito.length(), 16, "codice per l'altro dispositivo")
+	# Il Mac ha un'identita' sua: qui si toglie il ricordo dell'iPad, che sta
+	# nella stessa cartella perche' la prova gira su una sola macchina.
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Rete.RICORDO))
+	var mac := Rete.new(config)
+	root.add_child(mac)
+	await mac.accedi()
+	uguale(mac.uid != ipad.uid, true, "il Mac e' un altro dispositivo")
+	uguale(await mac.collega_archivio("sbagliato"), false, "codice sbagliato rifiutato")
+	uguale(await mac.collega_archivio(invito.to_lower().left(8) + " " + invito.to_lower().right(8)), true, "Mac collegato con il codice")
+	uguale(await mac.archivio(), mio, "il Mac usa l'archivio dell'iPad")
+	uguale(await mac.collega_archivio(invito), false, "il codice vale una volta sola")
+	var schede: Dictionary = await mac.investigatori_archivio()
+	uguale(schede["schede"].map(func(x): return x["nome"]), ["Ada"], "il Mac vede gli investigatori dell'iPad")
+	uguale((await mac.partita_archivio()).get("percorso", ""), "x", "e la partita in solitaria")
+	uguale((await mac.stanze_archivio()).map(func(x): return x["codice"]), [codice], "e le stanze in cui si e' giocato")
+	await mac.dimentica_stanza(codice)
+	uguale((await ipad.stanze_archivio()).size(), 0, "stanza tolta dall'elenco")
 	var codici: Dictionary = {}
 	for i in range(200):
 		codici[Rete.nuovo_codice()] = true

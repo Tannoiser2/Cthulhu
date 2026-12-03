@@ -56,6 +56,12 @@ var _altre: Button
 var _scheda: VBoxContainer
 var _unito: Button
 var _velo: Control
+## Archivio online del giocatore (investigatori e partita in solitaria).
+var _archivio: String = ""
+var _sincronizzato: bool = false
+var _veterani_a: int = -1
+var _invio_archivio: bool = false
+var _da_inviare: Dictionary = {}
 
 
 func _ready() -> void:
@@ -69,6 +75,7 @@ func _ready() -> void:
 	var stanza_di_prova: String = ""
 	var zip_di_prova: String = ""
 	var creazione_di_prova: bool = false
+	var sviluppo_di_prova: String = ""
 	for argomento in OS.get_cmdline_user_args():
 		if argomento.begins_with("--schermate="):
 			richiesta = argomento.trim_prefix("--schermate=")
@@ -80,6 +87,8 @@ func _ready() -> void:
 			zip_di_prova = argomento.trim_prefix("--biblioteca=")
 		elif argomento == "--creazione":
 			creazione_di_prova = true
+		elif argomento.begins_with("--sviluppo="):
+			sviluppo_di_prova = argomento.trim_prefix("--sviluppo=")
 	if rete_di_prova.is_empty() and OS.has_feature("web"):
 		# Per le prove: ?rete=indirizzo punta il gioco a un finto Firebase.
 		rete_di_prova = str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('rete') || ''", true))
@@ -92,8 +101,11 @@ func _ready() -> void:
 	add_child(ia)
 	_mostra_menu()
 	_avvia_postazione()
+	_sincronizza(false)
 	if creazione_di_prova:
 		_schermate_creazione(richiesta)
+	elif not sviluppo_di_prova.is_empty():
+		_schermate_sviluppo(richiesta, sviluppo_di_prova)
 	elif not zip_di_prova.is_empty():
 		_schermate_biblioteca(richiesta, zip_di_prova, rete_di_prova)
 	elif not stanza_di_prova.is_empty():
@@ -190,12 +202,13 @@ func _avvia(dati: Dictionary, seme: int) -> void:
 		# Fortuna: 3D6 per 5, tirata all'inizio (chi e' stato creato ha gia' la sua).
 		if not copia.get("creato", false) or int(copia.get("fortuna", 0)) <= 0:
 			copia["fortuna"] = (dadi.d(6) + dadi.d(6) + dadi.d(6)) * 5
-		gruppo.append(Investigatore.crea(copia, amb))
+		gruppo.append(Investigatore.da_dizionario(copia, amb))
 	if gruppo.is_empty():
 		for nome in ["Ada", "Bruno"]:
 			gruppo.append(Investigatore.crea({"nome": nome, "caratteristiche": {"FOR": 60, "COS": 55, "TAG": 60, "DES": 60, "FAS": 50, "INT": 65, "POT": 60, "IST": 70}, "fortuna": 50, "oggetti": ["Torcia", "Randello"],
 				"abilita": {"Individuare": 55, "Combattere (Rissa)": 50, "Schivare": 40, "Primo Soccorso": 45, "Ascoltare": 40, "Seguire Tracce": 30}}, amb))
 	partita = Partita.nuova(dati, amb, gruppo, dadi)
+	_veterani_a = -1
 	attivo = 0
 	pagine = [_testo_voci(0)]
 	indice_pagina = 0
@@ -218,6 +231,7 @@ func _riprendi() -> void:
 
 func _riprendi_da(salvato: Dictionary, dati: Dictionary) -> void:
 	partita = Partita.da_dizionario(salvato["partita"], dati, amb)
+	_veterani_a = -1
 	attivo = clampi(int(salvato.get("attivo", 0)), 0, partita.gruppo.size() - 1)
 	pagine = salvato.get("pagine", [])
 	if pagine.is_empty():
@@ -225,17 +239,82 @@ func _riprendi_da(salvato: Dictionary, dati: Dictionary) -> void:
 	indice_pagina = pagine.size() - 1
 	_riga = 0
 	_mostra_gioco()
+	_mostra_riassunto()
+
+
+## Riprendendo una partita: dove eravamo rimasti.
+func _mostra_riassunto() -> void:
+	var testo: String = Riassunto.di(partita)
+	if testo.is_empty():
+		return
+	var colonna: VBoxContainer = _apri_velo("La volta scorsa")
+	var corpo: Label = Stile.a_capo(Stile.etichetta(testo, 17, Stile.TESTO, 640))
+	corpo.add_theme_font_override("font", Stile.NARRAZIONE)
+	corpo.max_lines_visible = 14
+	corpo.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	colonna.add_child(corpo)
+	var continua: Button = Stile.bottone("Continua", "primario", Vector2(200, 52))
+	continua.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	continua.pressed.connect(_chiudi_velo)
+	colonna.add_child(continua)
 
 
 func _salva() -> void:
 	if partita == null:
 		return
+	_salva_veterani()
 	if not stanza.is_empty():
 		_salva_in_stanza()
 		return
+	var stato: Dictionary = {"percorso": percorso_avventura, "partita": partita.in_dizionario(), "attivo": attivo, "pagine": pagine,
+		"titolo": partita.avventura.get("titolo", ""), "aggiornato": Time.get_unix_time_from_system()}
 	var file := FileAccess.open(SALVATAGGIO, FileAccess.WRITE)
 	if file != null:
-		file.store_string(JSON.stringify({"percorso": percorso_avventura, "partita": partita.in_dizionario(), "attivo": attivo, "pagine": pagine}))
+		file.store_string(JSON.stringify(stato))
+	_invia_archivio(Archivio.per_archivio(stato))
+
+
+## La copia online della partita in solitaria: una alla volta, l'ultima vince.
+func _invia_archivio(stato: Dictionary) -> void:
+	if not rete.configurata() or _archivio.is_empty():
+		return
+	_da_inviare = stato
+	if _invio_archivio:
+		return
+	_invio_archivio = true
+	while not _da_inviare.is_empty():
+		var questo: Dictionary = _da_inviare
+		_da_inviare = {}
+		await rete.salva_partita_archivio(questo)
+	_invio_archivio = false
+
+
+## Investigatori e partita salvata, d'accordo con gli altri dispositivi.
+func _sincronizza(aggiorna_vista: bool) -> void:
+	if not rete.configurata():
+		return
+	var prima: bool = FileAccess.file_exists(SALVATAGGIO)
+	_archivio = await rete.archivio()
+	if _archivio.is_empty():
+		return
+	if not await Archivio.sincronizza(rete, SALVATAGGIO):
+		return
+	_sincronizzato = true
+	# Se e' comparsa (o sparita) una partita da riprendere, il menu lo mostra.
+	if partita == null and _velo == null and FileAccess.file_exists(SALVATAGGIO) != prima:
+		_mostra_menu()
+	elif aggiorna_vista and _velo != null and _velo.has_meta("investigatori"):
+		_mostra_investigatori(int(_velo.get_meta("investigatori")))
+
+
+## Alla fine dell'avventura gli investigatori creati tornano nello schedario.
+func _salva_veterani() -> void:
+	if partita == null or partita.finale.is_empty() or _veterani_a == partita.diario.size():
+		return
+	_veterani_a = partita.diario.size()
+	for scheda in Archivio.riporta(partita, _archivio):
+		if rete.configurata() and not _archivio.is_empty():
+			rete.salva_investigatore_archivio(scheda)
 
 
 ## In una stanza la partita si salva online. Un salvataggio alla volta: se
@@ -444,6 +523,8 @@ func _apri_ingresso(messaggio: String) -> void:
 	var annulla: Button = Stile.bottone("Annulla", "piatto", Vector2(160, 52))
 	annulla.pressed.connect(_chiudi_velo)
 	tasti.add_child(annulla)
+	if rete.configurata():
+		_partite_online(colonna, nome)
 	var entra: Button = Stile.bottone("Entra", "primario", Vector2(200, 52))
 	entra.disabled = not rete.configurata()
 	entra.pressed.connect(func():
@@ -453,12 +534,41 @@ func _apri_ingresso(messaggio: String) -> void:
 	tasti.add_child(entra)
 
 
+## Le stanze in cui hai gia' giocato, da qualsiasi tuo dispositivo.
+func _partite_online(colonna: VBoxContainer, nome: LineEdit) -> void:
+	var questo: Control = _velo
+	var elenco: Array = await rete.stanze_archivio()
+	if _velo != questo or elenco.is_empty():
+		return
+	colonna.add_child(Stile.intestazione("LE TUE PARTITE ONLINE", 13, Stile.TENUE, 300))
+	for i in range(mini(3, elenco.size())):
+		var riga := HBoxContainer.new()
+		riga.add_theme_constant_override("separation", 8)
+		colonna.add_child(riga)
+		var titolo: Label = Stile.etichetta("%s   %s" % [elenco[i]["codice"], elenco[i]["titolo"]], 16, Stile.TESTO, 300)
+		titolo.clip_text = true
+		titolo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		riga.add_child(titolo)
+		var codice: String = elenco[i]["codice"]
+		var torna: Button = Stile.bottone("Rientra", "normale", Vector2(110, 44))
+		torna.pressed.connect(func(): _entra_in_stanza(codice, nome.text if not nome.text.strip_edges().is_empty() else "Giocatore"))
+		riga.add_child(torna)
+		var togli: Button = Stile.bottone("Togli", "piatto", Vector2(90, 44))
+		togli.pressed.connect(func():
+			togli.disabled = true
+			await rete.dimentica_stanza(codice)
+			_apri_ingresso(""))
+		riga.add_child(togli)
+
+
 func _entra_in_stanza(codice: String, nome: String) -> void:
 	var r: Dictionary = await rete.entra(codice, nome)
 	if not r["ok"]:
 		_apri_ingresso(rete.ultimo_errore)
 		return
 	stanza = r["codice"]
+	if rete.configurata():
+		rete.ricorda_stanza(stanza, str(r.get("titolo", r["avventura"].get("titolo", ""))))
 	percorso_avventura = ""
 	_mappe_remote = r["mappe"]
 	_documenti_remoti = r.get("documenti", {})
@@ -820,7 +930,7 @@ func _aggiorna_mappa() -> void:
 		var dove: Dictionary = partita.luogo(id).get("mappa", {})
 		if not dove.has(id_mappa):
 			continue
-		if not (id == qui or raggiungibili.has(id) or partita.visitati.has(id)):
+		if not (id == qui or raggiungibili.has(id) or partita.visitati.has(id)) or not partita.appare(id):
 			continue
 		# Certi luoghi, come la scialuppa di partenza, si vedono solo finche' ci si e'.
 		if partita.luogo(id).get("solo_se_presenti", false) and id != qui:
@@ -832,7 +942,7 @@ func _aggiorna_mappa() -> void:
 		var membro: Investigatore = partita.gruppo[i]
 		if not membro.morto:
 			pedine.append({"sigla": _sigla(membro.nome), "colore": Stile.PEDINE[i % Stile.PEDINE.size()], "luogo": partita.luogo_di(membro)})
-	_mappa.mostra(immagine, segnaposti, pedine, scelta.get("etichette", "sotto"))
+	_mappa.mostra(immagine, segnaposti, pedine, scelta.get("etichette", "sotto"), partita.nebbie(id_mappa))
 
 
 func _sigla(nome: String) -> String:
@@ -849,8 +959,14 @@ func _aggiorna_azioni() -> void:
 	_guida.text = ""
 	var inv: Investigatore = _inv()
 	if not partita.finale.is_empty():
-		_guida.text = "La partita è finita."
-		voci.append({"titolo": "Torna al menu", "sotto": "", "tipo": "primario", "fai": _fine_partita})
+		# Fase di sviluppo: il tempo libero si puo' passare con un trascorso.
+		var conforti: Array = partita.azioni_sviluppo(inv)
+		_guida.text = "Fase di sviluppo: %s può cercare conforto in un trascorso." % inv.nome if not conforti.is_empty() else "La partita è finita."
+		for c in conforti:
+			var voce: String = c["voce"]
+			var chi: Investigatore = inv
+			voci.append({"titolo": c["titolo"], "sotto": "Tiro Sanità: +1D6 o -1. " + c["sotto"], "tipo": "normale", "fai": func(): _gioca(func(): partita.sostieni(chi, voce))})
+		voci.append({"titolo": "Torna al menu", "sotto": "Gli investigatori creati da te tornano nello schedario", "tipo": "primario", "fai": _fine_partita})
 	elif scontro != null:
 		voci = _voci_scontro()
 	elif inseguimento != null:
@@ -1131,7 +1247,7 @@ func _aggiorna_scheda() -> void:
 	numeri.add_theme_constant_override("separation", 6)
 	_scheda.add_child(numeri)
 	numeri.add_child(_casella("FERITE", "%d/%d" % [inv.pf, inv.pf_max], inv.pf * 2 <= inv.pf_max))
-	numeri.add_child(_casella("SANITÀ", "%d/%d" % [inv.san, inv.san_iniziale], inv.san < inv.san_iniziale))
+	numeri.add_child(_casella("SANITÀ", "%d/%d" % [inv.san, maxi(inv.san, inv.san_iniziale)], inv.san < inv.san_iniziale))
 	numeri.add_child(_casella("FORTUNA", str(inv.fortuna), false))
 	var stati: Array = []
 	if inv.morto:
@@ -1463,8 +1579,10 @@ func _combatti(scelta: Dictionary) -> void:
 
 
 func _fine_partita() -> void:
+	_salva_veterani()
 	if stanza.is_empty():
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SALVATAGGIO))
+		_invia_archivio({"finita": true, "aggiornato": Time.get_unix_time_from_system()})
 	stanza = ""
 	_mostra_menu()
 
@@ -1515,6 +1633,8 @@ func _testo_voci(da: int) -> String:
 			"follia":
 				righe.append("[color=#8a2c1c][b]%s[/b][/color]" % testo)
 			"cura", "danno":
+				righe.append(_riga_tecnica(testo))
+			"sviluppo":
 				righe.append(_riga_tecnica(testo))
 			"scontro":
 				if v.has("round"):
@@ -1627,12 +1747,18 @@ func _mostra_creazione(poi: Callable) -> void:
 	var vista := CreazioneVista.new(amb)
 	add_child(vista)
 	vista.annulla.connect(func(): vista.queue_free(); poi.call())
-	vista.finito.connect(func(_scheda): vista.queue_free(); poi.call())
+	vista.finito.connect(func(scheda):
+		vista.queue_free()
+		if rete.configurata() and not _archivio.is_empty():
+			rete.salva_investigatore_archivio(scheda)
+		poi.call())
 
 
-## Gli investigatori creati su questo dispositivo, a pagine.
+## Gli investigatori del giocatore, a pagine. Con il collegamento sono gli
+## stessi su tutti i suoi dispositivi.
 func _mostra_investigatori(pagina: int) -> void:
 	var colonna: VBoxContainer = _apri_velo("Investigatori")
+	_velo.set_meta("investigatori", pagina)
 	var tutti: Array = Schedario.elenco()
 	if tutti.is_empty():
 		colonna.add_child(Stile.a_capo(Stile.etichetta("Non hai ancora creato investigatori. Crea il primo: caratteristiche, età, professione, abilità e trascorsi, come sul manuale.", 15, Stile.TENUE, 600)))
@@ -1644,26 +1770,32 @@ func _mostra_investigatori(pagina: int) -> void:
 		var riga := HBoxContainer.new()
 		riga.add_theme_constant_override("separation", 8)
 		colonna.add_child(riga)
-		var testo: Label = Stile.etichetta("%s, %s, %d anni" % [dati.get("nome", ""), dati.get("professione", ""), int(dati.get("eta", 0))], 16, Stile.TESTO, 300)
+		var testo: Label = Stile.etichetta(_descrivi_investigatore(dati), 16, Stile.TENUE if dati.get("morto", false) or dati.get("follia_permanente", false) else Stile.TESTO, 300)
 		testo.clip_text = true
 		testo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		riga.add_child(testo)
 		var vedi: Button = Stile.bottone("Scheda", "normale", Vector2(100, 44))
-		vedi.pressed.connect(func(): _mostra_scheda(Investigatore.crea(dati, amb)))
+		vedi.pressed.connect(func(): _mostra_scheda(Investigatore.da_dizionario(dati, amb)))
 		riga.add_child(vedi)
 		var via: Button = Stile.bottone("Elimina", "piatto", Vector2(100, 44))
-		var nome: String = dati.get("nome", "")
+		var id: String = dati.get("id", "")
 		via.pressed.connect(func():
 			if via.text == "Conferma":
-				Schedario.elimina(nome)
+				var segno: Dictionary = Schedario.elimina(id)
+				if rete.configurata() and not _archivio.is_empty():
+					rete.salva_investigatore_archivio(segno)
 				_mostra_investigatori(pagina)
 			else:
 				via.text = "Conferma")
 		riga.add_child(via)
+	var stato: Label = Stile.a_capo(Stile.etichetta("", 14, Stile.TENUE, 600))
+	if rete.configurata():
+		stato.text = "Gli stessi investigatori su tutti i tuoi dispositivi collegati." if _sincronizzato else "Allineamento con gli altri dispositivi in corso."
+	colonna.add_child(stato)
 	var tasti := HBoxContainer.new()
 	tasti.add_theme_constant_override("separation", 8)
 	colonna.add_child(tasti)
-	var nuovo: Button = Stile.bottone("Nuovo investigatore", "primario", Vector2(220, 48))
+	var nuovo: Button = Stile.bottone("Nuovo investigatore", "primario", Vector2(200, 48))
 	nuovo.pressed.connect(func(): _mostra_creazione(func(): _mostra_investigatori(0)))
 	tasti.add_child(nuovo)
 	if pagine > 1:
@@ -1675,9 +1807,72 @@ func _mostra_investigatori(pagina: int) -> void:
 		dopo.disabled = pagina >= pagine - 1
 		dopo.pressed.connect(func(): _mostra_investigatori(pagina + 1))
 		tasti.add_child(dopo)
-	var chiudi: Button = Stile.bottone("Chiudi", "piatto", Vector2(120, 48))
+	if rete.configurata():
+		var altri: Button = Stile.bottone("Altri dispositivi", "normale", Vector2(170, 48))
+		altri.pressed.connect(_collega_archivio)
+		tasti.add_child(altri)
+	var chiudi: Button = Stile.bottone("Chiudi", "piatto", Vector2(110, 48))
 	chiudi.pressed.connect(_chiudi_velo)
 	tasti.add_child(chiudi)
+	if not _sincronizzato:
+		_sincronizza(true)
+
+
+func _descrivi_investigatore(dati: Dictionary) -> String:
+	var testo: String = "%s, %s, %d anni" % [dati.get("nome", ""), dati.get("professione", ""), int(dati.get("eta", 0))]
+	var vissute: int = dati.get("avventure", []).size()
+	if dati.get("morto", false):
+		testo += ", morto"
+	elif dati.get("follia_permanente", false):
+		testo += ", ricoverato in manicomio"
+	elif dati.get("follia_indefinita", false):
+		testo += ", follia indefinita"
+	if vissute > 0:
+		testo += ", %d %s" % [vissute, "avventura" if vissute == 1 else "avventure"]
+	return testo
+
+
+## Collegare iPad e Mac allo stesso archivio: uno mostra il codice,
+## l'altro lo scrive.
+func _collega_archivio() -> void:
+	var colonna: VBoxContainer = _apri_velo("Altri dispositivi")
+	colonna.add_child(Stile.etichetta("Creazione del codice", 16, Stile.TENUE, 400))
+	var questo: Control = _velo
+	var codice: String = await rete.invita_archivio()
+	if _velo != questo:
+		return
+	colonna = _apri_velo("Altri dispositivi")
+	if codice.is_empty():
+		colonna.add_child(Stile.a_capo(Stile.etichetta("Non riesco a creare il codice. Hai incollato in Firebase le regole nuove?", 16, Stile.ACCENTO, 600)))
+	else:
+		colonna.add_child(Stile.a_capo(Stile.etichetta("Per avere gli stessi investigatori e la stessa partita su un altro dispositivo, aprilo, vai in Investigatori, tocca Altri dispositivi e scrivi lì questo codice. Vale una volta sola.", 16, Stile.TESTO, 600)))
+		colonna.add_child(Stile.titolo("%s %s" % [codice.left(8), codice.right(8)], 40, Stile.ACCENTO, 520))
+	colonna.add_child(Stile.a_capo(Stile.etichetta("Oppure, se il codice l'ha mostrato l'altro dispositivo, scrivilo qui: questo dispositivo userà il suo archivio, e gli investigatori creati qui vi si aggiungono.", 15, Stile.TENUE, 600)))
+	var campo := LineEdit.new()
+	campo.placeholder_text = "Codice dell'altro dispositivo"
+	campo.custom_minimum_size = Vector2(520, 52)
+	campo.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	campo.add_theme_font_size_override("font_size", 22)
+	colonna.add_child(campo)
+	var errore: Label = Stile.a_capo(Stile.etichetta("", 15, Stile.ACCENTO, 520))
+	colonna.add_child(errore)
+	var tasti := HBoxContainer.new()
+	tasti.add_theme_constant_override("separation", 8)
+	colonna.add_child(tasti)
+	var collega: Button = Stile.bottone("Collega questo dispositivo", "primario", Vector2(300, 52))
+	collega.pressed.connect(func():
+		collega.disabled = true
+		if await rete.collega_archivio(campo.text):
+			_archivio = await rete.archivio()
+			_sincronizzato = false
+			_mostra_investigatori(0)
+		else:
+			errore.text = rete.ultimo_errore
+			collega.disabled = false)
+	tasti.add_child(collega)
+	var indietro: Button = Stile.bottone("Indietro", "piatto", Vector2(140, 52))
+	indietro.pressed.connect(func(): _mostra_investigatori(0))
+	tasti.add_child(indietro)
 
 
 ## Prima di giocare: chi forma il gruppo? Pregenerati del modulo e
@@ -1686,8 +1881,9 @@ func _scegli_gruppo(avventura: Dictionary, avvia: Callable, scelti: Array = []) 
 	var candidati: Array = []
 	for s in avventura.get("investigatori", []):
 		candidati.append({"dati": s, "nota": "pregenerato"})
-	for s in Schedario.elenco():
-		candidati.append({"dati": s, "nota": "creato da te"})
+	for s in Schedario.disponibili():
+		var vissute: int = s.get("avventure", []).size()
+		candidati.append({"dati": s, "nota": "creato da te" if vissute == 0 else "%d %s" % [vissute, "avventura" if vissute == 1 else "avventure"]})
 	if scelti.is_empty():
 		for k in range(mini(2, avventura.get("investigatori", []).size())):
 			scelti.append(k)
@@ -1721,7 +1917,11 @@ func _scegli_gruppo(avventura: Dictionary, avvia: Callable, scelti: Array = []) 
 		var dati: Dictionary = avventura.duplicate(true)
 		var gruppo: Array = []
 		for k in scelti:
-			gruppo.append(candidati[k]["dati"].duplicate(true))
+			var scelto: Dictionary = candidati[k]["dati"].duplicate(true)
+			# Chi e' stato creato porta con se' l'archivio: a fine avventura ci torna.
+			if scelto.get("creato", false) and not _archivio.is_empty():
+				scelto["archivio"] = _archivio
+			gruppo.append(scelto)
 		dati["investigatori"] = gruppo
 		_chiudi_velo()
 		avvia.call(dati))
@@ -1950,6 +2150,89 @@ func _schermate_biblioteca(cartella: String, percorso_zip: String, base: String)
 	await _scatta(cartella, "30_testo_libero_prova")
 	_gioca(func(): partita.applica([{"documento": "senza_luce_2"}], _inv()))
 	await _scatta(cartella, "31_documento")
+	get_tree().quit()
+
+
+## Nebbia sulla mappa della villa, ripresa con riassunto, fase di sviluppo,
+## investigatori condivisi:
+##   godot --path . -- --rete=http://127.0.0.1:9099 --sviluppo=casa.zip --schermate=/cartella
+func _schermate_sviluppo(cartella: String, percorso_zip: String) -> void:
+	DirAccess.make_dir_recursive_absolute(cartella)
+	await rete.diventa_custode()
+	var casa: Pacchetto = Pacchetto.leggi(FileAccess.get_file_as_bytes(percorso_zip))
+	_mostra_editor(casa)
+	var editor: EditorAvventura = get_children().filter(func(n): return n is EditorAvventura)[0]
+	editor._sezione = "mappe"
+	editor._scelto = "villa"
+	editor._disegna()
+	await _scatta(cartella, "60_editor_nebbia")
+	editor._zona = "nascondiglio"
+	editor._disegna()
+	await _scatta(cartella, "61_editor_zona")
+	# Un investigatore creato, con la sua connessione chiave.
+	var c := Creazione.new(amb, Dadi.new(11))
+	c.tira_caratteristiche()
+	c.imposta_eta(31)
+	c.scegli_professione("Giornalista")
+	c.nome = "Vera Lindqvist"
+	c.assegna("Biblioteconomia", 50, false)
+	c.assegna("Fotografia", 40, false)
+	c.assegna("Psicologia", 30, false)
+	c.assegna("Valore di Credito", 20, false)
+	c.trascorsi = {"persone": "Il fratello Nils, marinaio", "ideologia": "La verità va stampata", "luoghi": "La redazione del Globe", "chiave": "persone"}
+	var vera: Dictionary = Schedario.salva(c.scheda())
+	_archivio = await rete.archivio()
+	await Archivio.sincronizza(rete, SALVATAGGIO)
+	var dati: Dictionary = casa.avventura.duplicate(true)
+	vera["archivio"] = _archivio
+	dati["investigatori"] = [vera, casa.avventura["investigatori"][0]]
+	await _crea_stanza(dati, casa.mappe_base64(), [], casa.documenti_base64())
+	var codice: String = _mie_stanze().back()["codice"]
+	_chiudi_velo()
+	await _entra_in_stanza(codice, "Stefano")
+	_chiudi_velo()
+	for inv in partita.gruppo:
+		partita.posizioni[inv.nome] = "corridoio"
+	partita.visitati["corridoio"] = true
+	_gioca(func(): partita.applica([{"testo": "La porta si chiude alle vostre spalle. Dalla cantina sale un odore di terra bagnata."}, {"indizio": partita.avventura["indizi"].keys()[3]}]))
+	partita.gruppo[0].pf = partita.gruppo[0].pf_max - 4
+	_aggiorna()
+	await _scatta(cartella, "62_villa_nebbia")
+	for inv in partita.gruppo:
+		partita.posizioni[inv.nome] = "cantina"
+	partita.visitati["cantina"] = true
+	_aggiorna()
+	for i in range(80):
+		await get_tree().process_frame
+	await _scatta(cartella, "63_cantina_scoperta")
+	# Si riprende la partita: prima "la volta scorsa".
+	await _salva_in_stanza()
+	await _entra_in_stanza(codice, "Stefano")
+	await _scatta(cartella, "64_riassunto")
+	_chiudi_velo()
+	partita.gruppo[0].spunte = {"Biblioteconomia": true, "Psicologia": true, "Fotografia": true, "Ascoltare": true}
+	partita.fatti["corbitt_distrutto"] = true
+	_gioca(func(): partita.applica([{"finale": "casa_liberata"}]))
+	attivo = 0
+	_aggiorna()
+	await _scatta(cartella, "65_sviluppo")
+	indice_pagina = pagine.size() - 1
+	_riga = 999
+	_mostra_pagina()
+	await _scatta(cartella, "65b_sviluppo_testo")
+	_gioca(func(): partita.sostieni(partita.gruppo[0], "persone"))
+	await _scatta(cartella, "66_conforto")
+	_fine_partita()
+	_mostra_investigatori(0)
+	for i in range(30):
+		await get_tree().process_frame
+	await _scatta(cartella, "67_investigatori")
+	await _collega_archivio()
+	await _scatta(cartella, "68_altri_dispositivi")
+	_apri_ingresso("")
+	for i in range(30):
+		await get_tree().process_frame
+	await _scatta(cartella, "69_partite_online")
 	get_tree().quit()
 
 

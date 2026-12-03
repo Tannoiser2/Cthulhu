@@ -30,6 +30,10 @@ func _init() -> void:
 	_prove_magia_e_scontri_misti()
 	_prove_inseguimento()
 	_prove_documenti()
+	_prove_sviluppo()
+	_prove_nebbia()
+	_prove_schedario()
+	_prove_riassunto()
 	print("\nProve eseguite: %d, fallite: %d" % [_fatte, _fallite])
 	quit(1 if _fallite > 0 else 0)
 
@@ -430,7 +434,8 @@ func _prove_partita() -> void:
 	p.muovi(a, "cucina", false)
 	p.muovi(a, "cortile")
 	uguale(p.finale, "fuga", "finale raggiunto")
-	uguale(p.diario[-1]["tipo"], "finale", "il finale e' nel diario")
+	uguale(p.diario.any(func(v): return v["tipo"] == "finale"), true, "il finale e' nel diario")
+	uguale(p.diario[-1]["tipo"], "sviluppo", "dopo il finale viene la fase di sviluppo")
 	uguale(p.muovi(a, "cucina"), false, "a partita finita non ci si muove")
 	uguale(d.coda_vuota(), true, "_prove_partita: tutti i dadi preparati sono stati usati")
 	# Orologio: senza scendere, il tempo sveglia la cosa.
@@ -916,3 +921,177 @@ func _prove_documenti() -> void:
 	uguale(p.diario[-1]["tipo"], "documento", "e compare nel racconto")
 	var copia: Partita = Partita.da_dizionario(p.in_dizionario(), av, _amb)
 	uguale(copia.documenti.has("lettera"), true, "e si ritrova riprendendo la partita")
+
+
+func _prove_sviluppo() -> void:
+	var d := Dadi.new(1)
+	var a: Investigatore = _inv({"nome": "Harvey", "abilita": {"Biblioteconomia": 55, "Furtività": 20, "Spada": 85, "Miti di Cthulhu": 10, "Valore di Credito": 40}, "fortuna": 15})
+	a.spunte = {"Furtività": true, "Biblioteconomia": true, "Spada": true, "Miti di Cthulhu": true, "Valore di Credito": true}
+	a.san = 50
+	# Ordine alfabetico: Biblioteconomia 68 (sale di 3), Furtivita' 08 (resta),
+	# Spada 97 (sale di 8, arriva a 93: +2D6 = 4+5 Sanita'), Fortuna 37 su 15 (+6).
+	d.prepara([8, 6, 3, 8, 0, 7, 9, 8, 4, 5, 7, 3, 6])
+	var esito: Dictionary = Sviluppo.esegui(a, d)
+	uguale(a.valore("Biblioteconomia"), 58, "Biblioteconomia 55, tiro 68: sale di 1D10")
+	uguale(a.valore("Furtività"), 20, "Furtivita' 20, tiro 08: non impara nulla")
+	uguale(a.valore("Spada"), 93, "Spada 85, tiro 97: esperto spadaccino")
+	uguale(a.san, 59, "arrivare al 90% da' 2D6 Sanita'")
+	uguale(a.fortuna, 21, "Fortuna 15, tiro 37: +1D10")
+	uguale(a.valore("Miti di Cthulhu"), 10, "Miti di Cthulhu non si prova mai")
+	uguale(a.spunte.is_empty(), true, "le spunte si cancellano")
+	uguale(esito["migliorate"].size(), 2, "due abilita' migliorate")
+	# Il tetto della Sanita': 99 meno Miti di Cthulhu.
+	a.san = 85
+	uguale(Sviluppo.aggiungi_san(a, 10), 4, "la Sanita' non supera 99 - Miti")
+	# Il tempo libero guarisce le ferite ma non la follia indefinita.
+	a.pf = 3
+	a.ferita_grave = true
+	a.follia_indefinita = true
+	a.follia_temporanea = true
+	Sviluppo.riposa(a)
+	uguale([a.pf, a.ferita_grave, a.follia_temporanea, a.follia_indefinita], [a.pf_max, false, false, true], "riposo tra le avventure")
+	# Auto-sostegno con la connessione chiave: dado bonus, guarisce la follia.
+	a.trascorsi = {"persone": "Mia sorella Ellen", "ideologia": "La scienza spiega tutto", "chiave": "persone"}
+	a.san = 40
+	d.prepara([5, 9, 2, 4])
+	var s: Dictionary = Sviluppo.autosostegno(a, "persone", d)
+	uguale(s["tiro"], 25, "il dado bonus tiene la decina migliore")
+	uguale([s["riuscito"], a.san, a.follia_indefinita], [true, 44, false], "riesce: +1D6 e torna in se'")
+	# Fallire con un trascorso lo incrina.
+	a.san = 30
+	d.prepara([9, 9])
+	s = Sviluppo.autosostegno(a, "ideologia", d)
+	uguale([s["riuscito"], a.san], [false, 29], "fallisce: -1 Sanita'")
+	uguale(Sviluppo.sostegni(a).map(func(x): return x["voce"]), ["persone"], "il trascorso incrinato non sostiene piu'")
+	# Fallire con la connessione chiave la fa perdere.
+	d.prepara([9, 9, 9])
+	Sviluppo.autosostegno(a, "persone", d)
+	uguale(str(a.trascorsi.get("chiave", "")), "", "persa la connessione chiave")
+
+	# Nella partita: ricompense del modulo, sviluppo al finale, auto-sostegno una volta sola.
+	var av: Dictionary = _avventura()
+	av["ricompense"] = [{"se": {"fatto": "eroe"}, "san": "1D6"}, {"se": {"fatto": "mai"}, "san": "1D20"}, {"se": "testo libero", "san": "1D4"}]
+	var b: Investigatore = _inv({"nome": "Bea", "trascorsi": {"persone": "Il fratello", "chiave": "persone"}, "creato": true, "id": "BEA1"})
+	b.san = 40
+	b.pf = 2
+	var p: Partita = Partita.nuova(av, _amb, [b], Dadi.new(3))
+	p.fatti["eroe"] = true
+	var dadi_p := Dadi.new(1)
+	p.dadi = dadi_p
+	dadi_p.prepara([4, 1, 1, 1, 1])
+	p.applica([{"finale": "fuga"}], b)
+	uguale(p.finale, "fuga", "finale")
+	uguale(b.san, 44, "ricompensa con condizione vera: +1D6; le altre no")
+	uguale(b.pf, b.pf_max, "tempo libero: ferite guarite")
+	uguale(p.azioni_sviluppo(b).size(), 1, "un trascorso a cui chiedere conforto")
+	dadi_p.prepara([1, 1, 1, 3])
+	p.sostieni(b, "persone")
+	uguale(p.azioni_sviluppo(b).size(), 0, "il conforto si cerca una volta sola")
+	var copia: Partita = Partita.da_dizionario(p.in_dizionario(), av, _amb)
+	uguale(copia.azioni_sviluppo(copia.gruppo[0]).size(), 0, "e resta cosi' riprendendo la partita")
+	uguale([copia.gruppo[0].creato, copia.gruppo[0].id], [true, "BEA1"], "l'investigatore ricorda da dove viene")
+	# Con un'avventura di campagna senza tempo libero le ferite restano.
+	av["tempo_libero"] = false
+	var c: Investigatore = _inv({"nome": "Cid"})
+	c.pf = 2
+	var p2: Partita = Partita.nuova(av, _amb, [c], Dadi.new(5))
+	p2.applica([{"finale": "fuga"}], c)
+	uguale(c.pf, 2, "senza tempo libero le ferite restano")
+
+
+func _prove_nebbia() -> void:
+	var av: Dictionary = _avventura()
+	av["mappe"] = {"casa": {"file": "casa.png", "zone": [""], "nebbia": [
+		{"id": "cantina", "area": [0, 0.5, 1, 1], "modo": "buio", "luoghi": ["cantina"]},
+		{"id": "segreto", "punti": [[0, 0], [0.2, 0], [0.1, 0.2]], "modo": "ritaglio", "rivela": {"fatto": "mappa_trovata"}},
+		{"id": "soffitta", "area": [0, 0, 1, 0.1], "modo": "ritaglio"}]}}
+	var a: Investigatore = _inv({"nome": "Ada"})
+	var p: Partita = Partita.nuova(av, _amb, [a], Dadi.new(1))
+	var ids: Callable = func(): return p.nebbie("casa").map(func(n): return n["id"])
+	uguale(ids.call(), ["cantina", "segreto", "soffitta"], "all'inizio tutto e' coperto")
+	p.posizioni["Ada"] = "cantina"
+	uguale(ids.call(), ["segreto", "soffitta"], "entrare in cantina la scopre")
+	p.visitati["cantina"] = true
+	p.posizioni["Ada"] = "cortile"
+	uguale(ids.call(), ["segreto", "soffitta"], "e resta scoperta")
+	p.fatti["mappa_trovata"] = true
+	uguale(ids.call(), ["soffitta"], "una condizione la rivela")
+	p.applica([{"svela": "soffitta"}], a)
+	uguale(ids.call(), [], "l'effetto svela")
+	p.applica([{"copri": "cantina"}], a)
+	uguale(ids.call(), ["cantina"], "e copri la nasconde di nuovo")
+	var copia: Partita = Partita.da_dizionario(p.in_dizionario(), av, _amb)
+	uguale(copia.nebbie("casa").map(func(n): return n["id"]), ["cantina"], "la nebbia si ritrova riprendendo")
+	uguale(NebbiaMappa.punti_di({"area": [0.5, 0.5, 1, 1]}, Vector2(200, 100))[2], Vector2(200, 100), "area in frazioni dell'immagine")
+	# Luoghi che compaiono solo a certe condizioni.
+	av["luoghi"]["cantina"]["appare_se"] = {"fatto": "botola_vista"}
+	var p2: Partita = Partita.nuova(av, _amb, [_inv({"nome": "Bea"})], Dadi.new(1))
+	uguale(p2.appare("cantina"), false, "luogo ancora invisibile")
+	p2.fatti["botola_vista"] = true
+	uguale(p2.appare("cantina"), true, "e poi compare")
+	av["mappe"]["casa"]["nebbia"].append({"id": "rotta", "luoghi": ["inesistente"]})
+	var problemi: Array = Partita.controlla(av)
+	uguale(problemi.any(func(t): return t.contains("senza area")) and problemi.any(func(t): return t.contains("inesistente")), true, "il controllo trova la nebbia sbagliata")
+
+
+func _prove_schedario() -> void:
+	var file: String = ProjectSettings.globalize_path(Schedario.FILE)
+	var copia_vecchia: String = FileAccess.get_file_as_string(Schedario.FILE) if FileAccess.file_exists(Schedario.FILE) else ""
+	DirAccess.remove_absolute(file)
+	var a: Dictionary = Schedario.salva({"nome": "Ada", "creato": true})
+	uguale(a["id"].length(), 8, "ogni investigatore riceve un id")
+	Schedario.salva({"nome": "Bea", "creato": true, "morto": true})
+	uguale(Schedario.elenco().size(), 2, "due nello schedario")
+	uguale(Schedario.disponibili().size(), 1, "i morti non partono per altre avventure")
+	# Due dispositivi: vince la copia piu' recente; gli eliminati restano eliminati.
+	var remota_vecchia: Dictionary = a.duplicate()
+	remota_vecchia["aggiornato"] = 1.0
+	remota_vecchia["nome"] = "Ada vecchia"
+	var remota_nuova: Dictionary = {"id": "CARLO123", "nome": "Carlo", "aggiornato": 9e12}
+	var da_mandare: Array = Schedario.unisci([remota_vecchia, remota_nuova])
+	uguale(Schedario.cerca(a["id"])["nome"], "Ada", "la copia locale piu' recente vince")
+	uguale(Schedario.cerca("CARLO123")["nome"], "Carlo", "arriva l'investigatore dell'altro dispositivo")
+	uguale(da_mandare.size(), 2, "si mandano online Ada e Bea")
+	Schedario.elimina(a["id"])
+	uguale(Schedario.elenco().size(), 2, "eliminata Ada")
+	Schedario.unisci([remota_vecchia])
+	uguale(Schedario.elenco().any(func(s): return s["nome"].begins_with("Ada")), false, "la copia vecchia non la resuscita")
+	# Alla fine dell'avventura l'investigatore torna nello schedario cambiato.
+	var dati: Dictionary = Schedario.salva({"nome": "Dora", "creato": true, "caratteristiche": {"POT": 60, "COS": 50, "TAG": 50}, "abilita": {"Storia": 40}, "san": 60})
+	var inv: Investigatore = Investigatore.da_dizionario(dati, _amb)
+	var p: Partita = Partita.nuova(_avventura(), _amb, [inv], Dadi.new(2))
+	inv.spunte = {"Storia": true}
+	var dadi_p := Dadi.new(1)
+	p.dadi = dadi_p
+	dadi_p.prepara([5, 9, 5, 1, 1])
+	inv.san = 52
+	p.applica([{"finale": "fuga"}], inv)
+	var tornate: Array = Archivio.riporta(p, "")
+	uguale(tornate.size(), 1, "Dora torna nello schedario")
+	var dopo: Dictionary = Schedario.cerca(dati["id"])
+	uguale([int(dopo["abilita"]["Storia"]), int(dopo["san"]), dopo["avventure"]], [45, 52, [_avventura()["titolo"]]], "con l'abilita' cresciuta, la Sanita' persa e l'avventura vissuta")
+	var di_nuovo: Investigatore = Investigatore.da_dizionario(dopo, _amb)
+	uguale([di_nuovo.valore("Storia"), di_nuovo.san], [45, 52], "e la prossima avventura parte da li'")
+	# Un pregenerato non entra nello schedario.
+	var p3: Partita = Partita.nuova(_avventura(), _amb, [_inv({"nome": "Pregenerato"})], Dadi.new(2))
+	p3.applica([{"finale": "fuga"}])
+	uguale(Archivio.riporta(p3, "").size(), 0, "i pregenerati restano al modulo")
+	DirAccess.remove_absolute(file)
+	if not copia_vecchia.is_empty():
+		var f := FileAccess.open(Schedario.FILE, FileAccess.WRITE)
+		f.store_string(copia_vecchia)
+
+
+func _prove_riassunto() -> void:
+	var a: Investigatore = _inv({"nome": "Ada"})
+	var p: Partita = Partita.nuova(_avventura(), _amb, [a], Dadi.new(1))
+	p.muovi(a, "cucina")
+	p.applica([{"testo": "Un odore di zolfo sale dalla botola."}, {"indizio": "graffi"}], a)
+	a.pf = a.pf_max - 3
+	var t: String = Riassunto.di(p)
+	uguale(t.contains("Giorno 1, ore 21:02"), true, "dove e quando")
+	uguale(t.contains("zolfo"), true, "gli ultimi passi del racconto")
+	uguale(t.contains("Indizi raccolti: 1"), true, "gli indizi")
+	uguale(t.contains("Ada: %d Punti Ferita su %d" % [a.pf, a.pf_max]), true, "come stanno")
+	p.applica([{"finale": "fuga"}], a)
+	uguale(Riassunto.di(p), "", "a partita finita non serve")

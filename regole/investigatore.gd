@@ -51,6 +51,11 @@ var incantesimi_provati: Array = []
 var credente: bool = false
 ## Tomi letti: nome -> "prima" oppure "completo".
 var letture: Dictionary = {}
+## Creato dal giocatore (non pregenerato), con il suo identificativo e
+## l'archivio a cui appartiene: alla fine dell'avventura torna li'.
+var creato: bool = false
+var id: String = ""
+var archivio: String = ""
 var risposte_round: int = 0
 var in_copertura: bool = false
 var salta_prossimo_attacco: bool = false
@@ -96,6 +101,9 @@ static func crea(dati: Dictionary, ambientazione: Ambientazione = null) -> Inves
 	inv.denaro = dati.get("denaro", {}).duplicate(true)
 	inv.incantesimi = dati.get("incantesimi", []).duplicate()
 	inv.credente = bool(dati.get("credente", false))
+	inv.creato = bool(dati.get("creato", false))
+	inv.id = str(dati.get("id", ""))
+	inv.archivio = str(dati.get("archivio", ""))
 	return inv
 
 
@@ -220,6 +228,7 @@ func in_dizionario() -> Dictionary:
 		"eta": eta, "trascorsi": trascorsi, "denaro": denaro,
 		"follia_fino": follia_fino, "episodi_miti": episodi_miti, "calma_fino": calma_fino, "cure": cure,
 		"incantesimi": incantesimi, "incantesimi_provati": incantesimi_provati, "credente": credente, "letture": letture,
+		"creato": creato, "id": id, "archivio": archivio,
 	}
 
 

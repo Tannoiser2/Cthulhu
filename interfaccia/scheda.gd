@@ -129,7 +129,12 @@ func _disegna_corpo() -> void:
 				vuoto = false
 				var c := VBoxContainer.new()
 				c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				c.add_child(Stile.etichetta(voce[1].to_upper(), 11, Stile.TENUE, 200))
+				var segno: String = ""
+				if str(inv.trascorsi.get("chiave", "")) == voce[0]:
+					segno = "  -  CONNESSIONE CHIAVE"
+				elif inv.trascorsi.get("incrinati", []).has(voce[0]):
+					segno = "  -  INCRINATO"
+				c.add_child(Stile.etichetta(voce[1].to_upper() + segno, 11, Stile.ACCENTO if not segno.is_empty() else Stile.TENUE, 200))
 				var t: Label = Stile.a_capo(Stile.etichetta(testo, 15, Stile.TESTO, 260))
 				t.max_lines_visible = 3
 				t.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

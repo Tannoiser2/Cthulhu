@@ -82,9 +82,7 @@ func _vai(passo: int) -> void:
 func _prossimo() -> void:
 	if _passo == PASSI.size() - 1:
 		if c.mancanze().is_empty():
-			var scheda: Dictionary = c.scheda()
-			Schedario.salva(scheda)
-			finito.emit(scheda)
+			finito.emit(Schedario.salva(c.scheda()))
 		return
 	if _passo == 1 and c.professione.is_empty():
 		_stato.text = "Scegli una professione per andare avanti."
@@ -490,6 +488,20 @@ func _trascorsi() -> void:
 	nome.add_theme_font_size_override("font_size", 18)
 	nome.text_changed.connect(func(t): c.nome = t)
 	riga.add_child(nome)
+	# La connessione chiave: il trascorso che piu' lo tiene a galla (pagina 45).
+	riga.add_child(Stile.etichetta("Connessione chiave", 15, Stile.TENUE, 150))
+	var chiave_scelta := OptionButton.new()
+	chiave_scelta.custom_minimum_size = Vector2(230, 44)
+	chiave_scelta.focus_mode = Control.FOCUS_NONE
+	if str(c.trascorsi.get("chiave", "")).is_empty():
+		c.trascorsi["chiave"] = "persone"
+	for k in range(Sviluppo.SOSTEGNI.size()):
+		chiave_scelta.add_item(Sviluppo.SOSTEGNI[k][1])
+		chiave_scelta.set_item_metadata(k, Sviluppo.SOSTEGNI[k][0])
+		if Sviluppo.SOSTEGNI[k][0] == c.trascorsi["chiave"]:
+			chiave_scelta.select(k)
+	chiave_scelta.item_selected.connect(func(k): c.trascorsi["chiave"] = chiave_scelta.get_item_metadata(k))
+	riga.add_child(chiave_scelta)
 	var griglia := GridContainer.new()
 	griglia.columns = 2
 	griglia.add_theme_constant_override("h_separation", 16)

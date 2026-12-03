@@ -29,6 +29,8 @@ var munizioni: Dictionary = {}
 ## Creature gia' incontrate, per tipo: chi e' ferito resta ferito.
 var branco: Dictionary = {}
 var _resto_orologi: Dictionary = {}
+## Fase di sviluppo dopo il finale: chi ha gia' cercato conforto nei trascorsi.
+var sviluppo: Dictionary = {}
 
 
 static func nuova(dati_avventura: Dictionary, amb: Ambientazione, investigatori: Array, dadi_partita: Dadi = null) -> Partita:
@@ -78,9 +80,47 @@ func luogo(id: String) -> Dictionary:
 func uscite(inv: Investigatore) -> Array:
 	var elenco: Array = []
 	for u in luogo(luogo_di(inv)).get("uscite", []):
-		if valuta(u.get("condizione", {}), inv):
+		if valuta(u.get("condizione", {}), inv) and appare(str(u.get("verso", ""))):
 			elenco.append(u)
 	return elenco
+
+
+## Un luogo con "appare_se" resta fuori dalla mappa e dalle uscite finche'
+## la condizione non diventa vera (o finche' qualcuno non ci e' gia' stato).
+func appare(id: String) -> bool:
+	var c: Variant = luogo(id).get("appare_se", null)
+	if typeof(c) != TYPE_DICTIONARY:
+		return true
+	return visitati.has(id) or not presenti(id).is_empty() or valuta(c)
+
+
+# --- Nebbia sulle mappe ---------------------------------------------------------
+
+## Le zone di una mappa ancora nascoste. Ogni zona della "nebbia" della mappa
+## ha un'area (rettangolo [x0, y0, x1, y1] o poligono "punti", in frazioni
+## dell'immagine), un modo ("buio" o "ritaglio") e si scopre quando qualcuno
+## entra in uno dei suoi "luoghi", quando vale la condizione "rivela" o con
+## l'effetto {"svela": id}. L'effetto {"copri": id} la nasconde di nuovo.
+func nebbie(id_mappa: String) -> Array:
+	var elenco: Array = []
+	for n in avventura.get("mappe", {}).get(id_mappa, {}).get("nebbia", []):
+		if not svelata(n):
+			elenco.append(n)
+	return elenco
+
+
+func svelata(n: Dictionary) -> bool:
+	var id: String = str(n.get("id", ""))
+	if fatti.has("nebbia_coperta:" + id):
+		return false
+	if fatti.has("nebbia_svelata:" + id):
+		return true
+	if typeof(n.get("rivela")) == TYPE_DICTIONARY and valuta(n["rivela"]):
+		return true
+	for l in n.get("luoghi", []):
+		if visitati.has(l) or not presenti(l).is_empty():
+			return true
+	return false
 
 
 ## Azioni che il gioco puo' proporre come pulsanti in questo momento.
@@ -369,7 +409,8 @@ func _concludi(azione: Dictionary, inv: Investigatore, prova: Dictionary, grado:
 ## Effetti: {"testo"}, {"indizio"}, {"fatto"}, {"togli_fatto"}, {"oggetto"},
 ## {"sanita": "1/1D4", "chi": "presenti"|"attivo"|"tutti"}, {"orologio": [id, n]},
 ## {"tempo": minuti}, {"sposta": luogo}, {"danno": "1D6"}, {"scontro": id},
-## {"fortuna_gruppo": {"successo": [...], "fallimento": [...]}}, {"finale": id}.
+## {"fortuna_gruppo": {"successo": [...], "fallimento": [...]}}, {"finale": id},
+## {"svela": zona_di_nebbia}, {"copri": zona_di_nebbia}.
 ## Ogni effetto puo' avere "se": condizione.
 func applica(effetti: Array, inv: Investigatore = null) -> void:
 	for e in effetti:
@@ -389,6 +430,12 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 			fatti[e["fatto"]] = true
 		if e.has("togli_fatto"):
 			fatti.erase(e["togli_fatto"])
+		if e.has("svela"):
+			fatti["nebbia_svelata:" + str(e["svela"])] = true
+			fatti.erase("nebbia_coperta:" + str(e["svela"]))
+		if e.has("copri"):
+			fatti["nebbia_coperta:" + str(e["copri"])] = true
+			fatti.erase("nebbia_svelata:" + str(e["copri"]))
 		if e.has("oggetto") and inv != null:
 			inv.oggetti.append(e["oggetto"])
 			_scrivi("oggetto", e["oggetto"], {"chi": inv.nome})
@@ -499,6 +546,49 @@ func _chiudi(id: String) -> void:
 	for f in avventura.get("finali", []):
 		if f["id"] == id:
 			_scrivi("finale", f.get("testo", ""), {"finale": id})
+	_fase_di_sviluppo()
+
+
+# --- Fase di sviluppo -----------------------------------------------------------
+
+## Dopo il finale: ricompense di Sanita' del modulo, prove d'esperienza,
+## Fortuna e, se l'avventura lascia tempo libero, ferite guarite.
+func _fase_di_sviluppo() -> void:
+	var libero: bool = avventura.get("tempo_libero", true)
+	for inv in gruppo:
+		if inv.morto:
+			_scrivi("sviluppo", "%s non ce l'ha fatta." % inv.nome, {"chi": inv.nome})
+			continue
+		var righe: Array = []
+		for r in avventura.get("ricompense", []):
+			if typeof(r.get("se")) == TYPE_DICTIONARY and valuta(r["se"]) and r.has("san"):
+				var premio: int = Sviluppo.aggiungi_san(inv, dadi.tira(str(r["san"]))["totale"])
+				righe.append("ricompensa %s: +%d Sanità" % [str(r["san"]), premio])
+		righe.append_array(Sviluppo.esegui(inv, dadi)["righe"])
+		if libero:
+			Sviluppo.riposa(inv)
+		_scrivi("sviluppo", "Fase di sviluppo di %s: %s." % [inv.nome, "; ".join(righe)], {"chi": inv.nome})
+		sviluppo[inv.nome] = {"sostegno": false}
+
+
+## Dopo il finale ognuno puo' passare del tempo con un suo trascorso.
+func azioni_sviluppo(inv: Investigatore) -> Array:
+	var elenco: Array = []
+	if finale.is_empty() or inv.morto or not sviluppo.has(inv.nome) or sviluppo[inv.nome].get("sostegno", false):
+		return elenco
+	for s in Sviluppo.sostegni(inv):
+		elenco.append({"voce": s["voce"], "titolo": "Conforto: %s" % s["titolo"].to_lower(),
+			"sotto": ("Connessione chiave, dado bonus. " if s["chiave"] else "") + s["testo"], "chiave": s["chiave"]})
+	return elenco
+
+
+func sostieni(inv: Investigatore, voce: String) -> Dictionary:
+	if azioni_sviluppo(inv).filter(func(a): return a["voce"] == voce).is_empty():
+		return {}
+	var esito: Dictionary = Sviluppo.autosostegno(inv, voce, dadi)
+	sviluppo[inv.nome]["sostegno"] = true
+	_scrivi("sviluppo", esito["testo"], {"chi": inv.nome})
+	return esito
 
 
 func _trova(nome_inv: String) -> Investigatore:
@@ -554,6 +644,13 @@ static func controlla(a: Dictionary) -> Array:
 	for id in a.get("orologi", {}):
 		for passo in a["orologi"][id].get("passi", {}):
 			_controlla_effetti(a, a["orologi"][id]["passi"][passo], "orologio " + id, problemi, luoghi, id_finali)
+	for id_mappa in a.get("mappe", {}):
+		for n in a["mappe"][id_mappa].get("nebbia", []):
+			if not (n.get("area", []).size() == 4 or n.get("punti", []).size() >= 3):
+				problemi.append("Nebbia %s sulla mappa %s senza area" % [n.get("id", ""), id_mappa])
+			for l in n.get("luoghi", []):
+				if not luoghi.has(l):
+					problemi.append("Nebbia %s: luogo che non esiste: %s" % [n.get("id", ""), l])
 	return problemi
 
 
@@ -588,6 +685,7 @@ func in_dizionario() -> Dictionary:
 		"diario": diario, "finale": finale, "gruppo": schede,
 		"munizioni": munizioni, "scontro_richiesto": scontro_richiesto, "branco": branco,
 		"documenti": documenti, "inseguimento_richiesto": inseguimento_richiesto,
+		"sviluppo": sviluppo,
 	}
 
 
@@ -609,6 +707,7 @@ static func da_dizionario(d: Dictionary, dati_avventura: Dictionary, amb: Ambien
 	p.visitati = d.get("visitati", {})
 	p.diario = d.get("diario", [])
 	p.finale = d.get("finale", "")
+	p.sviluppo = d.get("sviluppo", {})
 	p.scontro_richiesto = d.get("scontro_richiesto", "")
 	for chiave in d.get("munizioni", {}):
 		p.munizioni[chiave] = int(d["munizioni"][chiave])

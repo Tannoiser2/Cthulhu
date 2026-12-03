@@ -288,6 +288,127 @@ func elimina_stanza(codice: String) -> bool:
 	return r["codice"] == 200
 
 
+# --- Archivio del giocatore: investigatori e partite, su tutti i suoi dispositivi ---
+
+var _archivio: String = ""
+
+## L'archivio di questo dispositivo: il suo, o quello a cui e' stato collegato.
+func archivio() -> String:
+	if not _archivio.is_empty():
+		return _archivio
+	if not configurata() or not await accedi():
+		return ""
+	var r: Dictionary = await leggi("legami/%s" % uid)
+	if r["codice"] != 200:
+		ultimo_errore = "L'archivio online non risponde (%d)." % r["codice"]
+		return ""
+	if typeof(r["dati"]) == TYPE_DICTIONARY and not str(r["dati"].get("archivio", "")).is_empty():
+		_archivio = str(r["dati"]["archivio"])
+	else:
+		_archivio = uid
+	return _archivio
+
+
+## Codice per collegare un altro dispositivo allo stesso archivio.
+func invita_archivio() -> String:
+	var a: String = await archivio()
+	if a.is_empty():
+		return ""
+	var codice: String = nuovo_codice() + nuovo_codice()
+	var r: Dictionary = await scrivi("inviti_archivio/%s" % codice, {"da": a, "quando": Time.get_unix_time_from_system()})
+	return codice if r["ok"] else ""
+
+
+## Questo dispositivo usa l'archivio di un altro (codice dato da quello).
+func collega_archivio(codice: String) -> bool:
+	ultimo_errore = ""
+	codice = codice.strip_edges().to_upper().replace(" ", "")
+	if not await accedi():
+		return false
+	var invito: Dictionary = await leggi("inviti_archivio/%s" % codice)
+	if not invito["ok"] or typeof(invito["dati"]) != TYPE_DICTIONARY:
+		ultimo_errore = "Codice non valido o già usato."
+		return false
+	var da: String = str(invito["dati"].get("da", ""))
+	var r: Dictionary = await scrivi("legami/%s" % uid, {"archivio": da, "codice": codice})
+	if not r["ok"]:
+		ultimo_errore = "Collegamento non riuscito (%d)." % r["codice"]
+		return false
+	await _dati("inviti_archivio/%s" % codice, HTTPClient.METHOD_DELETE, null)
+	_archivio = da
+	return true
+
+
+## Le schede degli investigatori dell'archivio.
+func investigatori_archivio() -> Dictionary:
+	var a: String = await archivio()
+	if a.is_empty():
+		return {"ok": false, "schede": []}
+	var r: Dictionary = await _dati("archivi/%s/investigatori" % a, HTTPClient.METHOD_GET, null)
+	var schede: Array = []
+	if r["ok"] and typeof(r["dati"]) == TYPE_DICTIONARY:
+		for chiave in r["dati"]:
+			var s: Variant = JSON.parse_string(str(r["dati"][chiave]))
+			if typeof(s) == TYPE_DICTIONARY:
+				schede.append(s)
+	# Archivio ancora vuoto: risposta 200 con null.
+	return {"ok": r["ok"] or r["codice"] == 200, "schede": schede}
+
+
+func salva_investigatore_archivio(scheda: Dictionary) -> bool:
+	var a: String = await archivio()
+	if a.is_empty() or str(scheda.get("id", "")).is_empty():
+		return false
+	var r: Dictionary = await scrivi("archivi/%s/investigatori/%s" % [a, scheda["id"]], JSON.stringify(scheda))
+	return r["ok"]
+
+
+## La partita in solitaria, per riprenderla da un altro dispositivo.
+func partita_archivio() -> Dictionary:
+	var a: String = await archivio()
+	if a.is_empty():
+		return {}
+	var r: Dictionary = await leggi("archivi/%s/solitaria" % a)
+	if not r["ok"]:
+		return {}
+	var d: Variant = JSON.parse_string(str(r["dati"]))
+	return d if typeof(d) == TYPE_DICTIONARY else {}
+
+
+func salva_partita_archivio(stato: Dictionary) -> bool:
+	var a: String = await archivio()
+	if a.is_empty():
+		return false
+	var r: Dictionary = await scrivi("archivi/%s/solitaria" % a, JSON.stringify(stato))
+	return r["ok"]
+
+
+## Le stanze in cui si e' giocato, per rientrarvi da qualsiasi dispositivo.
+func ricorda_stanza(codice: String, titolo: String) -> void:
+	var a: String = await archivio()
+	if not a.is_empty():
+		await scrivi("archivi/%s/stanze/%s" % [a, codice], {"titolo": titolo.left(80), "quando": int(Time.get_unix_time_from_system())})
+
+
+func stanze_archivio() -> Array:
+	var a: String = await archivio()
+	var elenco: Array = []
+	if a.is_empty():
+		return elenco
+	var r: Dictionary = await leggi("archivi/%s/stanze" % a)
+	if r["ok"] and typeof(r["dati"]) == TYPE_DICTIONARY:
+		for codice in r["dati"]:
+			elenco.append({"codice": codice, "titolo": str(r["dati"][codice].get("titolo", "")), "quando": int(r["dati"][codice].get("quando", 0))})
+	elenco.sort_custom(func(x, y): return x["quando"] > y["quando"])
+	return elenco
+
+
+func dimentica_stanza(codice: String) -> void:
+	var a: String = await archivio()
+	if not a.is_empty():
+		await _dati("archivi/%s/stanze/%s" % [a, codice], HTTPClient.METHOD_DELETE, null)
+
+
 ## Codice di otto caratteri, senza lettere e cifre che si confondono.
 static func nuovo_codice() -> String:
 	var alfabeto: String = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"

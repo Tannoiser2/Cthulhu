@@ -12,6 +12,7 @@ const ZOOM_MASSIMO := 4.0
 
 var _contenuto: Control
 var _immagine: TextureRect
+var _nebbia: NebbiaMappa
 var _dimensione := Vector2(400, 400)
 var _zoom: float = 1.0
 var _tocchi: Dictionary = {}
@@ -30,21 +31,26 @@ func _init() -> void:
 	_immagine.stretch_mode = TextureRect.STRETCH_SCALE
 	_immagine.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_contenuto.add_child(_immagine)
+	_nebbia = NebbiaMappa.new()
+	_contenuto.add_child(_nebbia)
 	resized.connect(func(): _da_adattare = true; queue_redraw())
 
 
 ## segnaposti: [{id, nome, pos: Vector2 tra 0 e 1, stato: "qui"|"uscita"|"visto"}]
 ## pedine: [{sigla, colore, luogo}]
-func mostra(immagine: Texture2D, segnaposti: Array, pedine: Array, etichette: String = "sotto") -> void:
+## nebbie: le zone ancora nascoste (vedi Partita.nebbie).
+func mostra(immagine: Texture2D, segnaposti: Array, pedine: Array, etichette: String = "sotto", nebbie: Array = []) -> void:
 	var nuova: Vector2 = immagine.get_size() if immagine != null else Vector2(400, 400)
 	if nuova != _dimensione or _immagine.texture != immagine:
 		_da_adattare = true
+		_nebbia.azzera()
 	_dimensione = nuova
 	_immagine.texture = immagine
 	_immagine.size = _dimensione
 	_contenuto.size = _dimensione
+	_nebbia.imposta(nebbie, _dimensione)
 	for figlio in _contenuto.get_children():
-		if figlio != _immagine:
+		if figlio != _immagine and figlio != _nebbia:
 			_contenuto.remove_child(figlio)
 			figlio.queue_free()
 	var centri: Dictionary = {}
