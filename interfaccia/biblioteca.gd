@@ -9,6 +9,7 @@ signal modifica(pacchetto: Pacchetto)
 signal indietro
 signal stanze
 signal impostazioni_ia
+signal dispositivi
 
 const PER_PAGINA := 6
 
@@ -64,6 +65,9 @@ func _ready() -> void:
 	var ia: Button = Stile.bottone("IA del Mac", "normale", Vector2(160, 48))
 	ia.pressed.connect(func(): impostazioni_ia.emit())
 	piede.add_child(ia)
+	var altri: Button = Stile.bottone("Altri dispositivi", "normale", Vector2(180, 48))
+	altri.pressed.connect(func(): dispositivi.emit())
+	piede.add_child(altri)
 	var spazio := Control.new()
 	spazio.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	piede.add_child(spazio)

@@ -116,7 +116,42 @@ func ruolo_custode() -> String:
 		return "errore"
 	if r["dati"] == null:
 		return "nessuno"
-	return "io" if str(r["dati"]) == uid else "altro"
+	if str(r["dati"]) == uid:
+		return "io"
+	var altro: Dictionary = await leggi("custodi/%s" % uid)
+	return "io" if altro["ok"] and altro["dati"] != null else "altro"
+
+
+## Il Custode crea un codice per collegare un altro suo dispositivo.
+func invita_dispositivo() -> String:
+	var codice: String = nuovo_codice() + nuovo_codice()
+	var r: Dictionary = await scrivi("inviti_custode/%s" % codice, {"da": uid, "quando": Time.get_unix_time_from_system()})
+	return codice if r["ok"] else ""
+
+
+## Questo dispositivo diventa anche lui Custode, con il codice ricevuto.
+func collega_dispositivo(codice: String) -> bool:
+	codice = codice.strip_edges().to_upper().replace(" ", "")
+	if not await accedi():
+		return false
+	var r: Dictionary = await scrivi("custodi/%s" % uid, codice)
+	if not r["ok"]:
+		ultimo_errore = "Codice non valido o già usato."
+		return false
+	await _dati("inviti_custode/%s" % codice, HTTPClient.METHOD_DELETE, null)
+	return true
+
+
+## Tutte le stanze aperte, da qualsiasi dispositivo del Custode.
+func elenco_stanze() -> Array:
+	var elenco: Array = []
+	var r: Dictionary = await _dati("stanze", HTTPClient.METHOD_GET, null, "&shallow=true")
+	if not r["ok"] or typeof(r["dati"]) != TYPE_DICTIONARY:
+		return elenco
+	for codice in r["dati"]:
+		var t: Dictionary = await leggi("stanze/%s/titolo" % codice)
+		elenco.append({"codice": codice, "titolo": str(t["dati"]) if t["ok"] and t["dati"] != null else ""})
+	return elenco
 
 
 ## Il primo dispositivo che lo chiede diventa il Custode, una volta per tutte.

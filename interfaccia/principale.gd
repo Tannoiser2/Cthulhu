@@ -281,7 +281,24 @@ func _apri_custode() -> void:
 		"errore":
 			colonna.add_child(Stile.a_capo(Stile.etichetta(rete.ultimo_errore if not rete.ultimo_errore.is_empty() else "Collegamento non riuscito.", 16, Stile.ACCENTO, 600)))
 		"altro":
-			colonna.add_child(Stile.a_capo(Stile.etichetta("Il Custode è un altro dispositivo: le stanze si aprono da lì. Qui puoi entrare con il codice.", 16, Stile.TENUE, 600)))
+			colonna.add_child(Stile.a_capo(Stile.etichetta("Il Custode è un altro dispositivo. Per usare la biblioteca anche da qui, sull'altro dispositivo apri Biblioteca, tocca Altri dispositivi e scrivi qui il codice che ti mostra.", 16, Stile.TESTO, 600)))
+			var campo := LineEdit.new()
+			campo.placeholder_text = "Codice del dispositivo"
+			campo.custom_minimum_size = Vector2(520, 52)
+			campo.alignment = HORIZONTAL_ALIGNMENT_CENTER
+			campo.add_theme_font_size_override("font_size", 22)
+			colonna.add_child(campo)
+			var errore: Label = Stile.a_capo(Stile.etichetta("", 15, Stile.ACCENTO, 520))
+			colonna.add_child(errore)
+			var collega: Button = Stile.bottone("Collega questo dispositivo", "primario", Vector2(520, 56))
+			collega.pressed.connect(func():
+				collega.disabled = true
+				if await rete.collega_dispositivo(campo.text):
+					_apri_custode()
+				else:
+					errore.text = rete.ultimo_errore
+					collega.disabled = false)
+			colonna.add_child(collega)
 		"nessuno":
 			colonna.add_child(Stile.a_capo(Stile.etichetta("Nessun dispositivo è ancora il Custode. Il Custode è l'unico che può aprire stanze e caricare avventure. Si sceglie una volta sola: fallo dal dispositivo dove tieni i file delle avventure.", 16, Stile.TESTO, 600)))
 			var divento: Button = Stile.bottone("Questo dispositivo diventa il Custode", "primario", Vector2(520, 56))
@@ -303,9 +320,32 @@ func _tasto_chiudi(colonna: VBoxContainer) -> void:
 	colonna.add_child(chiudi)
 
 
+func _pannello_dispositivi() -> void:
+	var colonna: VBoxContainer = _apri_velo("Altri dispositivi")
+	colonna.add_child(Stile.etichetta("Creazione del codice", 16, Stile.TENUE, 400))
+	var questo: Control = _velo
+	var codice: String = await rete.invita_dispositivo()
+	if _velo != questo:
+		return
+	colonna = _apri_velo("Altri dispositivi")
+	if codice.is_empty():
+		colonna.add_child(Stile.a_capo(Stile.etichetta("Non riesco a creare il codice. Hai incollato le regole nuove in Firebase?", 16, Stile.ACCENTO, 600)))
+	else:
+		colonna.add_child(Stile.a_capo(Stile.etichetta("Sull'altro dispositivo (per esempio il Mac) apri il gioco, tocca Biblioteca (Custode) e scrivi questo codice. Vale una volta sola.", 16, Stile.TESTO, 600)))
+		var grande: Label = Stile.titolo("%s %s" % [codice.left(8), codice.right(8)], 40, Stile.ACCENTO, 520)
+		colonna.add_child(grande)
+		colonna.add_child(Stile.a_capo(Stile.etichetta("Poi anche quel dispositivo vede la biblioteca, apre stanze e può fare da postazione per l'IA.", 15, Stile.TENUE, 600)))
+	_tasto_chiudi(colonna)
+
+
 func _pannello_stanze() -> void:
 	var colonna: VBoxContainer = _apri_velo("Le tue stanze")
-	var mie: Array = _mie_stanze()
+	colonna.add_child(Stile.etichetta("Lettura delle stanze", 16, Stile.TENUE, 400))
+	var questo: Control = _velo
+	var mie: Array = await rete.elenco_stanze()
+	if _velo != questo:
+		return
+	colonna = _apri_velo("Le tue stanze")
 	if mie.is_empty():
 		colonna.add_child(Stile.etichetta("Non hai ancora aperto stanze.", 16, Stile.TENUE, 400))
 	for i in range(maxi(0, mie.size() - 5), mie.size()):
@@ -345,6 +385,7 @@ func _mostra_biblioteca() -> void:
 	vista.indietro.connect(_mostra_menu)
 	vista.stanze.connect(_pannello_stanze)
 	vista.impostazioni_ia.connect(_pannello_ia)
+	vista.dispositivi.connect(_pannello_dispositivi)
 	add_child(vista)
 
 
