@@ -23,6 +23,11 @@ var _ultimo_tiro: Dictionary = {}
 var rete: Rete
 var stanza: String = ""
 var _mappe_remote: Dictionary = {}
+var _documenti_remoti: Dictionary = {}
+var ia: CustodeIA
+var _libero: LineEdit
+var _invia: Button
+var _in_attesa_ia: bool = false
 var _salvataggio_in_corso: bool = false
 var _da_salvare: bool = false
 
@@ -79,6 +84,7 @@ func _ready() -> void:
 	var richiesta: String = ""
 	var rete_di_prova: String = ""
 	var stanza_di_prova: String = ""
+	var zip_di_prova: String = ""
 	for argomento in OS.get_cmdline_user_args():
 		if argomento.begins_with("--schermate="):
 			richiesta = argomento.trim_prefix("--schermate=")
@@ -86,6 +92,8 @@ func _ready() -> void:
 			rete_di_prova = argomento.trim_prefix("--rete=")
 		elif argomento.begins_with("--stanza="):
 			stanza_di_prova = argomento.trim_prefix("--stanza=")
+		elif argomento.begins_with("--biblioteca="):
+			zip_di_prova = argomento.trim_prefix("--biblioteca=")
 	if rete_di_prova.is_empty() and OS.has_feature("web"):
 		# Per le prove: ?rete=indirizzo punta il gioco a un finto Firebase.
 		rete_di_prova = str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('rete') || ''", true))
@@ -94,8 +102,13 @@ func _ready() -> void:
 	else:
 		rete = Rete.new({"api_key": "prova", "database_url": rete_di_prova, "auth_url": rete_di_prova + "/v1", "token_url": rete_di_prova + "/v1"})
 	add_child(rete)
+	ia = CustodeIA.new()
+	add_child(ia)
 	_mostra_menu()
-	if not stanza_di_prova.is_empty():
+	_avvia_postazione()
+	if not zip_di_prova.is_empty():
+		_schermate_biblioteca(richiesta, zip_di_prova, rete_di_prova)
+	elif not stanza_di_prova.is_empty():
 		_schermate_stanza(richiesta, stanza_di_prova)
 	elif not richiesta.is_empty():
 		_schermate_di_prova(richiesta)
@@ -122,7 +135,7 @@ func _leggi_json(percorso: String) -> Dictionary:
 
 func _pulisci() -> void:
 	for figlio in get_children():
-		if (figlio is ColorRect and figlio.get_index() == 0) or figlio == rete:
+		if (figlio is ColorRect and figlio.get_index() == 0) or figlio == rete or figlio == ia:
 			continue
 		remove_child(figlio)
 		figlio.queue_free()
@@ -149,7 +162,7 @@ func _mostra_menu() -> void:
 	var online: Button = Stile.bottone("Entra in una stanza online", "normale", Vector2(520, 56))
 	online.pressed.connect(func(): _apri_ingresso(""))
 	colonna.add_child(online)
-	var custode: Button = Stile.bottone("Apri una stanza (Custode)", "normale", Vector2(520, 56))
+	var custode: Button = Stile.bottone("Biblioteca (Custode)", "normale", Vector2(520, 56))
 	custode.pressed.connect(_apri_custode)
 	colonna.add_child(custode)
 	for percorso in _avventure_disponibili():
@@ -241,48 +254,6 @@ func _salva_in_stanza() -> void:
 # --- Custode: aprire le stanze dal gioco ---------------------------------
 
 const MIE_STANZE := "user://stanze.json"
-## Sul web un selettore di file si apre solo se il tocco arriva a un vero
-## elemento della pagina. Percio' sopra il pulsante disegnato dal gioco si
-## posa un campo file invisibile, della stessa misura.
-const POSA_CAMPO := """
-(function (x, y, w, h) {
-	var tela = document.querySelector('canvas');
-	var r = tela.getBoundingClientRect();
-	var campo = document.getElementById('gurps-file');
-	if (!campo) {
-		campo = document.createElement('input');
-		campo.id = 'gurps-file';
-		campo.type = 'file';
-		campo.multiple = true;
-		campo.accept = '.json,.png';
-		campo.style.position = 'fixed';
-		campo.style.opacity = '0';
-		campo.style.zIndex = '10';
-		campo.style.cursor = 'pointer';
-		window.gurpsFile = null;
-		campo.onchange = async function () {
-			var esito = [];
-			for (const f of campo.files) {
-				const u = new Uint8Array(await f.arrayBuffer());
-				let testo = '';
-				for (let k = 0; k < u.length; k += 0x8000) {
-					testo += String.fromCharCode.apply(null, u.subarray(k, k + 0x8000));
-				}
-				esito.push({ nome: f.name, dati: btoa(testo) });
-			}
-			window.gurpsFile = JSON.stringify(esito);
-		};
-		document.body.appendChild(campo);
-	}
-	campo.style.left = (r.left + x * r.width) + 'px';
-	campo.style.top = (r.top + y * r.height) + 'px';
-	campo.style.width = (w * r.width) + 'px';
-	campo.style.height = (h * r.height) + 'px';
-})(%f, %f, %f, %f);
-"""
-const TOGLI_CAMPO := "var c = document.getElementById('gurps-file'); if (c) { c.remove(); } window.gurpsFile = null;"
-
-
 func _mie_stanze() -> Array:
 	var letto: Variant = JSON.parse_string(FileAccess.get_file_as_string(MIE_STANZE)) if FileAccess.file_exists(MIE_STANZE) else null
 	return letto if typeof(letto) == TYPE_ARRAY else []
@@ -295,7 +266,7 @@ func _scrivi_mie_stanze(elenco: Array) -> void:
 
 
 func _apri_custode() -> void:
-	var colonna: VBoxContainer = _apri_velo("Apri una stanza")
+	var colonna: VBoxContainer = _apri_velo("Biblioteca del Custode")
 	if not rete.configurata():
 		colonna.add_child(Stile.a_capo(Stile.etichetta("Il collegamento online non è configurato in questa versione.", 16, Stile.TENUE, 600)))
 		_tasto_chiudi(colonna)
@@ -305,7 +276,7 @@ func _apri_custode() -> void:
 	var ruolo: String = await rete.ruolo_custode()
 	if _velo != questo:
 		return
-	colonna = _apri_velo("Apri una stanza")
+	colonna = _apri_velo("Biblioteca del Custode")
 	match ruolo:
 		"errore":
 			colonna.add_child(Stile.a_capo(Stile.etichetta(rete.ultimo_errore if not rete.ultimo_errore.is_empty() else "Collegamento non riuscito.", 16, Stile.ACCENTO, 600)))
@@ -320,7 +291,9 @@ func _apri_custode() -> void:
 				_apri_custode())
 			colonna.add_child(divento)
 		"io":
-			_pannello_custode(colonna)
+			_chiudi_velo()
+			_mostra_biblioteca()
+			return
 	_tasto_chiudi(colonna)
 
 
@@ -330,24 +303,12 @@ func _tasto_chiudi(colonna: VBoxContainer) -> void:
 	colonna.add_child(chiudi)
 
 
-func _pannello_custode(colonna: VBoxContainer) -> void:
-	colonna.add_child(Stile.a_capo(Stile.etichetta("Scegli l'avventura da caricare nella stanza. Riceverai un codice da dare ai giocatori.", 15, Stile.TENUE, 600)))
-	if OS.has_feature("web"):
-		var scegli: Button = Stile.bottone("Scegli i file: avventura.json e le mappe", "primario", Vector2(520, 52))
-		colonna.add_child(scegli)
-		_attendi_file(scegli)
-	for percorso in _avventure_disponibili():
-		var dati: Dictionary = _leggi_json(percorso)
-		if dati.is_empty():
-			continue
-		var apri: Button = Stile.bottone("Apri con: %s" % dati.get("titolo", percorso), "normale", Vector2(520, 48))
-		var scelto: String = percorso
-		apri.pressed.connect(func(): _apri_stanza_locale(scelto))
-		colonna.add_child(apri)
+func _pannello_stanze() -> void:
+	var colonna: VBoxContainer = _apri_velo("Le tue stanze")
 	var mie: Array = _mie_stanze()
-	if not mie.is_empty():
-		colonna.add_child(Stile.etichetta("LE TUE STANZE", 12, Stile.TENUE, 300))
-	for i in range(maxi(0, mie.size() - 3), mie.size()):
+	if mie.is_empty():
+		colonna.add_child(Stile.etichetta("Non hai ancora aperto stanze.", 16, Stile.TENUE, 400))
+	for i in range(maxi(0, mie.size() - 5), mie.size()):
 		var riga := HBoxContainer.new()
 		riga.add_theme_constant_override("separation", 8)
 		colonna.add_child(riga)
@@ -364,65 +325,33 @@ func _pannello_custode(colonna: VBoxContainer) -> void:
 			elimina.disabled = true
 			await rete.elimina_stanza(codice)
 			_scrivi_mie_stanze(_mie_stanze().filter(func(v): return v["codice"] != codice))
-			_apri_custode())
+			_pannello_stanze())
 		riga.add_child(elimina)
+	_tasto_chiudi(colonna)
 
 
-## Apre una stanza con un'avventura che sta su questo computer.
-func _apri_stanza_locale(percorso: String) -> void:
-	var dati: Dictionary = _leggi_json(percorso)
-	var mappe: Dictionary = {}
-	for id in dati.get("mappe", {}):
-		var file_mappa: String = percorso.get_base_dir().path_join(dati["mappe"][id].get("file", ""))
-		if FileAccess.file_exists(file_mappa):
-			mappe[id] = Marshalls.raw_to_base64(FileAccess.get_file_as_bytes(file_mappa))
-	_crea_stanza(dati, mappe)
+func _mostra_editor(p: Pacchetto) -> void:
+	_pulisci()
+	var editor := EditorAvventura.new(p, rete, amb)
+	editor.chiudi.connect(_mostra_biblioteca)
+	add_child(editor)
 
 
-## Sul web: tiene il campo file sopra il pulsante finche' la finestra e'
-## aperta, e quando arrivano i file apre la stanza.
-func _attendi_file(pulsante: Button) -> void:
-	var questo: Control = _velo
-	var scelti: String = ""
-	JavaScriptBridge.eval(TOGLI_CAMPO, true)
-	while _velo == questo and is_instance_valid(pulsante) and scelti.is_empty():
-		var vista: Vector2 = get_viewport().get_visible_rect().size
-		var r: Rect2 = pulsante.get_global_rect()
-		JavaScriptBridge.eval(POSA_CAMPO % [r.position.x / vista.x, r.position.y / vista.y, r.size.x / vista.x, r.size.y / vista.y], true)
-		await get_tree().create_timer(0.3).timeout
-		var letto: Variant = JavaScriptBridge.eval("window.gurpsFile || ''", true)
-		scelti = str(letto) if letto != null else ""
-	JavaScriptBridge.eval(TOGLI_CAMPO, true)
-	if _velo != questo or scelti.is_empty():
-		return
-	var elenco: Variant = JSON.parse_string(scelti)
-	var dati: Dictionary = {}
-	var immagini: Dictionary = {}
-	for voce in (elenco if typeof(elenco) == TYPE_ARRAY else []):
-		if str(voce["nome"]).to_lower().ends_with(".json"):
-			var letto_json: Variant = JSON.parse_string(Marshalls.base64_to_raw(voce["dati"]).get_string_from_utf8())
-			if typeof(letto_json) == TYPE_DICTIONARY and letto_json.has("luoghi"):
-				dati = letto_json
-		else:
-			immagini[voce["nome"]] = voce["dati"]
-	if dati.is_empty():
-		_esito_stanza("", "Tra i file scelti non c'è un'avventura valida.")
-		return
-	var mappe: Dictionary = {}
-	var mancanti: Array = []
-	for id in dati.get("mappe", {}):
-		var nome_file: String = dati["mappe"][id].get("file", "")
-		if immagini.has(nome_file):
-			mappe[id] = immagini[nome_file]
-		else:
-			mancanti.append(nome_file)
-	_crea_stanza(dati, mappe, mancanti)
+func _mostra_biblioteca() -> void:
+	_pulisci()
+	var vista := BibliotecaVista.new(rete)
+	vista.gioca.connect(func(p: Pacchetto): _crea_stanza(p.avventura, p.mappe_base64(), [], p.documenti_base64()))
+	vista.modifica.connect(_mostra_editor)
+	vista.indietro.connect(_mostra_menu)
+	vista.stanze.connect(_pannello_stanze)
+	vista.impostazioni_ia.connect(_pannello_ia)
+	add_child(vista)
 
 
-func _crea_stanza(dati: Dictionary, mappe: Dictionary, mancanti: Array = []) -> void:
+func _crea_stanza(dati: Dictionary, mappe: Dictionary, mancanti: Array = [], documenti: Dictionary = {}) -> void:
 	var colonna: VBoxContainer = _apri_velo("Apri una stanza")
 	colonna.add_child(Stile.etichetta("Caricamento dell'avventura in corso", 16, Stile.TENUE, 400))
-	var codice: String = await rete.apri_stanza(dati, mappe)
+	var codice: String = await rete.apri_stanza(dati, mappe, documenti)
 	if codice.is_empty():
 		_esito_stanza("", rete.ultimo_errore)
 		return
@@ -490,6 +419,7 @@ func _entra_in_stanza(codice: String, nome: String) -> void:
 	stanza = r["codice"]
 	percorso_avventura = ""
 	_mappe_remote = r["mappe"]
+	_documenti_remoti = r.get("documenti", {})
 	_immagini = {}
 	if r["partita"].has("partita"):
 		_riprendi_da(r["partita"], r["avventura"])
@@ -657,14 +587,18 @@ func _colonna_centro() -> Control:
 	var fondo_riga := HBoxContainer.new()
 	fondo_riga.add_theme_constant_override("separation", 8)
 	colonna.add_child(fondo_riga)
-	var libero := LineEdit.new()
-	libero.placeholder_text = "Testo libero: con il Custode"
-	libero.editable = false
-	libero.custom_minimum_size = Vector2(200, 44)
-	libero.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	libero.add_theme_stylebox_override("read_only", Stile.riquadro(Stile.SCURO, Stile.BORDO))
-	libero.add_theme_color_override("font_placeholder_color", Color(Stile.TENUE, 0.7))
-	fondo_riga.add_child(libero)
+	_libero = LineEdit.new()
+	_libero.custom_minimum_size = Vector2(200, 44)
+	_libero.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_libero.max_length = 300
+	_libero.add_theme_stylebox_override("normal", Stile.riquadro(Stile.SCURO, Stile.BORDO_CHIARO))
+	_libero.add_theme_stylebox_override("read_only", Stile.riquadro(Stile.SCURO, Stile.BORDO))
+	_libero.add_theme_color_override("font_placeholder_color", Color(Stile.TENUE, 0.7))
+	_libero.text_submitted.connect(func(_t): _testo_libero())
+	fondo_riga.add_child(_libero)
+	_invia = Stile.bottone("Fai", "primario", Vector2(70, 44))
+	_invia.pressed.connect(_testo_libero)
+	fondo_riga.add_child(_invia)
 	_altre = Stile.bottone("Altre azioni", "piatto", Vector2(190, 44))
 	_altre.pressed.connect(func(): _pagina_azioni += 1; _aggiorna())
 	fondo_riga.add_child(_altre)
@@ -731,6 +665,7 @@ func _aggiorna() -> void:
 	_aggiorna_mappa()
 	_aggiorna_campo()
 	_aggiorna_azioni()
+	_aggiorna_libero()
 	_aggiorna_scheda()
 	_mostra_pagina()
 	_salva()
@@ -1122,6 +1057,122 @@ func _casella(titolo: String, valore: String, in_evidenza: bool) -> Control:
 	return p
 
 
+# --- Testo libero con il Custode IA ---------------------------------------
+
+## Il campo libero funziona in una stanza (risponde la postazione del Mac)
+## oppure in locale se su questo dispositivo l'IA e' configurata.
+func _ia_disponibile() -> bool:
+	return not stanza.is_empty() or ia.pronta()
+
+
+func _aggiorna_libero() -> void:
+	var libero_ora: bool = scontro == null and partita.finale.is_empty() and partita.in_sospeso.is_empty() and _inv().puo_agire() and not _in_attesa_ia
+	_libero.editable = libero_ora and _ia_disponibile()
+	_invia.disabled = not _libero.editable
+	if _in_attesa_ia:
+		_libero.placeholder_text = "Il Custode sta pensando"
+	elif not _ia_disponibile():
+		_libero.placeholder_text = "Testo libero: serve l'IA (Biblioteca, IA del Mac)"
+	else:
+		_libero.placeholder_text = "Scrivi che cosa fa %s" % _inv().nome
+
+
+func _testo_libero() -> void:
+	var testo: String = _libero.text.strip_edges()
+	if testo.is_empty() or not _libero.editable:
+		return
+	_in_attesa_ia = true
+	_aggiorna_libero()
+	var inv: Investigatore = _inv()
+	var messaggi: Array = CustodeIA.messaggi(partita, inv, testo)
+	var risposta: Dictionary = {}
+	if not stanza.is_empty():
+		var id: String = await rete.invia_richiesta_ia(stanza, messaggi)
+		if not id.is_empty():
+			risposta = await rete.attendi_risposta_ia(stanza, id)
+	else:
+		risposta = await ia.chiedi(messaggi)
+	_in_attesa_ia = false
+	if partita == null:
+		return
+	if risposta.is_empty() or risposta.get("tipo", "") == "errore":
+		_guida.text = str(risposta.get("testo", rete.ultimo_errore if not stanza.is_empty() else ia.ultimo_errore))
+		_aggiorna_libero()
+		return
+	_libero.text = ""
+	_gioca(func(): TestoLibero.applica(partita, inv, testo, risposta, gruppo_unito))
+
+
+func _avvia_postazione() -> void:
+	if not ia.postazione or not rete.configurata():
+		return
+	if await rete.ruolo_custode() == "io":
+		ia.servi(rete)
+
+
+func _pannello_ia(messaggio: String = "") -> void:
+	var colonna: VBoxContainer = _apri_velo("IA del Mac")
+	colonna.add_child(Stile.a_capo(Stile.etichetta("Il Custode IA è un modello che gira con Ollama su questo computer. Interpreta il testo libero dei giocatori; dadi, indizi ed esiti restano al gioco.", 15, Stile.TENUE, 700)))
+	var riga := HBoxContainer.new()
+	riga.add_theme_constant_override("separation", 8)
+	colonna.add_child(riga)
+	riga.add_child(Stile.etichetta("Indirizzo", 14, Stile.TENUE, 90))
+	var indirizzo := LineEdit.new()
+	indirizzo.text = ia.url
+	indirizzo.custom_minimum_size = Vector2(320, 44)
+	indirizzo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	riga.add_child(indirizzo)
+	var cerca: Button = Stile.bottone("Cerca i modelli", "normale", Vector2(170, 44))
+	riga.add_child(cerca)
+	var scelta := OptionButton.new()
+	scelta.custom_minimum_size = Vector2(400, 44)
+	scelta.add_item(ia.modello if not ia.modello.is_empty() else "Nessun modello scelto")
+	colonna.add_child(scelta)
+	var stato: Label = Stile.a_capo(Stile.etichetta(messaggio, 15, Stile.ACCENTO, 700))
+	colonna.add_child(stato)
+	var postazione := CheckButton.new()
+	postazione.text = "Questo computer risponde alle stanze online (tieni la pagina aperta)"
+	postazione.button_pressed = ia.postazione
+	postazione.add_theme_font_size_override("font_size", 15)
+	colonna.add_child(postazione)
+	colonna.add_child(Stile.a_capo(Stile.etichetta("Prima volta su questo Mac: nel Terminale esegui  launchctl setenv OLLAMA_ORIGINS \"https://tannoiser2.github.io\"  poi chiudi e riapri Ollama. Così Ollama accetta le richieste da questa pagina.", 13, Stile.TENUE, 700)))
+	var tasti := HBoxContainer.new()
+	tasti.add_theme_constant_override("separation", 8)
+	colonna.add_child(tasti)
+	var prova: Button = Stile.bottone("Prova", "normale", Vector2(140, 48))
+	tasti.add_child(prova)
+	var salva: Button = Stile.bottone("Salva", "primario", Vector2(140, 48))
+	tasti.add_child(salva)
+	var chiudi: Button = Stile.bottone("Chiudi", "piatto", Vector2(140, 48))
+	chiudi.pressed.connect(_chiudi_velo)
+	tasti.add_child(chiudi)
+	var modelli: Array = []
+	cerca.pressed.connect(func():
+		ia.url = indirizzo.text.strip_edges()
+		stato.text = "Ricerca dei modelli"
+		modelli = await ia.modelli()
+		scelta.clear()
+		for m in modelli:
+			scelta.add_item(m)
+			if m == ia.modello:
+				scelta.select(scelta.item_count - 1)
+		stato.text = "%d modelli trovati." % modelli.size() if not modelli.is_empty() else ia.ultimo_errore)
+	salva.pressed.connect(func():
+		ia.url = indirizzo.text.strip_edges()
+		if not modelli.is_empty() and scelta.selected >= 0:
+			ia.modello = modelli[scelta.selected]
+		var accendi: bool = postazione.button_pressed and not ia.postazione
+		ia.postazione = postazione.button_pressed
+		ia.salva()
+		if accendi:
+			_avvia_postazione()
+		stato.text = "Salvato. Modello: %s." % (ia.modello if not ia.modello.is_empty() else "nessuno"))
+	prova.pressed.connect(func():
+		stato.text = "Domanda di prova al modello, può volerci un minuto"
+		var r: Dictionary = await ia.chiedi([{"role": "system", "content": CustodeIA.ISTRUZIONI}, {"role": "user", "content": "LUOGO: Una stanza vuota.\nAZIONI DISPONIBILI:\n- nessuna\nLUOGHI RAGGIUNGIBILI:\n- nessuno\nRICHIESTA DEL GIOCATORE: Mi guardo intorno."}])
+		stato.text = ("Risposta: " + str(r.get("testo", JSON.stringify(r)))) if not r.is_empty() else ia.ultimo_errore)
+
+
 # --- Gioco ---------------------------------------------------------------
 
 func _vai(id: String) -> void:
@@ -1434,6 +1485,49 @@ func _schermate_stanza(cartella: String, codice: String) -> void:
 	for i in range(30):
 		await get_tree().process_frame
 	await _scatta(cartella, "12_stanza_dopo_una_mossa")
+	get_tree().quit()
+
+
+## Biblioteca, editor e IA contro il finto Firebase (che fa anche da finto Ollama):
+##   godot --path . -- --rete=URL --biblioteca=/percorso/modulo.zip --schermate=/cartella
+func _schermate_biblioteca(cartella: String, percorso_zip: String, base: String) -> void:
+	DirAccess.make_dir_recursive_absolute(cartella)
+	await rete.diventa_custode()
+	var byte: PackedByteArray = FileAccess.get_file_as_bytes(percorso_zip)
+	var faro: Pacchetto = Pacchetto.leggi(byte)
+	await rete.salva_modulo(byte, faro.scheda())
+	var cantina: Pacchetto = Pacchetto.da_avventura(_leggi_json("res://prove/dati/avventura_di_prova.json"), {}, {"id": "la_cantina", "titolo": "La cantina", "descrizione": "Una piccola avventura di prova, scritta per provare il motore.", "giocatori": "1-2", "durata": "15 minuti"})
+	var zip_cantina: PackedByteArray = cantina.scrivi()
+	await rete.salva_modulo(zip_cantina, Pacchetto.leggi(zip_cantina).scheda())
+	_mostra_biblioteca()
+	for i in range(60):
+		await get_tree().process_frame
+	await _scatta(cartella, "20_biblioteca")
+	_mostra_editor(faro)
+	var editor: EditorAvventura = get_children().filter(func(n): return n is EditorAvventura)[0]
+	await _scatta(cartella, "21_editor_panoramica")
+	for passo in [["luoghi", "studio", "22_editor_luogo"], ["indizi", "spine_sul_corpo", "23_editor_indizio"], ["azioni", "esamina_corpo", "24_editor_azione"], ["collegamenti", "", "25_editor_collegamenti"], ["immagini", "immagini/mappa_isola.png", "26_editor_immagini"], ["controllo", "", "27_editor_controllo"]]:
+		editor._sezione = passo[0]
+		editor._scelto = passo[1]
+		editor._disegna()
+		await _scatta(cartella, passo[2])
+	_mostra_biblioteca()
+	ia.url = base
+	_pannello_ia("")
+	await _scatta(cartella, "28_ia")
+	_chiudi_velo()
+	ia.modello = "gemma-finto:latest"
+	ia.postazione = true
+	ia.servi(rete)
+	await _crea_stanza(faro.avventura, faro.mappe_base64(), [], faro.documenti_base64())
+	var codice: String = _mie_stanze().back()["codice"]
+	await _entra_in_stanza(codice, "Custode")
+	_libero.text = "telefono alla guardia costiera"
+	await _testo_libero()
+	await _scatta(cartella, "29_testo_libero")
+	_libero.text = "guardo bene il fondo della barca"
+	await _testo_libero()
+	await _scatta(cartella, "30_testo_libero_prova")
 	get_tree().quit()
 
 

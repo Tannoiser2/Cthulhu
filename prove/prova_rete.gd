@@ -76,9 +76,37 @@ func _esegui() -> void:
 	uguale(entrato.get("avventura", {}).get("id", ""), "prova", "riceve l'avventura caricata dal gioco")
 	uguale(ospite.uid != rete.uid, true, "l'ospite ha un'identita' diversa")
 	uguale(await ospite.ruolo_custode(), "altro", "per l'ospite il Custode e' un altro")
+	var nuovo2: String = await rete.apri_stanza(prova, {})
+	await ospite.entra(nuovo2, "Ospite")
 	uguale(await rete.chiudi_stanza(nuovo), true, "stanza chiusa")
 	uguale(await rete.elimina_stanza(nuovo), true, "stanza eliminata")
 	uguale((await rete.leggi("stanze/" + nuovo))["ok"], false, "la stanza eliminata non c'e' piu'")
+	# Biblioteca: salva uno zip, lo elenca senza scaricarlo, lo ricarica.
+	var zip_prova: PackedByteArray = Pacchetto.da_avventura(prova, {}, {"id": "La Cantina!", "titolo": "La cantina", "descrizione": "Prova"}).scrivi()
+	var id_modulo: String = await rete.salva_modulo(zip_prova, Pacchetto.leggi(zip_prova).scheda())
+	uguale(id_modulo, "la_cantina_", "l'id diventa una chiave valida")
+	var indice: Dictionary = await rete.elenco_biblioteca()
+	uguale(indice.has(id_modulo), true, "il modulo e' nell'elenco")
+	uguale(indice.get(id_modulo, {}).get("luoghi", 0), 3, "l'elenco ha la scheda, non lo zip")
+	uguale(indice.get(id_modulo, {}).has("avventura"), false, "l'elenco non contiene l'avventura")
+	var ricaricato: Pacchetto = Pacchetto.leggi(await rete.carica_modulo(id_modulo))
+	uguale(ricaricato.titolo(), "La cantina (avventura di prova, originale)", "il modulo si ricarica intero")
+	# IA attraverso la stanza: il giocatore chiede, la postazione risponde.
+	var ia := CustodeIA.new()
+	ia.url = base
+	ia.modello = "gemma-finto:latest"
+	root.add_child(ia)
+	uguale(await ia.modelli(), ["gemma-finto:latest"], "elenco dei modelli di Ollama")
+	var id_r: String = await ospite.invia_richiesta_ia(nuovo2, [{"role": "user", "content": "RICHIESTA DEL GIOCATORE: telefono alla polizia"}])
+	uguale(id_r.is_empty(), false, "richiesta lasciata nella stanza")
+	var coda: Array = await rete.richieste_ia()
+	uguale(coda.size(), 1, "la postazione vede la richiesta")
+	var risposta: Dictionary = await ia.chiedi(coda[0]["messaggi"])
+	await rete.rispondi_ia(coda[0]["stanza"], coda[0]["id"], risposta)
+	var arrivata: Dictionary = await ospite.attendi_risposta_ia(nuovo2, id_r, 10.0)
+	uguale(arrivata.get("tipo", ""), "impossibile", "il giocatore riceve la risposta")
+	uguale((await rete.richieste_ia()).size(), 0, "la richiesta servita sparisce dalla coda")
+	uguale(await rete.elimina_modulo(id_modulo), true, "modulo eliminato")
 	var codici: Dictionary = {}
 	for i in range(200):
 		codici[Rete.nuovo_codice()] = true

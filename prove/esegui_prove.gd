@@ -22,6 +22,8 @@ func _init() -> void:
 	_prove_controllo()
 	_prove_scontro()
 	_prove_branco()
+	_prove_pacchetto()
+	_prove_testo_libero()
 	print("\nProve eseguite: %d, fallite: %d" % [_fatte, _fallite])
 	quit(1 if _fallite > 0 else 0)
 
@@ -601,3 +603,60 @@ func _prove_branco() -> void:
 	p.applica([{"azzera_orologio": "cosa"}])
 	uguale(p.orologi["cosa"], 0, "un orologio si puo' azzerare")
 	uguale(d.coda_vuota(), true, "_prove_branco: tutti i dadi preparati sono stati usati")
+
+
+func _prove_pacchetto() -> void:
+	var im := Image.create(8, 6, false, Image.FORMAT_RGB8)
+	im.fill(Color(0.2, 0.4, 0.6))
+	var avventura: Dictionary = _avventura()
+	avventura["mappe"] = {"pianta": {"file": "immagini/pianta.png", "zone": []}}
+	var p: Pacchetto = Pacchetto.da_avventura(avventura, {"immagini/pianta.png": im.save_png_to_buffer()}, {"id": "prova", "titolo": "Prova", "descrizione": "Breve"})
+	var byte: PackedByteArray = p.scrivi()
+	uguale(byte.size() > 100, true, "lo zip e' stato scritto")
+	var letto: Pacchetto = Pacchetto.leggi(byte)
+	uguale(letto.valido(), true, "lo zip si rilegge")
+	uguale(letto.titolo(), avventura["titolo"], "il titolo segue l'avventura")
+	uguale(letto.manifesto.get("descrizione", ""), "Breve", "la scheda resta")
+	uguale(letto.avventura["luoghi"].size(), avventura["luoghi"].size(), "l'avventura resta intera")
+	uguale(letto.immagine("immagini/pianta.png").get_size(), Vector2(8, 6), "l'immagine si rilegge")
+	uguale(letto.mappe_base64().has("pianta"), true, "mappe in base64 per la stanza")
+	uguale(letto.scheda()["luoghi"], 3, "la scheda conta i luoghi")
+	uguale(Pacchetto.leggi("non sono uno zip".to_utf8_buffer()).valido(), false, "un file qualsiasi viene rifiutato")
+	uguale(Partita.controlla(letto.avventura).size(), 0, "l'avventura dello zip e' coerente")
+
+
+func _prove_testo_libero() -> void:
+	var d := Dadi.new(1)
+	var ada: Investigatore = _inv({"nome": "Ada"})
+	var p: Partita = Partita.nuova(_avventura(), _amb, [ada], d)
+	p.muovi(ada, "cucina")
+	# Azione prevista detta con altre parole.
+	var r: Dictionary = TestoLibero.applica(p, ada, "sfoglio il quaderno sul tavolo", {"tipo": "azione", "id": "leggi_diario"})
+	uguale(r["tipo"], "azione", "l'IA sceglie un'azione prevista")
+	uguale(p.indizi.has("diario"), true, "l'azione prevista da' il suo indizio")
+	# Un'azione che non e' disponibile non passa.
+	r = TestoLibero.applica(p, ada, "apro la cassaforte", {"tipo": "azione", "id": "inesistente", "testo": "Non trovi nessuna cassaforte."})
+	uguale(r["tipo"], "solo_testo", "un'azione inventata dall'IA non ha effetti")
+	# Movimento.
+	r = TestoLibero.applica(p, ada, "torno fuori", {"tipo": "movimento", "verso": "cortile"})
+	uguale(p.luogo_di(ada), "cortile", "l'IA puo' spostare in un luogo raggiungibile")
+	r = TestoLibero.applica(p, ada, "salto in cantina", {"tipo": "movimento", "verso": "cantina"})
+	uguale(p.luogo_di(ada), "cortile", "ma non in un luogo non collegato")
+	# Azione libera con prova: Individuare 25 (base), 12 riesce.
+	var minuti_prima: int = p.minuti
+	d.prepara([2, 1])
+	r = TestoLibero.applica(p, ada, "guardo le stelle", {"tipo": "libera", "testo": "Alzi gli occhi.", "prova": {"abilita": "individuare", "difficolta": "normale"}, "successo": "Vedi l'Orsa.", "fallimento": "Nuvole.", "minuti": 7})
+	uguale(p.diario.any(func(v): return v["testo"] == "Vedi l'Orsa."), true, "prova riuscita: esito di successo")
+	uguale(p.diario.any(func(v): return v["testo"] == "Nuvole."), false, "e non quello di fallimento")
+	uguale(p.minuti - minuti_prima, 7, "l'azione libera fa passare il tempo")
+	uguale(TestoLibero.abilita_valida(ada, "Volare"), "INT", "abilita' inventata: si tira INT")
+	uguale(TestoLibero.abilita_valida(ada, "schivare"), "Schivare", "abilita' scritta in minuscolo")
+	var indizi_prima: int = p.indizi.size()
+	TestoLibero.applica(p, ada, "cerco indizi", {"tipo": "libera", "testo": "Cerchi.", "indizio": "peli", "fatto": "botola_aperta"})
+	uguale(p.indizi.size(), indizi_prima, "l'IA non puo' regalare indizi")
+	uguale(p.fatti.has("botola_aperta"), false, "ne' cambiare i fatti")
+	uguale(d.coda_vuota(), true, "_prove_testo_libero: tutti i dadi preparati sono stati usati")
+	var msg: Array = CustodeIA.messaggi(p, ada, "mi guardo intorno")
+	uguale(msg.size(), 2, "messaggi per il modello: istruzioni e scena")
+	uguale(str(msg[1]["content"]).contains("RICHIESTA DEL GIOCATORE: mi guardo intorno"), true, "la richiesta e' nel messaggio")
+	uguale(str(msg[1]["content"]).contains("Graffi sulla botola"), false, "gli indizi non trovati non sono nel messaggio")

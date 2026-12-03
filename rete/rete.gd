@@ -99,7 +99,8 @@ func entra(codice: String, nome: String) -> Dictionary:
 		return {"ok": false}
 	var partita: Variant = JSON.parse_string(str(dati["partita"])) if dati.has("partita") else null
 	return {"ok": true, "codice": codice, "titolo": dati.get("titolo", ""), "avventura": avventura,
-		"mappe": dati.get("mappe", {}), "partita": partita if typeof(partita) == TYPE_DICTIONARY else {}}
+		"mappe": dati.get("mappe", {}), "documenti": dati.get("documenti", {}),
+		"partita": partita if typeof(partita) == TYPE_DICTIONARY else {}}
 
 
 # --- Custode: il dispositivo che apre le stanze ---------------------------
@@ -128,19 +129,118 @@ func diventa_custode() -> bool:
 
 ## Apre una stanza con l'avventura e le mappe (id della mappa -> PNG in
 ## base64) e restituisce il suo codice, oppure una stringa vuota.
-func apri_stanza(avventura: Dictionary, mappe: Dictionary) -> String:
+func apri_stanza(avventura: Dictionary, mappe: Dictionary, documenti: Dictionary = {}) -> String:
 	if not await accedi():
 		return ""
 	var codice: String = nuovo_codice()
 	var r: Dictionary = await scrivi("stanze/%s" % codice, {
 		"aperta": true, "creata": int(Time.get_unix_time_from_system()),
-		"titolo": avventura.get("titolo", ""), "avventura": JSON.stringify(avventura), "mappe": mappe,
+		"titolo": avventura.get("titolo", ""), "avventura": JSON.stringify(avventura), "mappe": mappe, "documenti": documenti,
 		"membri": {uid: {"nome": "Custode"}},
 	})
 	if not r["ok"]:
 		ultimo_errore = "La stanza non si è aperta (%d)." % r["codice"]
 		return ""
 	return codice
+
+
+# --- Biblioteca dei moduli: solo il Custode la legge e la scrive ----------
+
+## Schede dei moduli, per id. Piccole: niente file, solo la miniatura.
+func elenco_biblioteca() -> Dictionary:
+	if not await accedi():
+		return {}
+	var r: Dictionary = await _dati("biblioteca/indice", HTTPClient.METHOD_GET, null)
+	if r["codice"] != 200:
+		ultimo_errore = "La biblioteca non risponde (%d)." % r["codice"]
+		return {}
+	return r["dati"] if typeof(r["dati"]) == TYPE_DICTIONARY else {}
+
+
+func carica_modulo(id: String) -> PackedByteArray:
+	if not await accedi():
+		return PackedByteArray()
+	var r: Dictionary = await _dati("biblioteca/file/%s" % id, HTTPClient.METHOD_GET, null)
+	if not r["ok"] or typeof(r["dati"]) != TYPE_STRING:
+		ultimo_errore = "Modulo non trovato nella biblioteca."
+		return PackedByteArray()
+	return Marshalls.base64_to_raw(r["dati"])
+
+
+## Salva lo zip e la sua scheda. L'id diventa una chiave valida per Firebase.
+func salva_modulo(byte: PackedByteArray, scheda: Dictionary) -> String:
+	if not await accedi():
+		return ""
+	var id: String = chiave_valida(str(scheda.get("id", "")))
+	if id.is_empty():
+		id = "modulo_%d" % Time.get_unix_time_from_system()
+	var r: Dictionary = await scrivi("biblioteca/file/%s" % id, Marshalls.raw_to_base64(byte))
+	if not r["ok"]:
+		ultimo_errore = "Il modulo non si è salvato (%d)." % r["codice"]
+		return ""
+	var s: Dictionary = scheda.duplicate()
+	s["id"] = id
+	s["dimensione"] = byte.size()
+	r = await scrivi("biblioteca/indice/%s" % id, s)
+	return id if r["ok"] else ""
+
+
+func elimina_modulo(id: String) -> bool:
+	var a: Dictionary = await _dati("biblioteca/indice/%s" % id, HTTPClient.METHOD_DELETE, null)
+	var b: Dictionary = await _dati("biblioteca/file/%s" % id, HTTPClient.METHOD_DELETE, null)
+	return a["codice"] == 200 and b["codice"] == 200
+
+
+# --- Custode IA: richieste e risposte attraverso la stanza ---------------
+
+## Il giocatore lascia la richiesta nella stanza; la postazione del Custode
+## risponde. Restituisce l'id della richiesta, o "".
+func invia_richiesta_ia(codice: String, messaggi: Array) -> String:
+	var id: String = "r%d_%s" % [Time.get_unix_time_from_system(), nuovo_codice().left(4)]
+	var r: Dictionary = await scrivi("stanze/%s/ia/richieste/%s" % [codice, id], {"da": uid, "messaggi": JSON.stringify(messaggi)})
+	return id if r["ok"] else ""
+
+
+## Aspetta la risposta fino a "secondi"; {} se non arriva.
+func attendi_risposta_ia(codice: String, id: String, secondi: float = 240.0) -> Dictionary:
+	var inizio: float = Time.get_unix_time_from_system()
+	while Time.get_unix_time_from_system() - inizio < secondi:
+		var r: Dictionary = await leggi("stanze/%s/ia/risposte/%s" % [codice, id])
+		if r["ok"]:
+			var oggetto: Variant = JSON.parse_string(str(r["dati"]))
+			return oggetto if typeof(oggetto) == TYPE_DICTIONARY else {}
+		await get_tree().create_timer(1.5).timeout
+	ultimo_errore = "Il Custode sul Mac non ha risposto. La postazione IA è accesa?"
+	return {}
+
+
+## Per la postazione: tutte le richieste in attesa nelle stanze.
+func richieste_ia() -> Array:
+	var elenco: Array = []
+	var stanze_r: Dictionary = await _dati("stanze", HTTPClient.METHOD_GET, null, "&shallow=true")
+	if not stanze_r["ok"] or typeof(stanze_r["dati"]) != TYPE_DICTIONARY:
+		return elenco
+	for codice in stanze_r["dati"]:
+		var r: Dictionary = await leggi("stanze/%s/ia/richieste" % codice)
+		if not r["ok"] or typeof(r["dati"]) != TYPE_DICTIONARY:
+			continue
+		for id in r["dati"]:
+			var messaggi: Variant = JSON.parse_string(str(r["dati"][id].get("messaggi", "")))
+			if typeof(messaggi) == TYPE_ARRAY:
+				elenco.append({"stanza": codice, "id": id, "messaggi": messaggi})
+	return elenco
+
+
+func rispondi_ia(codice: String, id: String, risposta: Dictionary) -> void:
+	await scrivi("stanze/%s/ia/risposte/%s" % [codice, id], JSON.stringify(risposta))
+	await _dati("stanze/%s/ia/richieste/%s" % [codice, id], HTTPClient.METHOD_DELETE, null)
+
+
+static func chiave_valida(testo: String) -> String:
+	var esito: String = ""
+	for c in testo.to_lower():
+		esito += c if (c >= "a" and c <= "z") or (c >= "0" and c <= "9") or c == "_" or c == "-" else "_"
+	return esito.left(60)
 
 
 func chiudi_stanza(codice: String, aperta: bool = false) -> bool:
@@ -177,11 +277,11 @@ func scrivi(percorso: String, valore: Variant) -> Dictionary:
 	return await _dati(percorso, HTTPClient.METHOD_PUT, valore)
 
 
-func _dati(percorso: String, metodo: int, valore: Variant) -> Dictionary:
-	var r: Dictionary = await _richiesta(_indirizzo(percorso), metodo, valore)
+func _dati(percorso: String, metodo: int, valore: Variant, parametri: String = "") -> Dictionary:
+	var r: Dictionary = await _richiesta(_indirizzo(percorso) + parametri, metodo, valore)
 	# Gettone scaduto: si rinnova e si riprova una volta.
 	if r["codice"] == 401 and not _rinnovo.is_empty() and await _rinnova():
-		r = await _richiesta(_indirizzo(percorso), metodo, valore)
+		r = await _richiesta(_indirizzo(percorso) + parametri, metodo, valore)
 	return r
 
 
