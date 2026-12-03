@@ -62,7 +62,7 @@ func _ready() -> void:
 	var mie: Button = Stile.bottone("Le tue stanze", "normale", Vector2(180, 48))
 	mie.pressed.connect(func(): stanze.emit())
 	piede.add_child(mie)
-	var ia: Button = Stile.bottone("IA del Mac", "normale", Vector2(160, 48))
+	var ia: Button = Stile.bottone("Custode IA", "normale", Vector2(160, 48))
 	ia.pressed.connect(func(): impostazioni_ia.emit())
 	piede.add_child(ia)
 	var altri: Button = Stile.bottone("Altri dispositivi", "normale", Vector2(180, 48))

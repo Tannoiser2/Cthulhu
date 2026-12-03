@@ -1,6 +1,8 @@
 class_name CustodeIA
 extends Node
-## Il Custode IA: un modello locale servito da Ollama sul Mac.
+## Il Custode IA: un modello locale servito da Ollama sul Mac, oppure un
+## servizio online (Google Gemini, o uno compatibile con OpenAI come
+## OpenRouter) con la chiave dell'utente, salvata solo su questo dispositivo.
 ## Riceve lo stato della scena e la frase del giocatore, risponde con un
 ## oggetto JSON che TestoLibero applica alla partita.
 
@@ -17,6 +19,14 @@ Regole ferree:
 - Non rivelare nulla che l'investigatore non sappia gia'. Non nominare le azioni disponibili che il giocatore non ha chiesto.
 - Scrivi in italiano, frasi brevi e atmosferiche, al massimo tre frasi per campo, al presente."""
 
+const SERVIZI := {
+	"ollama": {"nome": "Ollama su questo computer", "url": "http://localhost:11434"},
+	"gemini": {"nome": "Google Gemini (online)", "url": "https://generativelanguage.googleapis.com/v1beta"},
+	"openai": {"nome": "OpenRouter, OpenAI o compatibili (online)", "url": "https://openrouter.ai/api/v1"},
+}
+
+var servizio: String = "ollama"
+var chiave: String = ""
 var url: String = "http://localhost:11434"
 var modello: String = ""
 var postazione: bool = false
@@ -32,6 +42,10 @@ func carica() -> void:
 	var letto: Variant = JSON.parse_string(FileAccess.get_file_as_string(IMPOSTAZIONI)) if FileAccess.file_exists(IMPOSTAZIONI) else null
 	if typeof(letto) == TYPE_DICTIONARY:
 		url = str(letto.get("url", url))
+		servizio = str(letto.get("servizio", servizio))
+		chiave = str(letto.get("chiave", chiave))
+		if not SERVIZI.has(servizio):
+			servizio = "ollama"
 		modello = str(letto.get("modello", modello))
 		postazione = bool(letto.get("postazione", postazione))
 
@@ -39,22 +53,66 @@ func carica() -> void:
 func salva() -> void:
 	var f := FileAccess.open(IMPOSTAZIONI, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"url": url, "modello": modello, "postazione": postazione}))
+		f.store_string(JSON.stringify({"servizio": servizio, "url": url, "chiave": chiave, "modello": modello, "postazione": postazione}))
 
 
 func pronta() -> bool:
-	return not modello.is_empty()
+	return not modello.is_empty() and (servizio == "ollama" or not chiave.is_empty())
 
 
-## Modelli installati in Ollama, o [] se Ollama non risponde.
+func online() -> bool:
+	return servizio != "ollama"
+
+
+func _base() -> String:
+	return url.strip_edges().trim_suffix("/")
+
+
+func _intestazioni() -> PackedStringArray:
+	var h := PackedStringArray(["Content-Type: application/json"])
+	match servizio:
+		"gemini":
+			h.append("x-goog-api-key: " + chiave.strip_edges())
+		"openai":
+			h.append("Authorization: Bearer " + chiave.strip_edges())
+			h.append("X-Title: GURPS")
+	return h
+
+
+## Il messaggio d'errore che il servizio ha messo nella risposta, se c'e'.
+func _spiega(r: Dictionary) -> String:
+	if typeof(r["dati"]) == TYPE_DICTIONARY and typeof(r["dati"].get("error")) == TYPE_DICTIONARY:
+		return " " + str(r["dati"]["error"].get("message", ""))
+	if typeof(r["dati"]) == TYPE_DICTIONARY and typeof(r["dati"].get("error")) == TYPE_STRING:
+		return " " + str(r["dati"]["error"])
+	return ""
+
+
+## Modelli disponibili, o [] se il servizio non risponde.
 func modelli() -> Array:
-	var r: Dictionary = await _richiesta(url.trim_suffix("/") + "/api/tags", HTTPClient.METHOD_GET, null, 10.0)
+	if online() and chiave.strip_edges().is_empty():
+		ultimo_errore = "Scrivi la chiave API del servizio."
+		return []
+	var indirizzo: String = {"ollama": "/api/tags", "gemini": "/models?pageSize=200", "openai": "/models"}[servizio]
+	var r: Dictionary = await _richiesta(_base() + indirizzo, HTTPClient.METHOD_GET, null, 20.0)
 	if not r["ok"] or typeof(r["dati"]) != TYPE_DICTIONARY:
-		ultimo_errore = "Ollama non risponde su %s. È aperto? È consentito questo sito (OLLAMA_ORIGINS)?" % url
+		if servizio == "ollama":
+			ultimo_errore = "Ollama non risponde su %s. È aperto con il permesso per questa pagina? Su Safari non funziona: usa Chrome." % url
+		else:
+			ultimo_errore = "Il servizio non risponde (%d). Controlla la chiave.%s" % [r["codice"], _spiega(r)]
 		return []
 	var nomi: Array = []
-	for m in r["dati"].get("models", []):
-		nomi.append(str(m.get("name", "")))
+	match servizio:
+		"ollama":
+			for m in r["dati"].get("models", []):
+				nomi.append(str(m.get("name", "")))
+		"gemini":
+			for m in r["dati"].get("models", []):
+				if "generateContent" in m.get("supportedGenerationMethods", []):
+					nomi.append(str(m.get("name", "")).trim_prefix("models/"))
+		"openai":
+			for m in r["dati"].get("data", []):
+				nomi.append(str(m.get("id", "")))
 	nomi.sort()
 	return nomi
 
@@ -106,13 +164,39 @@ func chiedi(msg: Array) -> Dictionary:
 	if not pronta():
 		ultimo_errore = "Nessun modello scelto per l'IA."
 		return {}
-	var corpo := {"model": modello, "messages": msg, "stream": false, "format": "json",
-		"options": {"temperature": 0.5, "num_ctx": 8192}}
-	var r: Dictionary = await _richiesta(url.trim_suffix("/") + "/api/chat", HTTPClient.METHOD_POST, corpo, 240.0)
+	var r: Dictionary
+	match servizio:
+		"gemini":
+			var sistema: String = ""
+			var contenuti: Array = []
+			for m in msg:
+				if m["role"] == "system":
+					sistema += str(m["content"])
+				else:
+					contenuti.append({"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": str(m["content"])}]})
+			var corpo_g := {"contents": contenuti, "generationConfig": {"temperature": 0.5, "responseMimeType": "application/json"}}
+			if not sistema.is_empty():
+				corpo_g["systemInstruction"] = {"parts": [{"text": sistema}]}
+			r = await _richiesta("%s/models/%s:generateContent" % [_base(), modello], HTTPClient.METHOD_POST, corpo_g, 90.0)
+		"openai":
+			r = await _richiesta(_base() + "/chat/completions", HTTPClient.METHOD_POST, {"model": modello, "messages": msg, "temperature": 0.5, "response_format": {"type": "json_object"}}, 90.0)
+		_:
+			r = await _richiesta(_base() + "/api/chat", HTTPClient.METHOD_POST, {"model": modello, "messages": msg, "stream": false, "format": "json",
+				"options": {"temperature": 0.5, "num_ctx": 8192}}, 240.0)
 	if not r["ok"] or typeof(r["dati"]) != TYPE_DICTIONARY:
-		ultimo_errore = "Il modello non ha risposto (%d)." % r["codice"]
+		ultimo_errore = "Il modello non ha risposto (%d).%s" % [r["codice"], _spiega(r)]
 		return {}
-	var contenuto: String = str(r["dati"].get("message", {}).get("content", ""))
+	var contenuto: String = ""
+	match servizio:
+		"gemini":
+			for c in r["dati"].get("candidates", []):
+				for parte in c.get("content", {}).get("parts", []):
+					contenuto += str(parte.get("text", ""))
+		"openai":
+			for c in r["dati"].get("choices", []):
+				contenuto += str(c.get("message", {}).get("content", ""))
+		_:
+			contenuto = str(r["dati"].get("message", {}).get("content", ""))
 	var oggetto: Variant = JSON.parse_string(contenuto)
 	if typeof(oggetto) != TYPE_DICTIONARY:
 		# Alcuni modelli circondano il JSON di altro testo: si prende la parte tra graffe.
@@ -148,7 +232,7 @@ func _richiesta(indirizzo: String, metodo: int, corpo: Variant, attesa: float) -
 	http.accept_gzip = false
 	add_child(http)
 	var testo: String = "" if metodo == HTTPClient.METHOD_GET else JSON.stringify(corpo)
-	if http.request(indirizzo, ["Content-Type: application/json"], metodo, testo) != OK:
+	if http.request(indirizzo, _intestazioni(), metodo, testo) != OK:
 		http.queue_free()
 		return {"ok": false, "codice": 0, "dati": null}
 	var esito: Array = await http.request_completed

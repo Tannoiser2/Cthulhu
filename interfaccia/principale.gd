@@ -1114,7 +1114,7 @@ func _aggiorna_libero() -> void:
 	if _in_attesa_ia:
 		_libero.placeholder_text = "Il Custode sta pensando"
 	elif not _ia_disponibile():
-		_libero.placeholder_text = "Testo libero: serve l'IA (Biblioteca, IA del Mac)"
+		_libero.placeholder_text = "Testo libero: serve il Custode IA (Biblioteca, Custode IA)"
 	else:
 		_libero.placeholder_text = "Scrivi che cosa fa %s" % _inv().nome
 
@@ -1135,13 +1135,13 @@ func _testo_libero() -> void:
 		risposta = await ia.chiedi(messaggi)
 		errore = ia.ultimo_errore
 	elif not stanza.is_empty():
-		_avviso("Domanda inviata al Mac del Custode, attendi la risposta")
+		_avviso("Domanda inviata alla postazione del Custode, attendi la risposta")
 		var id: String = await rete.invia_richiesta_ia(stanza, messaggi)
 		if id.is_empty():
 			errore = "Non riesco a mandare la domanda al Custode (%s)." % rete.ultimo_errore
 		else:
 			risposta = await rete.attendi_risposta_ia(stanza, id, 90.0)
-			errore = "Il Mac del Custode non ha risposto: sul Mac, in Chrome, apri IA del Mac e accendi \"Questo computer risponde alle stanze online\"."
+			errore = "Il Custode IA non ha risposto. Configura un servizio in Biblioteca, Custode IA (anche online, senza Mac), oppure accendi la postazione sul Mac."
 	_in_attesa_ia = false
 	if partita == null:
 		return
@@ -1174,8 +1174,15 @@ func _avvia_postazione() -> void:
 
 
 func _pannello_ia(messaggio: String = "") -> void:
-	var colonna: VBoxContainer = _apri_velo("IA del Mac")
-	colonna.add_child(Stile.a_capo(Stile.etichetta("Il Custode IA è un modello che gira con Ollama su questo computer. Interpreta il testo libero dei giocatori; dadi, indizi ed esiti restano al gioco.", 15, Stile.TENUE, 700)))
+	var colonna: VBoxContainer = _apri_velo("Custode IA")
+	colonna.add_child(Stile.a_capo(Stile.etichetta("Il Custode IA interpreta il testo libero dei giocatori; dadi, indizi ed esiti restano al gioco. Può girare con Ollama su questo computer oppure con un servizio online e la tua chiave API, salvata solo su questo dispositivo.", 15, Stile.TENUE, 700)))
+	var servizio := OptionButton.new()
+	servizio.custom_minimum_size = Vector2(400, 44)
+	var chiavi: Array = CustodeIA.SERVIZI.keys()
+	for k in chiavi:
+		servizio.add_item(CustodeIA.SERVIZI[k]["nome"])
+	servizio.select(chiavi.find(ia.servizio))
+	colonna.add_child(servizio)
 	var riga := HBoxContainer.new()
 	riga.add_theme_constant_override("separation", 8)
 	colonna.add_child(riga)
@@ -1185,8 +1192,19 @@ func _pannello_ia(messaggio: String = "") -> void:
 	indirizzo.custom_minimum_size = Vector2(320, 44)
 	indirizzo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	riga.add_child(indirizzo)
+	var riga_chiave := HBoxContainer.new()
+	riga_chiave.add_theme_constant_override("separation", 8)
+	colonna.add_child(riga_chiave)
+	riga_chiave.add_child(Stile.etichetta("Chiave API", 14, Stile.TENUE, 90))
+	var chiave := LineEdit.new()
+	chiave.text = ia.chiave
+	chiave.secret = true
+	chiave.placeholder_text = "Incolla qui la chiave"
+	chiave.custom_minimum_size = Vector2(320, 44)
+	chiave.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	riga_chiave.add_child(chiave)
 	var cerca: Button = Stile.bottone("Cerca i modelli", "normale", Vector2(170, 44))
-	riga.add_child(cerca)
+	riga_chiave.add_child(cerca)
 	var scelta := OptionButton.new()
 	scelta.custom_minimum_size = Vector2(400, 44)
 	scelta.add_item(ia.modello if not ia.modello.is_empty() else "Nessun modello scelto")
@@ -1196,11 +1214,12 @@ func _pannello_ia(messaggio: String = "") -> void:
 	var stato: Label = Stile.a_capo(Stile.etichetta(messaggio, 15, Stile.ACCENTO, 700))
 	colonna.add_child(stato)
 	var postazione := CheckButton.new()
-	postazione.text = "Questo computer risponde alle stanze online (tieni la pagina aperta)"
+	postazione.text = "Questo dispositivo risponde anche ai giocatori delle stanze (tieni la pagina aperta)"
 	postazione.button_pressed = ia.postazione
 	postazione.add_theme_font_size_override("font_size", 15)
 	colonna.add_child(postazione)
-	colonna.add_child(Stile.a_capo(Stile.etichetta("Usa Chrome: Safari non lascia parlare la pagina con Ollama. Ollama va avviato col permesso per questa pagina: nel Terminale  OLLAMA_ORIGINS=\"https://tannoiser2.github.io\" ollama serve", 13, Stile.TENUE, 700)))
+	var aiuto: Label = Stile.a_capo(Stile.etichetta("", 13, Stile.TENUE, 700))
+	colonna.add_child(aiuto)
 	var tasti := HBoxContainer.new()
 	tasti.add_theme_constant_override("separation", 8)
 	colonna.add_child(tasti)
@@ -1211,24 +1230,55 @@ func _pannello_ia(messaggio: String = "") -> void:
 	var chiudi: Button = Stile.bottone("Chiudi", "piatto", Vector2(140, 48))
 	chiudi.pressed.connect(_chiudi_velo)
 	tasti.add_child(chiudi)
+	var mostra := func():
+		var k: String = chiavi[servizio.selected]
+		riga_chiave.get_child(0).visible = k != "ollama"
+		chiave.visible = k != "ollama"
+		match k:
+			"ollama":
+				aiuto.text = "Usa Chrome: Safari non lascia parlare la pagina con Ollama. Avvia Ollama col permesso per questa pagina (file Avvia Ollama per GURPS, oppure nel Terminale  OLLAMA_ORIGINS=\"https://tannoiser2.github.io\" ollama serve)."
+			"gemini":
+				aiuto.text = "Crea la chiave gratuita su aistudio.google.com (Get API key). Modello consigliato: uno Flash. Funziona da qualsiasi browser, anche su iPad."
+			"openai":
+				aiuto.text = "OpenRouter: chiave su openrouter.ai, indirizzo https://openrouter.ai/api/v1. OpenAI: indirizzo https://api.openai.com/v1. Con un modello economico costa pochi centesimi a serata."
 	# Il modello si legge dalla tendina: le funzioni anonime di GDScript
-	# copiano le variabili locali, quindi una lista riassegnata qui non
-	# sarebbe vista dagli altri pulsanti.
+	# copiano le variabili locali, quindi una lista riassegnata non sarebbe
+	# vista dagli altri pulsanti.
 	var prendi := func():
+		var k: String = chiavi[servizio.selected]
+		if k != ia.servizio:
+			ia.modello = ""
+		ia.servizio = k
 		ia.url = indirizzo.text.strip_edges()
+		ia.chiave = chiave.text.strip_edges()
 		if scelta.selected >= 0 and scelta.get_item_metadata(scelta.selected) != null:
 			ia.modello = str(scelta.get_item_metadata(scelta.selected))
+	servizio.item_selected.connect(func(_i):
+		indirizzo.text = CustodeIA.SERVIZI[chiavi[servizio.selected]]["url"]
+		scelta.clear()
+		scelta.add_item("Tocca Cerca i modelli")
+		stato.text = ""
+		mostra.call())
+	mostra.call()
 	cerca.pressed.connect(func():
+		var k: String = chiavi[servizio.selected]
+		ia.servizio = k
 		ia.url = indirizzo.text.strip_edges()
+		ia.chiave = chiave.text.strip_edges()
 		stato.text = "Ricerca dei modelli"
 		var modelli: Array = await ia.modelli()
 		scelta.clear()
+		var preferito: int = -1
 		for m in modelli:
 			scelta.add_item(m)
 			scelta.set_item_metadata(scelta.item_count - 1, m)
 			if m == ia.modello:
-				scelta.select(scelta.item_count - 1)
-		stato.text = "%d modelli trovati." % modelli.size() if not modelli.is_empty() else ia.ultimo_errore)
+				preferito = scelta.item_count - 1
+			elif preferito < 0 and k == "gemini" and m.contains("flash") and not m.contains("lite") and not m.contains("preview") and not m.contains("image") and not m.contains("tts"):
+				preferito = scelta.item_count - 1
+		if preferito >= 0:
+			scelta.select(preferito)
+		stato.text = "%d modelli trovati. Scegline uno e tocca Salva." % modelli.size() if not modelli.is_empty() else ia.ultimo_errore)
 	salva.pressed.connect(func():
 		prendi.call()
 		var accendi: bool = postazione.button_pressed and not ia.postazione
@@ -1589,6 +1639,13 @@ func _schermate_biblioteca(cartella: String, percorso_zip: String, base: String)
 	ia.url = base
 	_pannello_ia("")
 	await _scatta(cartella, "28_ia")
+	ia.servizio = "gemini"
+	ia.chiave = "finta"
+	ia.modello = "gemini-finto-flash"
+	_pannello_ia("")
+	await _scatta(cartella, "28b_ia_gemini")
+	ia.servizio = "ollama"
+	ia.chiave = ""
 	_chiudi_velo()
 	ia.modello = "gemma-finto:latest"
 	ia.postazione = true

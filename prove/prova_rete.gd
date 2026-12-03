@@ -106,6 +106,20 @@ func _esegui() -> void:
 	var arrivata: Dictionary = await ospite.attendi_risposta_ia(nuovo2, id_r, 10.0)
 	uguale(arrivata.get("tipo", ""), "impossibile", "il giocatore riceve la risposta")
 	uguale((await rete.richieste_ia()).size(), 0, "la richiesta servita sparisce dalla coda")
+	# Servizi online finti: Gemini e compatibile OpenAI.
+	var online := CustodeIA.new()
+	online.url = base
+	online.servizio = "gemini"
+	root.add_child(online)
+	uguale(await online.modelli(), [], "senza chiave non si cercano i modelli")
+	online.chiave = "finta"
+	uguale(await online.modelli(), ["gemini-finto-flash"], "Gemini: solo i modelli che generano testo")
+	online.modello = "gemini-finto-flash"
+	uguale((await online.chiedi([{"role": "system", "content": "x"}, {"role": "user", "content": "RICHIESTA DEL GIOCATORE: telefono"}])).get("tipo", ""), "impossibile", "Gemini risponde col JSON del Custode")
+	online.servizio = "openai"
+	uguale(await online.modelli(), ["finto/modello-economico"], "OpenAI compatibile: elenco dei modelli")
+	online.modello = "finto/modello-economico"
+	uguale((await online.chiedi([{"role": "user", "content": "RICHIESTA DEL GIOCATORE: telefono"}])).get("tipo", ""), "impossibile", "OpenAI compatibile risponde")
 	uguale(await rete.elimina_modulo(id_modulo), true, "modulo eliminato")
 	var codici: Dictionary = {}
 	for i in range(200):
