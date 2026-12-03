@@ -18,6 +18,10 @@ var _zoom: float = 1.0
 var _tocchi: Dictionary = {}
 var _trascinato: float = 0.0
 var _da_adattare: bool = true
+## Le mappe di citta' fitte di luoghi riempiono la vista invece di starci
+## intere: si parte ingranditi sul luogo dove si e', e si sposta col dito.
+var riempi: bool = false
+var _centro_qui: Vector2 = Vector2(-1, -1)
 
 
 func _init() -> void:
@@ -54,9 +58,12 @@ func mostra(immagine: Texture2D, segnaposti: Array, pedine: Array, etichette: St
 			_contenuto.remove_child(figlio)
 			figlio.queue_free()
 	var centri: Dictionary = {}
+	_centro_qui = Vector2(-1, -1)
 	for s in segnaposti:
 		var centro: Vector2 = Vector2(s["pos"]) * _dimensione
 		centri[s["id"]] = centro
+		if s["stato"] == "qui":
+			_centro_qui = centro
 		_fissa(_segnaposto(s, centro), centro)
 		_fissa(_etichetta(s, centro, etichette), centro)
 	var contati: Dictionary = {}
@@ -71,7 +78,18 @@ func mostra(immagine: Texture2D, segnaposti: Array, pedine: Array, etichette: St
 		_fissa(_pedina(p, centri[p["luogo"]] + scarto), centri[p["luogo"]])
 	if _da_adattare:
 		_adatta()
+	elif riempi and _centro_qui.x >= 0:
+		# Se il luogo dove si e' arrivati e' fuori dalla vista, la mappa ci va.
+		var sullo_schermo: Vector2 = _contenuto.position + _centro_qui * _zoom
+		if not Rect2(Vector2(30, 30), size - Vector2(60, 60)).has_point(sullo_schermo):
+			_centra(_centro_qui)
 	_riscala()
+
+
+func _centra(punto: Vector2) -> void:
+	_contenuto.position = size * 0.5 - punto * _zoom
+	_contenuto.position.x = clampf(_contenuto.position.x, minf(0.0, size.x - _dimensione.x * _zoom), maxf(0.0, size.x - _dimensione.x * _zoom))
+	_contenuto.position.y = clampf(_contenuto.position.y, minf(0.0, size.y - _dimensione.y * _zoom), maxf(0.0, size.y - _dimensione.y * _zoom))
 
 
 ## Aggiunge un elemento ricordando il suo centro e lo scarto da esso.
@@ -157,9 +175,15 @@ func _adatta() -> void:
 	if size.x <= 0 or size.y <= 0:
 		return
 	_da_adattare = false
-	_zoom = minf(size.x / _dimensione.x, size.y / _dimensione.y)
-	_contenuto.scale = Vector2(_zoom, _zoom)
-	_contenuto.position = (size - _dimensione * _zoom) * 0.5
+	if riempi:
+		_zoom = maxf(size.x / _dimensione.x, size.y / _dimensione.y)
+		_contenuto.scale = Vector2(_zoom, _zoom)
+		# Riempiendo, la mappa non lascia bordi vuoti.
+		_centra(_centro_qui if _centro_qui.x >= 0 else _dimensione * 0.5)
+	else:
+		_zoom = minf(size.x / _dimensione.x, size.y / _dimensione.y)
+		_contenuto.scale = Vector2(_zoom, _zoom)
+		_contenuto.position = (size - _dimensione * _zoom) * 0.5
 	_riscala()
 
 

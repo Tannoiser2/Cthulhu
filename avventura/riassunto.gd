@@ -22,7 +22,11 @@ static func di(partita: Partita) -> String:
 		if not nome_luogo.is_empty() and not luoghi.has(nome_luogo):
 			luoghi.append(nome_luogo)
 	var dove: String = (" Siete a: %s." % ", ".join(luoghi)) if not luoghi.is_empty() else ""
-	parti.append("Giorno %d, ore %s.%s" % [giorno, partita.ora(), dove])
+	var data: String = partita.data_testo()
+	if data.is_empty():
+		parti.append("Giorno %d, ore %s.%s" % [giorno, partita.ora(), dove])
+	else:
+		parti.append("%s, ore %s.%s" % [data.left(1).to_upper() + data.substr(1), partita.ora(), dove])
 	# Gli ultimi passi del racconto.
 	var ultime: Array = []
 	for i in range(partita.diario.size() - 1, -1, -1):

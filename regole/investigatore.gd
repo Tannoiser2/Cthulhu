@@ -56,6 +56,8 @@ var letture: Dictionary = {}
 var creato: bool = false
 var id: String = ""
 var archivio: String = ""
+## Memoria delle campagne: id -> {"capitoli": [...], "fatti": [...], "taccuino": {id: {titolo, testo}}}.
+var campagne: Dictionary = {}
 var risposte_round: int = 0
 var in_copertura: bool = false
 var salta_prossimo_attacco: bool = false
@@ -104,6 +106,7 @@ static func crea(dati: Dictionary, ambientazione: Ambientazione = null) -> Inves
 	inv.creato = bool(dati.get("creato", false))
 	inv.id = str(dati.get("id", ""))
 	inv.archivio = str(dati.get("archivio", ""))
+	inv.campagne = dati.get("campagne", {}).duplicate(true)
 	return inv
 
 
@@ -228,7 +231,7 @@ func in_dizionario() -> Dictionary:
 		"eta": eta, "trascorsi": trascorsi, "denaro": denaro,
 		"follia_fino": follia_fino, "episodi_miti": episodi_miti, "calma_fino": calma_fino, "cure": cure,
 		"incantesimi": incantesimi, "incantesimi_provati": incantesimi_provati, "credente": credente, "letture": letture,
-		"creato": creato, "id": id, "archivio": archivio,
+		"creato": creato, "id": id, "archivio": archivio, "campagne": campagne,
 	}
 
 

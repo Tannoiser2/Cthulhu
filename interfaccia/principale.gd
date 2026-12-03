@@ -76,6 +76,7 @@ func _ready() -> void:
 	var zip_di_prova: String = ""
 	var creazione_di_prova: bool = false
 	var sviluppo_di_prova: String = ""
+	var londra_di_prova: String = ""
 	for argomento in OS.get_cmdline_user_args():
 		if argomento.begins_with("--schermate="):
 			richiesta = argomento.trim_prefix("--schermate=")
@@ -87,6 +88,8 @@ func _ready() -> void:
 			zip_di_prova = argomento.trim_prefix("--biblioteca=")
 		elif argomento == "--creazione":
 			creazione_di_prova = true
+		elif argomento.begins_with("--londra="):
+			londra_di_prova = argomento.trim_prefix("--londra=")
 		elif argomento.begins_with("--sviluppo="):
 			sviluppo_di_prova = argomento.trim_prefix("--sviluppo=")
 	if rete_di_prova.is_empty() and OS.has_feature("web"):
@@ -104,6 +107,8 @@ func _ready() -> void:
 	_sincronizza(false)
 	if creazione_di_prova:
 		_schermate_creazione(richiesta)
+	elif not londra_di_prova.is_empty():
+		_schermate_londra(richiesta, londra_di_prova)
 	elif not sviluppo_di_prova.is_empty():
 		_schermate_sviluppo(richiesta, sviluppo_di_prova)
 	elif not zip_di_prova.is_empty():
@@ -830,7 +835,8 @@ func _aggiorna() -> void:
 	var inv: Investigatore = _inv()
 	var qui: Dictionary = partita.luogo(partita.luogo_di(inv))
 	_luogo.text = "Luogo: %s" % qui.get("nome", "")
-	_ora.text = "Ore %s" % partita.ora()
+	var data: String = partita.data_testo()
+	_ora.text = "%s, ore %s" % [data.left(1).to_upper() + data.substr(1), partita.ora()] if not data.is_empty() else "Ore %s" % partita.ora()
 	_titolo.text = "Scontro, round %d" % scontro.numero_round if scontro != null else qui.get("nome", "")
 	_unito.text = "Il gruppo si muove insieme" if gruppo_unito else "Si muove solo chi agisce"
 	_unito.visible = partita.gruppo.size() > 1
@@ -896,6 +902,12 @@ func _apri_documento(id: String = "") -> void:
 	add_child(visore)
 
 
+func _chiudi_visore() -> void:
+	for figlio in get_children():
+		if figlio is VisoreDocumento:
+			figlio.queue_free()
+
+
 func _aggiorna_mappa() -> void:
 	var inv: Investigatore = _inv()
 	var qui: String = partita.luogo_di(inv)
@@ -942,6 +954,7 @@ func _aggiorna_mappa() -> void:
 		var membro: Investigatore = partita.gruppo[i]
 		if not membro.morto:
 			pedine.append({"sigla": _sigla(membro.nome), "colore": Stile.PEDINE[i % Stile.PEDINE.size()], "luogo": partita.luogo_di(membro)})
+	_mappa.riempi = bool(scelta.get("riempi", false))
 	_mappa.mostra(immagine, segnaposti, pedine, scelta.get("etichette", "sotto"), partita.nebbie(id_mappa))
 
 
@@ -1563,9 +1576,11 @@ func _gioca(mossa: Callable) -> void:
 	_nuova_pagina(prima)
 	_aggiorna()
 	# Un documento appena trovato si apre subito, come un foglio messo in mano.
+	# Se ne arrivano piu' d'uno insieme, si apre il primo: gli altri si sfogliano.
 	for i in range(prima, partita.diario.size()):
 		if partita.diario[i]["tipo"] == "documento":
 			_apri_documento(str(partita.diario[i].get("documento", "")))
+			break
 
 
 func _combatti(scelta: Dictionary) -> void:
@@ -2233,6 +2248,36 @@ func _schermate_sviluppo(cartella: String, percorso_zip: String) -> void:
 	for i in range(30):
 		await get_tree().process_frame
 	await _scatta(cartella, "69_partite_online")
+	get_tree().quit()
+
+
+## Il primo capitolo dell'Orient Express, a salti nel calendario.
+func _schermate_londra(cartella: String, percorso_zip: String) -> void:
+	DirAccess.make_dir_recursive_absolute(cartella)
+	await rete.diventa_custode()
+	var oe: Pacchetto = Pacchetto.leggi(FileAccess.get_file_as_bytes(percorso_zip))
+	await _crea_stanza(oe.avventura, oe.mappe_base64(), [], oe.documenti_base64())
+	var codice: String = _mie_stanze().back()["codice"]
+	_chiudi_velo()
+	await _entra_in_stanza(codice, "Stefano")
+	await _scatta(cartella, "70_londra_inizio")
+	_gioca(func(): partita.esegui("parla_smith", _inv()))
+	await _scatta(cartella, "71_londra_documento")
+	_chiudi_visore()
+	_gioca(func(): partita.esegui("vai_conferenza", _inv()))
+	await _scatta(cartella, "72_conferenza")
+	_gioca(func(): partita.esegui("aspetta_sabato", _inv()))
+	_chiudi_visore()
+	await _scatta(cartella, "73_sabato")
+	_gioca(func(): partita.esegui("aspetta_sera", _inv()))
+	_chiudi_visore()
+	for inv in partita.gruppo:
+		partita.posizioni[inv.nome] = "cheapside"
+	partita.visitati["cheapside"] = true
+	_gioca(func(): partita.applica([{"testo": partita.luogo("cheapside")["descrizione"]}]))
+	await _scatta(cartella, "74_cheapside")
+	_gioca(func(): partita.esegui("ascolta_smith", _inv()))
+	await _scatta(cartella, "75_appunti_beddows")
 	get_tree().quit()
 
 

@@ -34,6 +34,7 @@ func _init() -> void:
 	_prove_nebbia()
 	_prove_schedario()
 	_prove_riassunto()
+	_prove_calendario_e_campagna()
 	print("\nProve eseguite: %d, fallite: %d" % [_fatte, _fallite])
 	quit(1 if _fallite > 0 else 0)
 
@@ -1095,3 +1096,53 @@ func _prove_riassunto() -> void:
 	uguale(t.contains("Ada: %d Punti Ferita su %d" % [a.pf, a.pf_max]), true, "come stanno")
 	p.applica([{"finale": "fuga"}], a)
 	uguale(Riassunto.di(p), "", "a partita finita non serve")
+
+
+func _prove_calendario_e_campagna() -> void:
+	uguale(Calendario.testo("1923-01-01"), "lunedì 1 gennaio 1923", "il 1 gennaio 1923 era lunedi'")
+	uguale(Calendario.testo("1923-01-01", 5), "sabato 6 gennaio 1923", "sabato 6")
+	uguale(Calendario.testo("1923-02-27", 2), "giovedì 1 marzo 1923", "il 1923 non e' bisestile")
+	uguale(Calendario.testo("1924-02-28", 1), "venerdì 29 febbraio 1924", "il 1924 si'")
+	uguale(Calendario.testo("1893-03-10"), "venerdì 10 marzo 1893", "anche prima del 1970")
+	var av: Dictionary = _avventura()
+	av["inizio"]["data"] = "1923-01-01"
+	av["inizio"]["ora"] = "22:00"
+	av["campagna"] = {"id": "oe", "capitolo": "Londra", "ricorda": {"fatti": ["smith_incontrato"], "indizi": ["graffi"]}}
+	av["azioni"].append({"id": "chiedi_al_giornale", "luogo": "", "etichetta": "Chiedi", "minuti": 10, "una_al_giorno": true, "esiti": {"sempre": [{"fatto": "chiesto"}]}})
+	var a: Investigatore = _inv({"nome": "Ada"})
+	var p: Partita = Partita.nuova(av, _amb, [a], Dadi.new(1))
+	uguale([p.giorno(), p.data_testo()], [1, "lunedì 1 gennaio 1923"], "primo giorno")
+	p.avanza_tempo(150)
+	uguale([p.giorno(), p.ora(), p.data_testo()], [2, "00:30", "martedì 2 gennaio 1923"], "a mezzanotte cambia la data")
+	uguale(p.valuta({"giorno_settimana": ["martedì"]}), true, "condizione sul giorno della settimana")
+	uguale(p.valuta({"dopo": [2, "00:00"]}) and p.valuta({"prima": [3, "19:00"]}), true, "condizioni dopo e prima")
+	p.applica([{"aspetta_fino": [3, "19:30"]}], a)
+	uguale([p.giorno(), p.ora()], [3, "19:30"], "si aspetta fino a mercoledi' sera")
+	p.applica([{"aspetta_fino": [2, "10:00"]}], a)
+	uguale(p.ora(), "19:30", "aspettare un momento passato non fa tornare indietro")
+	# L'avventura di prova manda la cosa all'attacco dopo un po': qui non serve.
+	p.scontro_richiesto = ""
+	var conta: Callable = func(): return p.azioni_disponibili(a).filter(func(x): return x["id"] == "chiedi_al_giornale").size()
+	uguale(conta.call(), 1, "azione una al giorno disponibile")
+	p.esegui("chiedi_al_giornale", a)
+	uguale(conta.call(), 0, "fatta oggi")
+	p.applica([{"aspetta_fino": [4, "09:00"]}], a)
+	p.scontro_richiesto = ""
+	uguale(conta.call(), 1, "il giorno dopo si puo' rifare")
+	# Memoria di campagna: il capitolo dopo riparte da qui.
+	p.fatti["smith_incontrato"] = true
+	p.fatti["dettaglio"] = true
+	p.indizi["graffi"] = {"chi": "Ada", "minuti": 5}
+	p.indizi["peli"] = {"chi": "Ada", "minuti": 5}
+	p.applica([{"finale": "fuga"}], a)
+	var m: Dictionary = a.campagne["oe"]
+	uguale([m["capitoli"], m["fatti"], m["taccuino"].keys()], [["Londra"], ["smith_incontrato"], ["graffi"]], "si ricordano solo i fatti e gli indizi scelti")
+	var dopo: Investigatore = Investigatore.da_dizionario(a.in_dizionario(), _amb)
+	var av2: Dictionary = _avventura()
+	av2["campagna"] = {"id": "oe", "capitolo": "Parigi"}
+	av2["indizi"].erase("graffi")
+	var p2: Partita = Partita.nuova(av2, _amb, [dopo], Dadi.new(1))
+	uguale(p2.fatti.has("smith_incontrato") and not p2.fatti.has("dettaglio"), true, "a Parigi si sa di aver incontrato Smith")
+	uguale(p2.indizi.has("graffi") and p2.avventura["indizi"]["graffi"]["titolo"] != "", true, "e il taccuino del capitolo prima e' tra gli indizi")
+	var p3: Partita = Partita.nuova(_avventura(), _amb, [Investigatore.da_dizionario(a.in_dizionario(), _amb)], Dadi.new(1))
+	uguale(p3.fatti.has("smith_incontrato"), false, "un'avventura fuori campagna non ne sa niente")

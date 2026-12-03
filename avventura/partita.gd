@@ -48,11 +48,41 @@ static func nuova(dati_avventura: Dictionary, amb: Ambientazione, investigatori:
 		p._resto_orologi[id] = 0
 	if inizio.has("testo"):
 		p._scrivi("narrazione", inizio["testo"])
+	p._ricorda_campagna()
 	p._controlla_eventi(null)
 	return p
 
 
 # --- Lettura dello stato -------------------------------------------------
+
+## Minuti dalla mezzanotte del primo giorno.
+func _assoluti() -> int:
+	var parti: PackedStringArray = str(avventura.get("inizio", {}).get("ora", "00:00")).split(":")
+	return int(parti[0]) * 60 + (int(parti[1]) if parti.size() > 1 else 0) + minuti
+
+
+## Un momento [giorno, "hh:mm"] in minuti dalla mezzanotte del primo giorno.
+static func _momento(m: Array) -> int:
+	var parti: PackedStringArray = str(m[1] if m.size() > 1 else "00:00").split(":")
+	return (int(m[0]) - 1) * 1440 + int(parti[0]) * 60 + (int(parti[1]) if parti.size() > 1 else 0)
+
+
+## Il giorno dell'avventura, contando da 1.
+func giorno() -> int:
+	return 1 + _assoluti() / 1440
+
+
+## 0 = lunedi'. Senza una data d'inizio l'avventura comincia di lunedi'.
+func giorno_settimana() -> int:
+	var data: String = str(avventura.get("inizio", {}).get("data", ""))
+	return (Calendario.giorno_settimana(data) + giorno() - 1) % 7 if not data.is_empty() else (giorno() - 1) % 7
+
+
+## "lunedì 1 gennaio 1923", o "" se l'avventura non ha una data.
+func data_testo() -> String:
+	var data: String = str(avventura.get("inizio", {}).get("data", ""))
+	return Calendario.testo(data, giorno() - 1) if not data.is_empty() else ""
+
 
 func ora() -> String:
 	var parti: PackedStringArray = str(avventura.get("inizio", {}).get("ora", "00:00")).split(":")
@@ -131,7 +161,10 @@ func azioni_disponibili(inv: Investigatore) -> Array:
 	for a in avventura.get("azioni", []):
 		if a.get("luogo", "") != "" and a["luogo"] != luogo_di(inv):
 			continue
-		if a.get("una_volta", true) and azioni_fatte.has(a["id"]):
+		if a.get("una_al_giorno", false):
+			if int(azioni_fatte.get(a["id"], 0)) == giorno():
+				continue
+		elif a.get("una_volta", true) and azioni_fatte.has(a["id"]):
 			continue
 		if not valuta(a.get("condizione", {}), inv):
 			continue
@@ -147,6 +180,8 @@ func azioni_disponibili(inv: Investigatore) -> Array:
 ## {"minuti_almeno": n}, {"orologio": [id, n]}, {"oggetto": nome},
 ## {"professione": nome}, {"abilita_almeno": [abilita, valore]},
 ## {"qualcuno_in": [luoghi]}, {"tutti_in": [luoghi]}, {"qualcuno_attivo": [luoghi]},
+## {"giorno": n}, {"giorno_almeno": n} (il primo giorno e' 1), {"dopo": [giorno, "hh:mm"]},
+## {"prima": [giorno, "hh:mm"]}, {"giorno_settimana": ["domenica", ...]},
 ## {"non": c}, {"tutti": [c...]}, {"uno": [c...]}. Vuota = sempre vera.
 func valuta(c: Dictionary, inv: Investigatore = null) -> bool:
 	if c.is_empty():
@@ -171,6 +206,16 @@ func valuta(c: Dictionary, inv: Investigatore = null) -> bool:
 		return visitati.has(c["visitato"])
 	if c.has("minuti_almeno"):
 		return minuti >= int(c["minuti_almeno"])
+	if c.has("giorno"):
+		return giorno() == int(c["giorno"])
+	if c.has("giorno_almeno"):
+		return giorno() >= int(c["giorno_almeno"])
+	if c.has("dopo"):
+		return _assoluti() >= _momento(c["dopo"])
+	if c.has("prima"):
+		return _assoluti() < _momento(c["prima"])
+	if c.has("giorno_settimana"):
+		return Calendario.GIORNI[giorno_settimana()] in c["giorno_settimana"]
 	if c.has("orologio"):
 		return orologi.get(c["orologio"][0], 0) >= int(c["orologio"][1])
 	if c.has("luogo"):
@@ -382,7 +427,7 @@ func migliore_abilita(inv: Investigatore, ammesse: Array) -> String:
 ## Applica gli esiti dell'azione. I gradi sono cumulativi: un successo Estremo
 ## rivela anche cio' che rivelano il Normale e l'Arduo.
 func _concludi(azione: Dictionary, inv: Investigatore, prova: Dictionary, grado: int) -> void:
-	azioni_fatte[azione["id"]] = true
+	azioni_fatte[azione["id"]] = giorno() if azione.get("una_al_giorno", false) else true
 	var esiti: Dictionary = azione.get("esiti", {})
 	var riuscito: bool = prova.is_empty() or prova["riuscito"]
 	applica(esiti.get("sempre", []), inv)
@@ -410,7 +455,8 @@ func _concludi(azione: Dictionary, inv: Investigatore, prova: Dictionary, grado:
 ## {"sanita": "1/1D4", "chi": "presenti"|"attivo"|"tutti"}, {"orologio": [id, n]},
 ## {"tempo": minuti}, {"sposta": luogo}, {"danno": "1D6"}, {"scontro": id},
 ## {"fortuna_gruppo": {"successo": [...], "fallimento": [...]}}, {"finale": id},
-## {"svela": zona_di_nebbia}, {"copri": zona_di_nebbia}.
+## {"svela": zona_di_nebbia}, {"copri": zona_di_nebbia},
+## {"aspetta_fino": [giorno, "hh:mm"]} (il tempo passa fino a quel momento).
 ## Ogni effetto puo' avere "se": condizione.
 func applica(effetti: Array, inv: Investigatore = null) -> void:
 	for e in effetti:
@@ -430,6 +476,10 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 			fatti[e["fatto"]] = true
 		if e.has("togli_fatto"):
 			fatti.erase(e["togli_fatto"])
+		if e.has("aspetta_fino"):
+			var fino: int = _momento(e["aspetta_fino"])
+			if fino > _assoluti():
+				avanza_tempo(fino - _assoluti(), inv)
 		if e.has("svela"):
 			fatti["nebbia_svelata:" + str(e["svela"])] = true
 			fatti.erase("nebbia_coperta:" + str(e["svela"]))
@@ -549,6 +599,59 @@ func _chiudi(id: String) -> void:
 	_fase_di_sviluppo()
 
 
+# --- Memoria di campagna --------------------------------------------------------
+
+## Un capitolo di campagna ({"campagna": {"id", "capitolo", "ricorda": {"fatti": [...], "indizi": [...]}}})
+## riparte da quello che gli investigatori hanno vissuto nei capitoli prima:
+## i fatti decisivi e il taccuino degli indizi.
+func _ricorda_campagna() -> void:
+	var c: Dictionary = avventura.get("campagna", {})
+	if c.is_empty():
+		return
+	var id: String = str(c.get("id", ""))
+	for inv in gruppo:
+		var memoria: Dictionary = inv.campagne.get(id, {})
+		for f in memoria.get("fatti", []):
+			fatti[f] = true
+		for id_indizio in memoria.get("taccuino", {}):
+			if not indizi.has(id_indizio):
+				var voce: Dictionary = memoria["taccuino"][id_indizio]
+				if not avventura.get("indizi", {}).has(id_indizio):
+					if not avventura.has("indizi"):
+						avventura["indizi"] = {}
+					avventura["indizi"][id_indizio] = {"titolo": voce.get("titolo", id_indizio), "testo": voce.get("testo", "")}
+				indizi[id_indizio] = {"chi": voce.get("chi", ""), "minuti": -1, "campagna": true}
+
+
+## A fine capitolo ogni investigatore si porta dietro quello che va ricordato.
+func _memoria_campagna(inv: Investigatore) -> void:
+	var c: Dictionary = avventura.get("campagna", {})
+	if c.is_empty():
+		return
+	var id: String = str(c.get("id", ""))
+	var memoria: Dictionary = inv.campagne.get(id, {}).duplicate(true)
+	var capitoli: Array = memoria.get("capitoli", [])
+	var capitolo: String = str(c.get("capitolo", avventura.get("titolo", "")))
+	if not capitoli.has(capitolo):
+		capitoli.append(capitolo)
+	memoria["capitoli"] = capitoli
+	var ricorda: Dictionary = c.get("ricorda", {})
+	var noti: Array = memoria.get("fatti", [])
+	for f in ricorda.get("fatti", []):
+		if fatti.has(f) and not noti.has(f):
+			noti.append(f)
+	memoria["fatti"] = noti
+	var taccuino: Dictionary = memoria.get("taccuino", {})
+	var da_ricordare: Array = ricorda.get("indizi", indizi.keys())
+	for id_indizio in indizi:
+		if da_ricordare.has(id_indizio) and not taccuino.has(id_indizio):
+			var d: Dictionary = avventura.get("indizi", {}).get(id_indizio, {})
+			taccuino[id_indizio] = {"titolo": d.get("titolo", id_indizio), "testo": d.get("testo", ""), "capitolo": capitolo, "chi": indizi[id_indizio].get("chi", "")}
+	memoria["taccuino"] = taccuino
+	memoria["ultimo"] = {"capitolo": capitolo, "finale": finale, "data": data_testo()}
+	inv.campagne[id] = memoria
+
+
 # --- Fase di sviluppo -----------------------------------------------------------
 
 ## Dopo il finale: ricompense di Sanita' del modulo, prove d'esperienza,
@@ -556,6 +659,7 @@ func _chiudi(id: String) -> void:
 func _fase_di_sviluppo() -> void:
 	var libero: bool = avventura.get("tempo_libero", true)
 	for inv in gruppo:
+		_memoria_campagna(inv)
 		if inv.morto:
 			_scrivi("sviluppo", "%s non ce l'ha fatta." % inv.nome, {"chi": inv.nome})
 			continue
