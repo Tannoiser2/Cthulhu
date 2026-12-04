@@ -378,6 +378,90 @@ func assegna(abilita: String, di: int, interesse: bool) -> int:
 	return nuovo - attuale
 
 
+# --- Distribuzione a caso ------------------------------------------------------
+
+## Le abilita' piu' utili a un investigatore: tra gli interessi, a caso, le si
+## preferisce alle altre.
+const UTILI := ["Individuare", "Ascoltare", "Biblioteconomia", "Psicologia", "Schivare", "Combattere (Rissa)",
+	"Armi da Fuoco (Pistola)", "Persuadere", "Primo Soccorso", "Furtività", "Storia", "Occultismo", "Guidare Auto", "Nuotare", "Scalare"]
+
+
+## Riempie le scelte libere della professione e distribuisce a caso tutti i
+## punti di professione: due o tre abilita' forti, le altre a scendere, il
+## Valore di Credito dentro i limiti della professione.
+func distribuisci_professione() -> void:
+	if professione.is_empty():
+		return
+	var posti: Array = professioni()[professione].get("abilita", [])
+	for i in range(posti.size()):
+		for j in range(scelte[i].size()):
+			if str(scelte[i][j]).is_empty():
+				var opzioni: Array = opzioni_posto(posti[i]).filter(func(x): return not abilita_professione().has(x) and x != "Miti di Cthulhu")
+				if not opzioni.is_empty():
+					scelte[i][j] = opzioni[dadi.d(opzioni.size()) - 1]
+	var limiti: Array = professioni()[professione].get("credito", [0, 99])
+	punti_professione = {}
+	# Il Valore di Credito: fra il minimo e la meta' della forbice della professione.
+	var lo: int = int(limiti[0])
+	var hi: int = lo + maxi(0, (int(limiti[1]) - lo) / 2)
+	punti_professione["Valore di Credito"] = lo
+	assegna("Valore di Credito", (lo + dadi.d(hi - lo + 1) - 1) - valore("Valore di Credito"), false)
+	var abilita: Array = abilita_professione().filter(func(x): return x != "Valore di Credito")
+	_distribuisci(abilita, punti_professione, totale_professione(), false)
+
+
+## Distribuisce a caso i punti degli interessi personali su cinque o sei
+## abilita', meta' prese fra le piu' utili.
+func distribuisci_interessi() -> void:
+	punti_interesse = {}
+	var tutte: Array = tutte_le_abilita().filter(func(a): return a != "Miti di Cthulhu" and a != "Valore di Credito")
+	var utili: Array = UTILI.filter(func(a): return tutte.has(a))
+	var scelte_qui: Array = []
+	var quante: int = 5 + dadi.d(2) - 1
+	while scelte_qui.size() < quante and not tutte.is_empty():
+		var da: Array = utili if scelte_qui.size() < quante / 2 + 1 and not utili.is_empty() else tutte
+		var a: String = da[dadi.d(da.size()) - 1]
+		if not scelte_qui.has(a) and valore(a) < 80:
+			scelte_qui.append(a)
+		utili.erase(a)
+		if da == tutte and scelte_qui.has(a):
+			tutte.erase(a)
+	_distribuisci(scelte_qui, punti_interesse, totale_interesse(), true)
+
+
+## Pesi decrescenti: le prime abilita' dell'elenco mescolato ricevono di
+## piu'. I punti si danno a blocchi di 5, finche' non finiscono.
+func _distribuisci(abilita: Array, punti: Dictionary, totale: int, interesse: bool) -> void:
+	if abilita.is_empty():
+		return
+	var mescolate: Array = abilita.duplicate()
+	for i in range(mescolate.size() - 1, 0, -1):
+		var k: int = dadi.d(i + 1) - 1
+		var t: Variant = mescolate[i]
+		mescolate[i] = mescolate[k]
+		mescolate[k] = t
+	# Prima fino a 75 (abilita' forti ma non tutte al massimo), poi, se avanzano
+	# punti, fino al limite delle regole.
+	for soglia in [75, 99]:
+		var pesi: Array = []
+		for i in range(mescolate.size()):
+			pesi.append(maxi(1, 6 - i))
+		var giri: int = 0
+		while totale - spesi(punti) > 0 and giri < 2000 and not pesi.all(func(w): return w == 0):
+			giri += 1
+			var somma: int = 0
+			for w in pesi:
+				somma += w
+			var tiro: int = dadi.d(somma)
+			var i: int = 0
+			while tiro > pesi[i]:
+				tiro -= pesi[i]
+				i += 1
+			var a: String = mescolate[i]
+			if valore(a) >= soglia or assegna(a, mini(mini(5, soglia - valore(a)), totale - spesi(punti)), interesse) == 0:
+				pesi[i] = 0
+
+
 # --- Denaro -----------------------------------------------------------------
 
 ## Contanti, beni e spese quotidiane secondo il Valore di Credito (anni '20).

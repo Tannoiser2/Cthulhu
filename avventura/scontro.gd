@@ -126,11 +126,10 @@ func creature_in_piedi() -> Array:
 ## l'avventura definisce come armi (le armi da fuoco solo se cariche).
 func armi_di(inv: Investigatore) -> Array:
 	var elenco: Array = [{"id": "disarmato", "arma": partita.ambientazione.arma("disarmato")}]
-	var tabella: Dictionary = partita.avventura.get("armi", {})
 	for oggetto in inv.oggetti:
-		if not tabella.has(oggetto):
+		var arma: Dictionary = partita.arma_di(oggetto)
+		if arma.is_empty():
 			continue
-		var arma: Dictionary = tabella[oggetto]
 		if not arma.get("mischia", true) and colpi_rimasti(inv, oggetto) <= 0:
 			continue
 		elenco.append({"id": oggetto, "arma": arma})
@@ -140,7 +139,7 @@ func armi_di(inv: Investigatore) -> Array:
 func colpi_rimasti(inv: Investigatore, oggetto: String) -> int:
 	var chiave: String = inv.nome + "|" + oggetto
 	if not partita.munizioni.has(chiave):
-		partita.munizioni[chiave] = int(partita.avventura.get("armi", {}).get(oggetto, {}).get("munizioni", 0))
+		partita.munizioni[chiave] = int(partita.arma_di(oggetto).get("munizioni", 0))
 	return partita.munizioni[chiave]
 
 

@@ -170,6 +170,23 @@ func _disegna_scheda(inv: Investigatore) -> void:
 	for c in ["FOR", "COS", "TAG", "DES", "FAS", "INT", "POT", "IST"]:
 		var p: Control = m._casella(c, str(inv.car(c)), false)
 		car.add_child(p)
+	# Le armi: con quale percentuale colpisce e quanto fa male.
+	var armi_modulo: Dictionary = m.partita.avventura.get("armi", {})
+	_scheda.add_child(Stile.intestazione("ARMI", 12, Stile.TENUE, 200))
+	for voce in SchedaVista.voci_armi(inv, m.amb, armi_modulo):
+		var riga := HBoxContainer.new()
+		riga.add_theme_constant_override("separation", 6)
+		var n: Label = Stile.etichetta(voce["nome"], 14, Stile.TESTO, 120)
+		n.clip_text = true
+		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		riga.add_child(n)
+		var v: Label = Stile.etichetta(voce["percentuali"], 14, Stile.ACCENTO, 80)
+		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		riga.add_child(v)
+		var d: Label = Stile.etichetta(voce["danno"], 14, Stile.TESTO, 80)
+		d.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		riga.add_child(d)
+		_scheda.add_child(riga)
 	var nomi: Array = inv.abilita.keys()
 	nomi.sort_custom(func(a, b): return inv.valore(a) > inv.valore(b) or (inv.valore(a) == inv.valore(b) and a < b))
 	var pagine: int = maxi(1, ceili(float(nomi.size()) / ABILITA_PER_PAGINA))
@@ -191,10 +208,12 @@ func _disegna_scheda(inv: Investigatore) -> void:
 		coppia.add_child(v)
 		elenco.add_child(coppia)
 	var altro: Array = []
-	if not inv.oggetti.is_empty():
-		altro.append("Oggetti: " + ", ".join(inv.oggetti))
-	if not inv.incantesimi.is_empty():
-		altro.append("Incantesimi: " + ", ".join(inv.incantesimi))
+	var equip: Array = SchedaVista.voci_equipaggiamento(inv, m.amb, armi_modulo)
+	if not equip.is_empty():
+		altro.append("Equipaggiamento: " + ", ".join(equip))
+	var magie: Array = SchedaVista.voci_incantesimi(inv, m.amb, m.partita.avventura.get("incantesimi", {}))
+	if not magie.is_empty():
+		altro.append("Incantesimi: " + ", ".join(magie))
 	if not altro.is_empty():
 		var l: Label = Stile.a_capo(Stile.etichetta("\n".join(altro), 13, Stile.TENUE, 200))
 		l.max_lines_visible = 4

@@ -2094,5 +2094,296 @@
     "Lingua (Tedesco)"
    ]
   }
- }
+ },
+ "catalogo_armi": [
+  {
+   "cerca": [
+    "fucile .22",
+    "carabina .22"
+   ],
+   "arma": {
+    "nome": "Fucile .22",
+    "danno": "1D6+1",
+    "abilita": "Armi da Fuoco (Fucile/Shotgun)",
+    "mischia": false,
+    "trafigge": true,
+    "colpi_round": 1,
+    "munizioni": 6
+   }
+  },
+  {
+   "cerca": [
+    "derringer"
+   ],
+   "arma": {
+    "nome": "Derringer",
+    "danno": "1D10",
+    "abilita": "Armi da Fuoco (Pistola)",
+    "mischia": false,
+    "trafigge": true,
+    "colpi_round": 1,
+    "munizioni": 1
+   }
+  },
+  {
+   "cerca": [
+    ".22",
+    " 22"
+   ],
+   "arma": {
+    "nome": "Pistola .22",
+    "danno": "1D6",
+    "abilita": "Armi da Fuoco (Pistola)",
+    "mischia": false,
+    "trafigge": true,
+    "colpi_round": 3,
+    "munizioni": 6
+   }
+  },
+  {
+   "cerca": [
+    ".25"
+   ],
+   "arma": {
+    "nome": "Pistola .25",
+    "danno": "1D6",
+    "abilita": "Armi da Fuoco (Pistola)",
+    "mischia": false,
+    "trafigge": true,
+    "colpi_round": 3,
+    "munizioni": 6
+   }
+  },
+  {
+   "cerca": [
+    ".32",
+    "7,65"
+   ],
+   "arma": {
+    "nome": "Pistola .32",
+    "danno": "1D8",
+    "abilita": "Armi da Fuoco (Pistola)",
+    "mischia": false,
+    "trafigge": true,
+    "colpi_round": 3,
+    "munizioni": 6
+   }
+  },
+  {
+   "cerca": [
+    ".38",
+    "9mm",
+    "luger",
+    "9 mm"
+   ],
+   "arma": {
+    "nome": "Revolver .38",
+    "danno": "1D10",
+    "abilita": "Armi da Fuoco (Pistola)",
+    "mischia": false,
+    "trafigge": true,
+    "colpi_round": 3,
+    "munizioni": 6
+   }
+  },
+  {
+   "cerca": [
+    ".45",
+    "colt m1911"
+   ],
+   "arma": {
+    "nome": "Revolver .45",
+    "danno": "1D10+2",
+    "abilita": "Armi da Fuoco (Pistola)",
+    "mischia": false,
+    "trafigge": true,
+    "colpi_round": 3,
+    "munizioni": 6
+   }
+  },
+  {
+   "cerca": [
+    "revolver",
+    "pistola",
+    "rivoltella"
+   ],
+   "arma": {
+    "nome": "Revolver",
+    "danno": "1D10",
+    "abilita": "Armi da Fuoco (Pistola)",
+    "mischia": false,
+    "trafigge": true,
+    "colpi_round": 3,
+    "munizioni": 6
+   }
+  },
+  {
+   "cerca": [
+    "doppietta",
+    "shotgun",
+    "cal. 12",
+    "calibro 12",
+    "fucile da caccia"
+   ],
+   "arma": {
+    "nome": "Doppietta cal. 12",
+    "danno": "2D6",
+    "abilita": "Armi da Fuoco (Fucile/Shotgun)",
+    "mischia": false,
+    "trafigge": false,
+    "colpi_round": 1,
+    "munizioni": 2,
+    "danno_ravvicinato": "4D6"
+   }
+  },
+  {
+   "cerca": [
+    ".30-06",
+    ".303",
+    "mauser",
+    "springfield",
+    "winchester",
+    "fucile"
+   ],
+   "arma": {
+    "nome": "Fucile",
+    "danno": "2D6+4",
+    "abilita": "Armi da Fuoco (Fucile/Shotgun)",
+    "mischia": false,
+    "trafigge": true,
+    "colpi_round": 1,
+    "munizioni": 5
+   }
+  },
+  {
+   "cerca": [
+    "mitra",
+    "thompson",
+    "tommy"
+   ],
+   "arma": {
+    "nome": "Mitra Thompson",
+    "danno": "1D10+2",
+    "abilita": "Armi da Fuoco (Mitra)",
+    "mischia": false,
+    "trafigge": true,
+    "colpi_round": 1,
+    "munizioni": 20
+   }
+  },
+  {
+   "cerca": [
+    "coltello da caccia",
+    "coltello grande",
+    "pugnale",
+    "baionetta"
+   ],
+   "arma": {
+    "nome": "Coltello grande",
+    "danno": "1D8",
+    "abilita": "Combattere (Rissa)",
+    "mischia": true,
+    "trafigge": true
+   }
+  },
+  {
+   "cerca": [
+    "coltello",
+    "rasoio",
+    "bisturi",
+    "stiletto"
+   ],
+   "arma": {
+    "nome": "Coltello",
+    "danno": "1D4",
+    "abilita": "Combattere (Rissa)",
+    "mischia": true,
+    "trafigge": true
+   }
+  },
+  {
+   "cerca": [
+    "machete",
+    "sciabola",
+    "spada"
+   ],
+   "arma": {
+    "nome": "Machete",
+    "danno": "1D8",
+    "abilita": "Combattere (Rissa)",
+    "mischia": true,
+    "trafigge": true
+   }
+  },
+  {
+   "cerca": [
+    "ascia",
+    "scure"
+   ],
+   "arma": {
+    "nome": "Ascia",
+    "danno": "1D8+2",
+    "abilita": "Combattere (Rissa)",
+    "mischia": true,
+    "trafigge": true
+   }
+  },
+  {
+   "cerca": [
+    "accetta",
+    "falcetto"
+   ],
+   "arma": {
+    "nome": "Accetta",
+    "danno": "1D6+1",
+    "abilita": "Combattere (Rissa)",
+    "mischia": true,
+    "trafigge": true
+   }
+  },
+  {
+   "cerca": [
+    "chiave inglese",
+    "piede di porco",
+    "spranga",
+    "mazza",
+    "martello",
+    "arma improvvisata"
+   ],
+   "arma": {
+    "nome": "Mazza",
+    "danno": "1D8",
+    "abilita": "Combattere (Rissa)",
+    "mischia": true,
+    "trafigge": false
+   }
+  },
+  {
+   "cerca": [
+    "bastone",
+    "randello",
+    "manganello",
+    "sfollagente"
+   ],
+   "arma": {
+    "nome": "Randello",
+    "danno": "1D6",
+    "abilita": "Combattere (Rissa)",
+    "mischia": true,
+    "trafigge": false
+   }
+  },
+  {
+   "cerca": [
+    "tirapugni"
+   ],
+   "arma": {
+    "nome": "Tirapugni",
+    "danno": "1D3+1",
+    "abilita": "Combattere (Rissa)",
+    "mischia": true,
+    "trafigge": false
+   }
+  }
+ ]
 }

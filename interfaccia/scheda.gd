@@ -21,6 +21,9 @@ var con_chiudi: bool = false
 ## Con il pulsante per cambiare il ritratto.
 var con_foto: bool = false
 var _faccia: Volto
+## Le armi e gli incantesimi del modulo in corso (se ce n'e' uno).
+var armi_modulo: Dictionary = {}
+var incantesimi_modulo: Dictionary = {}
 
 
 func _init(investigatore: Investigatore, ambientazione: Ambientazione, faccia: Texture2D = null) -> void:
@@ -194,22 +197,120 @@ func _piede() -> void:
 		t.add_child(l)
 	if scritti == 0:
 		t.add_child(Stile.etichetta("Nessun trascorso scritto.", 13, Stile.TENUE, 200))
+	trascorsi.size_flags_stretch_ratio = 1.3
+	# Le armi: abilita' con meta' e quinto, danno (con il bonus in mischia), colpi.
+	var armi: PanelContainer = Stile.pannello(Stile.SCURO)
+	armi.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	armi.size_flags_stretch_ratio = 1.2
+	piede.add_child(armi)
+	var a := VBoxContainer.new()
+	a.add_theme_constant_override("separation", 1)
+	armi.add_child(a)
+	a.add_child(Stile.etichetta("ARMI", 11, Stile.TENUE, 60))
+	for voce in voci_armi(inv, amb, armi_modulo):
+		var riga := HBoxContainer.new()
+		riga.add_theme_constant_override("separation", 6)
+		var n: Label = Stile.etichetta(voce["nome"], 14, Stile.TESTO, 90)
+		n.clip_text = true
+		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		n.tooltip_text = voce["abilita"]
+		riga.add_child(n)
+		var v: Label = Stile.etichetta(voce["percentuali"], 14, Stile.ACCENTO, 70)
+		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		riga.add_child(v)
+		var d: Label = Stile.etichetta(voce["danno"], 14, Stile.TESTO, 80)
+		d.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		d.tooltip_text = voce["dettagli"]
+		riga.add_child(d)
+		a.add_child(riga)
 	var beni: PanelContainer = Stile.pannello(Stile.SCURO)
 	beni.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	piede.add_child(beni)
 	var b := VBoxContainer.new()
 	b.add_theme_constant_override("separation", 0)
 	beni.add_child(b)
-	var oggetti: Label = Stile.a_capo(Stile.etichetta("Oggetti: " + (", ".join(inv.oggetti) if not inv.oggetti.is_empty() else "nessuno"), 14, Stile.TESTO, 150))
-	oggetti.max_lines_visible = 3
+	var equip: Array = voci_equipaggiamento(inv, amb, armi_modulo)
+	var oggetti: Label = Stile.a_capo(Stile.etichetta("Equipaggiamento: " + (", ".join(equip) if not equip.is_empty() else "nessuno"), 14, Stile.TESTO, 150))
+	oggetti.max_lines_visible = 4
 	oggetti.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
+	oggetti.tooltip_text = ", ".join(equip)
 	b.add_child(oggetti)
+	var magie: Array = voci_incantesimi(inv, amb, incantesimi_modulo)
+	var inc: Label = Stile.a_capo(Stile.etichetta("Incantesimi: " + (", ".join(magie) if not magie.is_empty() else "nessuno"), 14, Stile.ACCENTO if not magie.is_empty() else Stile.TENUE, 150))
+	inc.max_lines_visible = 2
+	inc.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
+	inc.tooltip_text = ", ".join(magie)
+	b.add_child(inc)
 	if not inv.denaro.is_empty():
 		var soldi: Label = Stile.a_capo(Stile.etichetta("%s. Contanti %s, beni %s, spese fino a %s dollari." % [
 			str(inv.denaro.get("tenore", "")).capitalize(), _soldi(inv.denaro.get("contanti", 0)), _soldi(inv.denaro.get("beni", 0)), _soldi(inv.denaro.get("spese", 0))], 13, Stile.TENUE, 150))
 		soldi.max_lines_visible = 2
 		soldi.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
 		b.add_child(soldi)
+
+
+## Le armi della scheda, sempre con l'attacco disarmato in testa: nome,
+## abilita' con meta' e quinto, danno (in mischia piu' il bonus), colpi.
+static func voci_armi(chi: Investigatore, ambientazione: Ambientazione, armi_modulo: Dictionary) -> Array:
+	var voci: Array = []
+	var elenco: Array = [["Disarmato", ambientazione.arma("disarmato")]]
+	for o in chi.oggetti:
+		var arma: Dictionary = armi_modulo.get(o, {})
+		if arma.is_empty():
+			arma = ambientazione.arma_per_nome(str(o))
+		if not arma.is_empty():
+			elenco.append([str(o), arma])
+	for coppia in elenco:
+		var arma: Dictionary = coppia[1]
+		var abilita: String = str(arma.get("abilita", "Combattere (Rissa)"))
+		var v: int = chi.valore(abilita)
+		var danno: String = str(arma.get("danno", "1D3"))
+		var mischia: bool = arma.get("mischia", true)
+		if mischia and chi.bonus_danno != "0" and not chi.bonus_danno.is_empty():
+			danno += ("+" if not chi.bonus_danno.begins_with("-") else "") + chi.bonus_danno
+		var dettagli: Array = [abilita]
+		if arma.has("danno_ravvicinato"):
+			dettagli.append("a bruciapelo %s" % arma["danno_ravvicinato"])
+		if not mischia:
+			dettagli.append("%d colpi per round" % int(arma.get("colpi_round", 1)))
+			if arma.has("munizioni"):
+				dettagli.append("caricatore da %d" % int(arma["munizioni"]))
+		if arma.get("trafigge", false):
+			dettagli.append("trafigge: con un successo Estremo, danno massimo più un altro tiro")
+		voci.append({"nome": coppia[0], "abilita": "%s %d%%" % [abilita, v], "percentuali": "%d %d %d" % [v, v / 2, v / 5],
+			"danno": danno, "dettagli": ", ".join(dettagli)})
+	return voci
+
+
+## Gli oggetti che non sono armi, con l'abilita' a cui danno un dado bonus.
+static func voci_equipaggiamento(chi: Investigatore, ambientazione: Ambientazione, armi_modulo: Dictionary) -> Array:
+	var tabella: Dictionary = ambientazione.dati.get("equipaggiamento", {})
+	var voci: Array = []
+	for o in chi.oggetti:
+		if armi_modulo.has(o) or not ambientazione.arma_per_nome(str(o)).is_empty():
+			continue
+		var aiuta: Array = []
+		for chiave in tabella:
+			if str(o).to_lower().contains(str(chiave)):
+				for a in tabella[chiave].get("abilita", []):
+					if not aiuta.has(a):
+						aiuta.append(a)
+		voci.append(str(o) if aiuta.is_empty() else "%s (bonus %s)" % [o, ", ".join(aiuta)])
+	return voci
+
+
+## Gli incantesimi conosciuti, con il costo in Punti Magia e Sanita'.
+static func voci_incantesimi(chi: Investigatore, ambientazione: Ambientazione, incantesimi_modulo: Dictionary) -> Array:
+	var voci: Array = []
+	for nome in chi.incantesimi:
+		var d: Dictionary = incantesimi_modulo.get(nome, ambientazione.dati.get("grimorio", {}).get(nome, {}))
+		var costo: Array = []
+		if d.has("costo_pm"):
+			costo.append("%s PM" % str(d["costo_pm"]))
+		if d.has("costo_san") and str(d["costo_san"]) != "0":
+			costo.append("%s SAN" % str(d["costo_san"]))
+		voci.append(str(nome) if costo.is_empty() else "%s (%s)" % [nome, ", ".join(costo)])
+	return voci
 
 
 static func _soldi(v: Variant) -> String:

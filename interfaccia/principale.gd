@@ -2846,6 +2846,9 @@ func _mostra_scheda(inv: Investigatore) -> void:
 	bordo.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_velo.add_child(bordo)
 	var vista := SchedaVista.new(inv, amb, _volto_di(inv))
+	if partita != null:
+		vista.armi_modulo = partita.avventura.get("armi", {})
+		vista.incantesimi_modulo = partita.avventura.get("incantesimi", {})
 	vista.con_chiudi = true
 	vista.con_foto = true
 	vista.chiudi.connect(func():
@@ -3411,9 +3414,15 @@ func _voci_indizi() -> Array:
 
 func _voci_oggetti() -> Array:
 	var voci: Array = []
-	for oggetto in _inv().oggetti:
-		var arma: Dictionary = partita.avventura.get("armi", {}).get(oggetto, {})
-		voci.append({"titolo": oggetto, "testo": "Arma, danno %s" % arma["danno"] if arma.has("danno") else "", "nota": ""})
+	var inv: Investigatore = _inv()
+	for voce in SchedaVista.voci_armi(inv, amb, partita.avventura.get("armi", {})):
+		if voce["nome"] == "Disarmato":
+			continue
+		voci.append({"titolo": voce["nome"], "testo": "%s, danno %s. %s." % [voce["abilita"], voce["danno"], voce["dettagli"]], "nota": "Arma"})
+	for voce in SchedaVista.voci_equipaggiamento(inv, amb, partita.avventura.get("armi", {})):
+		voci.append({"titolo": voce, "testo": "", "nota": ""})
+	for voce in SchedaVista.voci_incantesimi(inv, amb, partita.avventura.get("incantesimi", {})):
+		voci.append({"titolo": voce, "testo": "", "nota": "Incantesimo"})
 	return voci
 
 
@@ -4025,21 +4034,16 @@ func _schermate_creazione(cartella: String) -> void:
 	vista._disegna()
 	await _scatta(cartella, "43_professione")
 	vista._vai(2)
-	vista.c.imposta_scelta(6, 0, "Occultismo")
-	vista.c.imposta_scelta(6, 1, "Ascoltare")
-	vista.c.assegna("Biblioteconomia", 50, false)
-	vista.c.assegna("Psicologia", 40, false)
-	vista.c.assegna("Valore di Credito", 15, false)
+	vista.c.distribuisci_professione()
 	vista._disegna()
 	await _scatta(cartella, "44_abilita_professione")
 	vista._vai(3)
-	vista.c.assegna("Schivare", 20, true)
-	vista.c.assegna("Lingua (Latino)", 30, true)
+	vista.c.distribuisci_interessi()
 	vista._disegna()
 	await _scatta(cartella, "45_interessi")
 	vista.c.nome = "Livia Serra"
 	vista.c.trascorsi = {"descrizione": "Minuta, occhiali tondi, sempre una matita dietro l'orecchio", "ideologia": "La verità va stampata, sempre", "persone": "Il fratello Enzo, tipografo", "luoghi": "La redazione del Corriere", "beni": "La macchina da scrivere di suo padre", "tratti": "Testarda, curiosa"}
-	vista.c.oggetti = ["Taccuino", "Macchina fotografica", "Torcia elettrica"]
+	vista.c.oggetti = ["Taccuino", "Macchina fotografica", "Torcia elettrica", "Revolver .38", "Coltello da caccia"]
 	vista._vai(4)
 	await _scatta(cartella, "46_trascorsi")
 	vista._vai(5)

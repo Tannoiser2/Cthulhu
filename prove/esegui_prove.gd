@@ -703,6 +703,21 @@ func _prove_corazza_logora() -> void:
 
 
 func _prove_creazione() -> void:
+	# Distribuzione a caso: tutti i punti spesi, nessuna abilita' oltre il massimo.
+	for seme in [3, 8, 21]:
+		var r := Creazione.new(_amb, Dadi.new(seme))
+		r.tira_caratteristiche()
+		r.scegli_professione(r.professioni().keys()[seme % r.professioni().size()])
+		r.distribuisci_professione()
+		r.distribuisci_interessi()
+		r.nome = "Prova"
+		var limiti: Array = r.professioni()[r.professione].get("credito", [0, 99])
+		uguale([r.spesi(r.punti_professione) == r.totale_professione(), r.spesi(r.punti_interesse) == r.totale_interesse(),
+			r.mancanze().is_empty(), r.valore("Valore di Credito") >= int(limiti[0]) and r.valore("Valore di Credito") <= int(limiti[1])],
+			[true, true, true, true], "distribuzione a caso completa e valida (%s)" % r.professione)
+	# Le armi riconosciute dal nome, anche senza tabella del modulo.
+	uguale([_amb.arma_per_nome("Revolver .38")["danno"], _amb.arma_per_nome("Fucile .22")["danno"], _amb.arma_per_nome("Coltello da caccia")["danno"], _amb.arma_per_nome("Taccuino").is_empty()],
+		["1D10", "1D6+1", "1D8", true], "catalogo delle armi")
 	var c := Creazione.new(_amb, Dadi.new(5))
 	c.tira_caratteristiche()
 	var dentro: bool = true

@@ -1005,6 +1005,15 @@ func _difficolta(nome_difficolta: String) -> int:
 	return Prove.NORMALE
 
 
+## L'arma corrispondente a un oggetto: quella del modulo, se c'e', altrimenti
+## quella del catalogo dell'ambientazione. {} se l'oggetto non e' un'arma.
+func arma_di(oggetto: String) -> Dictionary:
+	var dal_modulo: Dictionary = avventura.get("armi", {}).get(oggetto, {})
+	if not dal_modulo.is_empty():
+		return dal_modulo
+	return ambientazione.arma_per_nome(oggetto)
+
+
 func _scrivi(tipo: String, testo: String, extra: Dictionary = {}) -> void:
 	# Un testo mancante (null dall'IA) non va mai mostrato come "<null>".
 	if testo.strip_edges().is_empty() or testo.strip_edges() == "<null>":
@@ -1186,7 +1195,7 @@ func episodio(inv: Investigatore, miti: bool = false) -> Dictionary:
 			2:
 				var tenuti: Array = []
 				for o in inv.oggetti:
-					if not avventura.get("armi", {}).has(o) and dadi.d(100) <= inv.fortuna:
+					if arma_di(o).is_empty() and dadi.d(100) <= inv.fortuna:
 						tenuti.append(o)
 				inv.oggetti = tenuti
 			3:

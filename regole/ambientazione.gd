@@ -23,6 +23,19 @@ func arma(id: String) -> Dictionary:
 	return dati.get("armi", {}).get(id, {})
 
 
+## L'arma che corrisponde a un oggetto della scheda ("Revolver .38",
+## "Coltello da caccia"...), dal catalogo dell'ambientazione. {} se non e' un'arma.
+func arma_per_nome(nome: String) -> Dictionary:
+	var basso: String = nome.to_lower()
+	for voce in dati.get("catalogo_armi", []):
+		for parola in voce.get("cerca", []):
+			if basso.contains(str(parola)):
+				var arma: Dictionary = voce["arma"].duplicate()
+				arma["nome"] = nome
+				return arma
+	return {}
+
+
 func abilita_base() -> Dictionary:
 	return dati.get("abilita", {})
 

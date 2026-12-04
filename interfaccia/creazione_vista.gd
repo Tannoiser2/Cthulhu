@@ -368,6 +368,7 @@ func _lavoro() -> void:
 	var resto: int = c.totale_professione() - c.spesi(c.punti_professione)
 	_corpo.add_child(Stile.a_capo(Stile.etichetta("%s: %d punti da distribuire fra le abilità di professione, Valore di Credito compreso (fra %d e %d). Restano %d punti." % [
 		c.professione, c.totale_professione(), c.professioni()[c.professione]["credito"][0], c.professioni()[c.professione]["credito"][1], resto], 15, Stile.TESTO, 300)))
+	_corpo.add_child(_tasti_caso(func(): c.distribuisci_professione(), func(): c.punti_professione = {"Valore di Credito": int(c.professioni()[c.professione].get("credito", [0, 99])[0])}))
 	var posti: Array = c.professioni()[c.professione]["abilita"]
 	var colonne := HBoxContainer.new()
 	colonne.add_theme_constant_override("separation", 20)
@@ -452,11 +453,31 @@ func _riga_punti(abilita: String, interesse: bool, intestazione: Control) -> Con
 	return riga
 
 
+## Per chi non vuole fare i conti: i punti si distribuiscono da soli, e si
+## possono ritoccare a mano o ridistribuire quante volte si vuole.
+func _tasti_caso(distribuisci: Callable, azzera: Callable) -> Control:
+	var riga := HBoxContainer.new()
+	riga.add_theme_constant_override("separation", 10)
+	var caso: Button = Stile.bottone("Distribuisci a caso", "normale", Vector2(200, 40))
+	caso.pressed.connect(func():
+		distribuisci.call()
+		_ridisegna_corpo()
+		_stato.text = "Punti distribuiti a caso: puoi ritoccarli a mano, o ridistribuirli.")
+	riga.add_child(caso)
+	var via: Button = Stile.bottone("Azzera", "piatto", Vector2(120, 40))
+	via.pressed.connect(func():
+		azzera.call()
+		_ridisegna_corpo())
+	riga.add_child(via)
+	return riga
+
+
 # --- Passo 4: interessi personali --------------------------------------------
 
 func _interessi() -> void:
 	var resto: int = c.totale_interesse() - c.spesi(c.punti_interesse)
 	_corpo.add_child(Stile.a_capo(Stile.etichetta("Intelligenza x2 = %d punti per qualsiasi abilità (non i Miti di Cthulhu). Restano %d punti." % [c.totale_interesse(), resto], 15, Stile.TESTO, 300)))
+	_corpo.add_child(_tasti_caso(func(): c.distribuisci_interessi(), func(): c.punti_interesse = {}))
 	var nomi: Array = c.tutte_le_abilita().filter(func(a): return a != "Miti di Cthulhu")
 	var pagine: int = ceili(float(nomi.size()) / ABILITA_PER_PAGINA)
 	_pagina = clampi(_pagina, 0, pagine - 1)
