@@ -457,6 +457,7 @@ func _concludi(azione: Dictionary, inv: Investigatore, prova: Dictionary, grado:
 ## {"sanita": "1/1D4", "chi": "presenti"|"attivo"|"tutti"}, {"orologio": [id, n]},
 ## {"tempo": minuti}, {"sposta": luogo}, {"danno": "1D6"}, {"scontro": id},
 ## {"fortuna_gruppo": {"successo": [...], "fallimento": [...]}}, {"finale": id},
+## {"rinvieni": true} (chi e' a terra si riprende con almeno 1 PF),
 ## {"svela": zona_di_nebbia}, {"copri": zona_di_nebbia},
 ## {"aspetta_fino": [giorno, "hh:mm"]} (il tempo passa fino a quel momento),
 ## {"incontra": id_png o [id...]} (il personaggio entra nell'elenco dei Personaggi).
@@ -551,6 +552,14 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 			_leggi_tomo(inv, str(e["tomo"]), str(e.get("lettura", "prima")))
 		if e.has("riposo"):
 			_riposa(int(e["riposo"]))
+		if e.has("rinvieni"):
+			# Chi e' a terra torna in se' con almeno un Punto Ferita: per esempio
+			# catturato da chi lo vuole vivo.
+			for membro in gruppo:
+				if not membro.morto:
+					membro.morente = false
+					membro.svenuto = false
+					membro.pf = maxi(membro.pf, 1)
 		if e.has("prova_realta") and inv != null:
 			_prova_realta(inv)
 		if e.has("calma"):

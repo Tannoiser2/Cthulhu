@@ -60,6 +60,10 @@ static func esegui(avventura: Dictionary, amb: Ambientazione, partite: int = 200
 				continue
 			# Le azioni di regola (cure, riposo) non misurano l'avventura.
 			var azioni: Array = p.azioni_disponibili(inv).filter(func(a): return not a.get("regola", false))
+			# Le azioni "rare" (rinunciare, tornare a casa) chiuderebbero subito
+			# quasi tutte le partite a caso: si scelgono di rado.
+			if dadi.d(40) > 1:
+				azioni = azioni.filter(func(a): return not a.get("rara", false))
 			var uscite: Array = p.uscite(inv)
 			if azioni.is_empty() and uscite.is_empty():
 				esito = "vicolo cieco in " + p.luogo_di(inv)
