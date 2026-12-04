@@ -99,7 +99,7 @@ func _ready() -> void:
 func ricarica() -> void:
 	_messaggio.text = "Lettura della biblioteca"
 	var indice: Dictionary = await rete.elenco_biblioteca()
-	_schede = indice.values()
+	_schede = BibliotecaVista.normalizza(indice.values())
 	_schede.sort_custom(func(a, b): return str(a.get("titolo", "")) < str(b.get("titolo", "")))
 	if _schede.is_empty():
 		_messaggio.text = rete.ultimo_errore if not rete.ultimo_errore.is_empty() else "La biblioteca è vuota. Aggiungi gli zip dei moduli: puoi sceglierli tutti insieme."
@@ -152,6 +152,35 @@ static func voci(schede: Array, campagna_aperta: String = "") -> Array:
 		v["totale"] = maxi(int(v["totale"]), v["capitoli"].size())
 	elenco.sort_custom(func(a, b): return str(a.get("titolo", "")) < str(b.get("titolo", "")))
 	return elenco
+
+
+## I moduli caricati prima delle campagne hanno nel manifesto solo il nome
+## della campagna (una stringa): li si aggancia alla campagna con lo stesso
+## titolo e si prende il numero del capitolo dal titolo ("... 1: Londra").
+static func normalizza(schede: Array) -> Array:
+	var per_titolo: Dictionary = {}
+	for x in schede:
+		var c: Variant = x.get("campagna", null)
+		if typeof(c) == TYPE_DICTIONARY and not str(c.get("titolo", "")).is_empty():
+			per_titolo[str(c["titolo"])] = c
+	for x in schede:
+		var c: Variant = x.get("campagna", null)
+		if c == null or typeof(c) == TYPE_DICTIONARY:
+			continue
+		if typeof(c) != TYPE_STRING or str(c).is_empty():
+			x.erase("campagna")
+			continue
+		var simile: Dictionary = per_titolo.get(str(c), {})
+		var numero: int = 0
+		var titolo: String = str(x.get("titolo", ""))
+		var re := RegEx.create_from_string("\\b(\\d+)\\s*:")
+		var m: RegExMatch = re.search(titolo)
+		if m != null:
+			numero = int(m.get_string(1))
+		x["campagna"] = {"id": str(simile.get("id", str(c).to_lower().replace(" ", "_").replace("'", "_"))), "titolo": str(c),
+			"capitolo": titolo.substr(titolo.find(":") + 1).strip_edges() if titolo.contains(":") else titolo,
+			"numero": numero, "totale": int(simile.get("totale", 0))}
+	return schede
 
 
 ## Gli investigatori dello schedario che hanno gia' giocato un capitolo.

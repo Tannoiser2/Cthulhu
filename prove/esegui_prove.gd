@@ -1100,6 +1100,8 @@ func _prove_schedario() -> void:
 	uguale(Schedario.elenco().filter(func(x): return x.get("nome", "") == "Smith").size(), 1, "campagna: un solo Smith nello schedario")
 	var schede_bib: Array = [{"titolo": "Il Faro"}, {"titolo": "OE Parigi", "campagna": {"id": "oe", "titolo": "Orient Express", "capitolo": "Parigi", "numero": 2, "totale": 3}},
 		{"titolo": "OE Londra", "campagna": {"id": "oe", "titolo": "Orient Express", "capitolo": "Londra", "numero": 1, "totale": 3}}]
+	var vecchie: Array = BibliotecaVista.normalizza([{"titolo": "Orient Express 1: Londra, 1923", "campagna": "Orient Express"}, schede_bib[1].duplicate(true)])
+	uguale([vecchie[0]["campagna"]["id"], vecchie[0]["campagna"]["numero"], vecchie[0]["campagna"]["capitolo"]], ["oe", 1, "Londra, 1923"], "biblioteca: un capitolo caricato prima delle campagne si aggancia")
 	var voci: Array = BibliotecaVista.voci(schede_bib)
 	uguale(voci.size(), 2, "biblioteca: la campagna e' una voce sola")
 	uguale(voci.filter(func(v): return v.has("capitoli"))[0]["capitoli"].map(func(c): return c["titolo"]), ["OE Londra", "OE Parigi"], "biblioteca: capitoli in ordine")
