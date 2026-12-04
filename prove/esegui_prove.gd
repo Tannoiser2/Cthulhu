@@ -39,6 +39,7 @@ func _init() -> void:
 	_prove_sorteggi()
 	_prove_indagine_libera()
 	_prove_equipaggiamento()
+	_prove_bestiario()
 	print("\nProve eseguite: %d, fallite: %d" % [_fatte, _fallite])
 	quit(1 if _fallite > 0 else 0)
 
@@ -1267,3 +1268,12 @@ func _prove_equipaggiamento() -> void:
 	var bea: Investigatore = _inv({"nome": "Bea", "oggetti": ["Amuleto di giada"]})
 	var q: Partita = Partita.nuova(av, _amb, [bea], Dadi.new(5))
 	uguale(q.oggetto_utile(bea, "POT"), "Amuleto di giada", "il modulo aggiunge i suoi oggetti utili")
+
+
+func _prove_bestiario() -> void:
+	var indice: Dictionary = {"ghoul": {"nome": "Ghoul"}, "servitore": {"nome": "Servitore di Gla'aki"}, "shoggoth": {"nome": "Shoggoth"}, "shoggoth_sovrano": {"nome": "Shoggoth Sovrano"}}
+	uguale(Bestiario.trova(indice, "Servitore di Gla'aki"), "servitore", "bestiario: nome esatto")
+	uguale(Bestiario.trova(indice, "Lo Shoggoth Sovrano del pozzo"), "shoggoth_sovrano", "bestiario: vince la voce piu' lunga")
+	uguale(Bestiario.trova(indice, "GHOUL del cimitero"), "ghoul", "bestiario: senza maiuscole")
+	uguale(Bestiario.trova(indice, "Malvivente"), "", "bestiario: nessuna voce")
+	uguale(Bestiario.da_file({"modulo.json": PackedByteArray()}), {}, "uno zip di modulo non e' un bestiario")

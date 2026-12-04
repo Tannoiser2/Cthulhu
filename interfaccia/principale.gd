@@ -712,6 +712,8 @@ func _mostra_biblioteca() -> void:
 ## Un modulo dalla biblioteca: stanza nuova, oppure versione nuova del modulo
 ## in una stanza gia' aperta con la stessa avventura, senza perdere la partita.
 func _gioca_modulo(p: Pacchetto) -> void:
+	# Le creature senza illustrazione la prendono dal bestiario, se c'e'.
+	await Bestiario.arricchisci(p, rete)
 	var nuova := func():
 		_chiudi_velo()
 		_scegli_gruppo(p.avventura, func(d): _crea_stanza(d, p.mappe_base64(), [], p.documenti_base64()))

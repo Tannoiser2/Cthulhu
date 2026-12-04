@@ -91,6 +91,19 @@ func _esegui() -> void:
 	uguale(indice.get(id_modulo, {}).has("avventura"), false, "l'elenco non contiene l'avventura")
 	var ricaricato: Pacchetto = Pacchetto.leggi(await rete.carica_modulo(id_modulo))
 	uguale(ricaricato.titolo(), "La cantina (avventura di prova, originale)", "il modulo si ricarica intero")
+	# Bestiario: uno zip con bestiario.json, poi un modulo che lo usa.
+	var finta := Image.create(8, 8, false, Image.FORMAT_RGB8)
+	finta.fill(Color.DARK_GREEN)
+	var jpg: PackedByteArray = finta.save_jpg_to_buffer()
+	var bestie: Dictionary = Bestiario.da_file({"bestiario/bestiario.json": JSON.stringify({"ghoul": {"nome": "Ghoul", "file": "ghoul.jpg"}, "senza": {"nome": "Senza file"}}).to_utf8_buffer(), "bestiario/ghoul.jpg": jpg})
+	uguale(bestie.get("indice", {}).keys(), ["ghoul"], "il bestiario salta le voci senza immagine")
+	uguale(await rete.salva_bestiario(bestie), 1, "bestiario caricato")
+	uguale((await rete.indice_bestiario()).keys(), ["ghoul"], "indice del bestiario")
+	var con_mostri: Pacchetto = Pacchetto.da_avventura({"creature": {"g": {"nome": "Ghoul affamato"}, "x": {"nome": "Cosa ignota"}}})
+	uguale(await Bestiario.arricchisci(con_mostri, rete), 1, "una creatura riceve l'illustrazione")
+	uguale(con_mostri.avventura["creature"]["g"].get("ritratto", ""), "immagini/mostri/ghoul.jpg", "ritratto dal bestiario")
+	uguale(con_mostri.file.has("immagini/mostri/ghoul.jpg"), true, "l'immagine e' nel pacchetto")
+	uguale(con_mostri.documenti_base64().has(Pacchetto.chiave_volto("immagini/mostri/ghoul.jpg")), true, "e viaggia con i documenti della stanza")
 	# IA attraverso la stanza: il giocatore chiede, la postazione risponde.
 	var ia := CustodeIA.new()
 	ia.url = base

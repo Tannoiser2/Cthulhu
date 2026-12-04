@@ -388,6 +388,47 @@ func salva_modulo(byte: PackedByteArray, scheda: Dictionary) -> String:
 	return id if r["ok"] else ""
 
 
+# --- Bestiario privato: le illustrazioni dei mostri, nella biblioteca -------
+
+var _indice_bestiario: Dictionary = {}
+var _bestiario_letto: bool = false
+
+
+## Carica il bestiario: l'indice e un'immagine per voce. Restituisce quante
+## voci sono state salvate.
+func salva_bestiario(b: Dictionary) -> int:
+	if not await accedi():
+		return 0
+	var salvate: int = 0
+	for id in b["indice"]:
+		var r: Dictionary = await scrivi("biblioteca/bestiario/immagini/%s" % id, Marshalls.raw_to_base64(b["immagini"][id]))
+		if r["ok"]:
+			r = await scrivi("biblioteca/bestiario/indice/%s" % id, b["indice"][id])
+			if r["ok"]:
+				salvate += 1
+	_bestiario_letto = false
+	return salvate
+
+
+## L'indice del bestiario {id: {"nome"}}, letto una volta sola.
+func indice_bestiario() -> Dictionary:
+	if _bestiario_letto:
+		return _indice_bestiario
+	if not await accedi():
+		return {}
+	var r: Dictionary = await _dati("biblioteca/bestiario/indice", HTTPClient.METHOD_GET, null)
+	_indice_bestiario = r["dati"] if r["ok"] and typeof(r["dati"]) == TYPE_DICTIONARY else {}
+	_bestiario_letto = r["ok"]
+	return _indice_bestiario
+
+
+func immagine_bestiario(id: String) -> PackedByteArray:
+	var r: Dictionary = await _dati("biblioteca/bestiario/immagini/%s" % id, HTTPClient.METHOD_GET, null)
+	if not r["ok"] or typeof(r["dati"]) != TYPE_STRING:
+		return PackedByteArray()
+	return Marshalls.base64_to_raw(r["dati"])
+
+
 func elimina_modulo(id: String) -> bool:
 	var a: Dictionary = await _dati("biblioteca/indice/%s" % id, HTTPClient.METHOD_DELETE, null)
 	var b: Dictionary = await _dati("biblioteca/file/%s" % id, HTTPClient.METHOD_DELETE, null)

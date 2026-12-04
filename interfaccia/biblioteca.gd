@@ -93,6 +93,9 @@ func ricarica() -> void:
 		_messaggio.text = rete.ultimo_errore if not rete.ultimo_errore.is_empty() else "La biblioteca è vuota. Aggiungi gli zip dei moduli: puoi sceglierli tutti insieme."
 	else:
 		_messaggio.text = "%d %s. Tocca un modulo per giocarlo o modificarlo." % [_schede.size(), "modulo" if _schede.size() == 1 else "moduli"]
+		var bestie: int = (await rete.indice_bestiario()).size()
+		if bestie > 0:
+			_messaggio.text += " Bestiario: %d illustrazioni di mostri." % bestie
 	_disegna()
 
 
@@ -221,6 +224,15 @@ func _ascolta_file() -> void:
 		for f in scelti:
 			_messaggio.text = "Controllo di %s" % f["nome"]
 			var p: Pacchetto = Pacchetto.leggi(f["dati"])
+			var bestie: Dictionary = Bestiario.da_file(p.file)
+			if not bestie.is_empty():
+				_messaggio.text = "Caricamento del bestiario: %d illustrazioni" % bestie["indice"].size()
+				var salvate: int = await rete.salva_bestiario(bestie)
+				if salvate > 0:
+					aggiunti.append("il bestiario (%d illustrazioni di mostri)" % salvate)
+				else:
+					scartati.append("%s (%s)" % [f["nome"], rete.ultimo_errore])
+				continue
 			if not p.valido():
 				scartati.append("%s (%s)" % [f["nome"], p.errore])
 				continue
