@@ -98,6 +98,9 @@ func _errore_account(r: Dictionary) -> String:
 		messaggio = str(r["dati"].get("error", {}).get("message", ""))
 	for chiave in ERRORI_ACCOUNT:
 		if messaggio.begins_with(chiave):
+			# Il dettaglio di Firebase dopo " : " aiuta a capire che cosa e' successo.
+			if chiave == "OPERATION_NOT_ALLOWED" and messaggio.contains(" : "):
+				return "Firebase non lo permette: %s" % messaggio.get_slice(" : ", 1)
 			return ERRORI_ACCOUNT[chiave]
 	return "Non è andata (%s)." % (messaggio if not messaggio.is_empty() else str(r.get("codice", 0)))
 
@@ -108,7 +111,10 @@ func crea_account(indirizzo: String, password: String) -> bool:
 	ultimo_errore = ""
 	if not await accedi():
 		return false
-	var r: Dictionary = await _richiesta("%s/accounts:update?key=%s" % [configurazione["auth_url"], configurazione["api_key"]], HTTPClient.METHOD_POST,
+	# signUp con l'idToken dell'utente anonimo gli collega email e password
+	# (stesso uid). accounts:update non va: con la protezione dall'enumerazione
+	# delle email, attiva di serie in Firebase, risponde OPERATION_NOT_ALLOWED.
+	var r: Dictionary = await _richiesta("%s/accounts:signUp?key=%s" % [configurazione["auth_url"], configurazione["api_key"]], HTTPClient.METHOD_POST,
 		{"idToken": _gettone, "email": indirizzo.strip_edges(), "password": password, "returnSecureToken": true})
 	if not r["ok"] or typeof(r["dati"]) != TYPE_DICTIONARY:
 		ultimo_errore = _errore_account(r)
