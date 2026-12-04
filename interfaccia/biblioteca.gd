@@ -95,7 +95,7 @@ func ricarica() -> void:
 		_messaggio.text = "%d %s. Tocca un modulo per giocarlo o modificarlo." % [_schede.size(), "modulo" if _schede.size() == 1 else "moduli"]
 		var bestie: int = (await rete.indice_bestiario()).size()
 		if bestie > 0:
-			_messaggio.text += " Bestiario: %d illustrazioni di mostri." % bestie
+			_messaggio.text += " Bestiario: %d %s." % [bestie, "illustrazione di mostro" if bestie == 1 else "illustrazioni di mostri"]
 	_disegna()
 
 
@@ -139,8 +139,12 @@ func _carta(s: Dictionary) -> Control:
 		dettagli.append(str(s["durata"]))
 	dettagli.append("%d luoghi, %d indizi" % [int(s.get("luoghi", 0)), int(s.get("indizi", 0))])
 	testi.add_child(Stile.a_capo(Stile.etichetta(", ".join(dettagli), 12, Stile.ACCENTO, 180)))
+	var aggiornato: String = BibliotecaVista.testo_aggiornamento(s)
+	if not aggiornato.is_empty():
+		var data: Label = Stile.a_capo(Stile.etichetta(aggiornato, 12, Stile.TESTO, 180))
+		testi.add_child(data)
 	var descrizione: Label = Stile.a_capo(Stile.etichetta(str(s.get("descrizione", "")), 13, Stile.TENUE, 180))
-	descrizione.max_lines_visible = 3
+	descrizione.max_lines_visible = 2 if not aggiornato.is_empty() else 3
 	descrizione.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
 	testi.add_child(descrizione)
 	var tasti := GridContainer.new()
@@ -250,3 +254,24 @@ func _ascolta_file() -> void:
 		if not scartati.is_empty():
 			righe.append("Non aggiunti: " + ", ".join(scartati) + ".")
 		_messaggio.text = " ".join(righe)
+
+
+const MESI: Array = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"]
+
+
+## "Aggiornato il 4 dicembre 2026 alle 12:03": l'ultima modifica del modulo
+## (dalla sua scheda) oppure, per gli zip vecchi, il giorno del caricamento.
+static func testo_aggiornamento(s: Dictionary) -> String:
+	var quando: String = str(s.get("modificato", "")).strip_edges().replace("T", " ")
+	if quando.is_empty() and int(s.get("caricato", 0)) > 0:
+		quando = Time.get_datetime_string_from_unix_time(int(s["caricato"]) + int(Time.get_time_zone_from_system().get("bias", 0)) * 60, true).left(16)
+	if quando.length() < 10:
+		return ""
+	var parti: PackedStringArray = quando.left(10).split("-")
+	if parti.size() != 3:
+		return ""
+	var mese: int = clampi(parti[1].to_int(), 1, 12)
+	var testo: String = "Aggiornato il %d %s %s" % [parti[2].to_int(), MESI[mese - 1], parti[0]]
+	if quando.length() >= 16:
+		testo += " alle " + quando.substr(11, 5)
+	return testo

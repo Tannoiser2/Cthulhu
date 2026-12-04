@@ -40,6 +40,9 @@ func _init() -> void:
 	_prove_indagine_libera()
 	_prove_equipaggiamento()
 	_prove_bestiario()
+	uguale(BibliotecaVista.testo_aggiornamento({"modificato": "2026-12-04 12:03"}), "Aggiornato il 4 dicembre 2026 alle 12:03", "data di aggiornamento del modulo")
+	uguale(BibliotecaVista.testo_aggiornamento({"modificato": "2026-03-01"}), "Aggiornato il 1 marzo 2026", "data senza ora")
+	uguale(BibliotecaVista.testo_aggiornamento({}), "", "modulo senza data")
 	print("\nProve eseguite: %d, fallite: %d" % [_fatte, _fallite])
 	quit(1 if _fallite > 0 else 0)
 

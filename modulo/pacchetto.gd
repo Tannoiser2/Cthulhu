@@ -78,7 +78,8 @@ func scrivi() -> PackedByteArray:
 	manifesto["formato"] = FORMATO
 	manifesto["id"] = id()
 	manifesto["titolo"] = avventura.get("titolo", titolo())
-	manifesto["modificato"] = Time.get_date_string_from_system()
+	# Data e ora dell'ultima modifica, per capire nella biblioteca se e' aggiornato.
+	manifesto["modificato"] = Time.get_datetime_string_from_system(false, true).left(16)
 	var zip := ZIPPacker.new()
 	if zip.open(TEMPORANEO) != OK:
 		errore = "Impossibile scrivere lo zip."

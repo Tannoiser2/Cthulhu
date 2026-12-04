@@ -384,6 +384,7 @@ func salva_modulo(byte: PackedByteArray, scheda: Dictionary) -> String:
 	var s: Dictionary = scheda.duplicate()
 	s["id"] = id
 	s["dimensione"] = byte.size()
+	s["caricato"] = int(Time.get_unix_time_from_system())
 	r = await scrivi("biblioteca/indice/%s" % id, s)
 	return id if r["ok"] else ""
 
