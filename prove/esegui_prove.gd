@@ -1282,6 +1282,8 @@ func _prove_bestiario() -> void:
 	uguale(Bestiario.trova(indice, "GHOUL del cimitero"), "ghoul", "bestiario: senza maiuscole")
 	uguale(Bestiario.trova(indice, "Malvivente"), "", "bestiario: nessuna voce")
 	uguale(Bestiario.da_file({"modulo.json": PackedByteArray()}), {}, "uno zip di modulo non e' un bestiario")
+	uguale(TestoLibero._pulito(null), "", "testo libero: un null dell'IA non diventa <null>")
+	uguale(TestoLibero._pulito("  Ecco.  "), "Ecco.", "testo libero: spazi tolti")
 
 
 func _prove_incantesimi_in_scontro() -> void:

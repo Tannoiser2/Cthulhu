@@ -207,6 +207,8 @@ func _pulisci() -> void:
 
 
 const COPERTINA: Texture2D = preload("res://interfaccia/immagini/copertina.png")
+const LARGO_MENU := 400.0
+const SFONDO_MENU: Texture2D = preload("res://interfaccia/immagini/menu_sfondo.jpg")
 
 
 func _mostra_menu() -> void:
@@ -214,26 +216,44 @@ func _mostra_menu() -> void:
 	_pulisci()
 	partita = null
 	scontro = null
-	var centro := CenterContainer.new()
+	# Il cancello nel bosco a tutto schermo, appena scurito; il menu a destra,
+	# cosi' il cancello resta in vista (su schermi stretti il menu va al centro).
+	var sfondo := TextureRect.new()
+	sfondo.texture = SFONDO_MENU
+	sfondo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sfondo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	sfondo.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sfondo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(sfondo)
+	var vista: Vector2 = get_viewport_rect().size
+	var largo: bool = vista.x > vista.y * 1.15
+	if largo:
+		# Il rettangolo dell'immagine sporge a sinistra: il cancello si sposta
+		# verso il centro dello spazio libero accanto al menu.
+		sfondo.offset_left = -(LARGO_MENU + 40.0)
+	var velatura := ColorRect.new()
+	velatura.color = Color(0, 0, 0, 0.18 if largo else 0.4)
+	velatura.set_anchors_preset(Control.PRESET_FULL_RECT)
+	velatura.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(velatura)
+	var centro := HBoxContainer.new()
 	centro.set_anchors_preset(Control.PRESET_FULL_RECT)
+	centro.alignment = BoxContainer.ALIGNMENT_END if largo else BoxContainer.ALIGNMENT_CENTER
 	add_child(centro)
-	var quadro: PanelContainer = Stile.pannello_deco(Color(Stile.PANNELLO, 0.92))
-	centro.add_child(quadro)
-	# Copertina a sinistra, menu a destra; su schermi stretti solo il menu.
+	var verticale := VBoxContainer.new()
+	verticale.alignment = BoxContainer.ALIGNMENT_CENTER
+	centro.add_child(verticale)
+	var quadro: PanelContainer = Stile.pannello_deco(Color(Stile.PANNELLO, 0.88))
+	verticale.add_child(quadro)
+	if largo:
+		var destra := Control.new()
+		destra.custom_minimum_size = Vector2(maxf(30.0, vista.x * 0.04), 0)
+		centro.add_child(destra)
 	var fianco := HBoxContainer.new()
 	fianco.add_theme_constant_override("separation", 24)
 	quadro.add_child(Stile.margine(fianco, 20))
-	var vista: Vector2 = get_viewport_rect().size
-	if vista.x >= 1000 and vista.y >= 640:
-		var copertina := TextureRect.new()
-		copertina.texture = COPERTINA
-		copertina.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		copertina.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		var alto: float = minf(560.0, vista.y - 120.0)
-		copertina.custom_minimum_size = Vector2(alto * 0.75, alto)
-		fianco.add_child(copertina)
 	var colonna := VBoxContainer.new()
-	colonna.custom_minimum_size = Vector2(520, 0)
+	colonna.custom_minimum_size = Vector2(LARGO_MENU, 0)
 	colonna.alignment = BoxContainer.ALIGNMENT_CENTER
 	colonna.add_theme_constant_override("separation", 12)
 	fianco.add_child(colonna)
@@ -247,13 +267,13 @@ func _mostra_menu() -> void:
 	spazio.custom_minimum_size = Vector2(0, 8)
 	colonna.add_child(spazio)
 	if FileAccess.file_exists(SALVATAGGIO):
-		var riprendi: Button = Stile.bottone("Riprendi la partita salvata", "primario", Vector2(520, 56))
+		var riprendi: Button = Stile.bottone("Riprendi la partita salvata", "primario", Vector2(LARGO_MENU, 52))
 		riprendi.pressed.connect(_riprendi)
 		colonna.add_child(riprendi)
-	var online: Button = Stile.bottone("Entra in una stanza online", "normale", Vector2(520, 56))
+	var online: Button = Stile.bottone("Entra in una stanza online", "normale", Vector2(LARGO_MENU, 52))
 	online.pressed.connect(func(): _apri_ingresso(""))
 	colonna.add_child(online)
-	var custode: Button = Stile.bottone("Biblioteca (Custode)", "normale", Vector2(520, 56))
+	var custode: Button = Stile.bottone("Biblioteca (Custode)", "normale", Vector2(LARGO_MENU, 52))
 	custode.pressed.connect(_apri_custode)
 	colonna.add_child(custode)
 	for percorso in _avventure_disponibili():
@@ -262,15 +282,15 @@ func _mostra_menu() -> void:
 		var dati: Dictionary = _leggi_json(percorso)
 		if dati.is_empty():
 			continue
-		var scelta: Button = Stile.bottone(dati.get("titolo", percorso), "normale", Vector2(520, 56))
+		var scelta: Button = Stile.bottone(dati.get("titolo", percorso), "normale", Vector2(LARGO_MENU, 52))
 		var da_avviare: String = percorso
 		scelta.pressed.connect(func(): _scegli_gruppo(_leggi_json(da_avviare), func(d): _nuova_partita(da_avviare, -1, d)))
 		colonna.add_child(scelta)
-	var squadra: Button = Stile.bottone("Investigatori", "normale", Vector2(520, 56))
+	var squadra: Button = Stile.bottone("Investigatori", "normale", Vector2(LARGO_MENU, 52))
 	squadra.pressed.connect(func(): _mostra_investigatori(0))
 	colonna.add_child(squadra)
 	if rete.configurata():
-		var conto: Button = Stile.bottone("Account: %s" % rete.email if not rete.email.is_empty() else "Il tuo account (stesso su tutti i dispositivi)", "piatto", Vector2(520, 48))
+		var conto: Button = Stile.bottone("Account: %s" % rete.email if not rete.email.is_empty() else "Il tuo account (stesso su tutti i dispositivi)", "piatto", Vector2(LARGO_MENU, 46))
 		conto.add_theme_font_size_override("font_size", 14)
 		conto.pressed.connect(func(): _pannello_collegamento(_chiudi_velo))
 		colonna.add_child(conto)
@@ -3320,9 +3340,14 @@ func _schermate_stanza(cartella: String, codice: String) -> void:
 func _schermate_biblioteca(cartella: String, percorso_zip: String, base: String) -> void:
 	DirAccess.make_dir_recursive_absolute(cartella)
 	await rete.diventa_custode()
-	var byte: PackedByteArray = FileAccess.get_file_as_bytes(percorso_zip)
+	# Piu' zip separati da virgole riempiono la biblioteca; il primo va nell'editor.
+	var zip_tutti: PackedStringArray = percorso_zip.split(",", false)
+	var byte: PackedByteArray = FileAccess.get_file_as_bytes(zip_tutti[0])
 	var faro: Pacchetto = Pacchetto.leggi(byte)
 	await rete.salva_modulo(byte, faro.scheda())
+	for altro in zip_tutti.slice(1):
+		var byte_altro: PackedByteArray = FileAccess.get_file_as_bytes(altro)
+		await rete.salva_modulo(byte_altro, Pacchetto.leggi(byte_altro).scheda())
 	var cantina: Pacchetto = Pacchetto.da_avventura(_leggi_json("res://prove/dati/avventura_di_prova.json"), {}, {"id": "la_cantina", "titolo": "La cantina", "descrizione": "Una piccola avventura di prova, scritta per provare il motore.", "giocatori": "1-2", "durata": "15 minuti"})
 	var zip_cantina: PackedByteArray = cantina.scrivi()
 	await rete.salva_modulo(zip_cantina, Pacchetto.leggi(zip_cantina).scheda())
@@ -3330,6 +3355,9 @@ func _schermate_biblioteca(cartella: String, percorso_zip: String, base: String)
 	for i in range(60):
 		await get_tree().process_frame
 	await _scatta(cartella, "20_biblioteca")
+	if zip_tutti.size() > 1:
+		get_tree().quit()
+		return
 	_mostra_editor(faro)
 	var editor: EditorAvventura = get_children().filter(func(n): return n is EditorAvventura)[0]
 	await _scatta(cartella, "21_editor_panoramica")

@@ -114,11 +114,25 @@ func _carta(s: Dictionary) -> Control:
 	var p: PanelContainer = Stile.pannello(Stile.PANNELLO, Stile.BORDO)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	p.custom_minimum_size = Vector2(300, 0)
+	var colonna := VBoxContainer.new()
+	colonna.add_theme_constant_override("separation", 8)
+	p.add_child(colonna)
+	# Il titolo su una riga sola, a tutta larghezza: il corpo si riduce finche' ci sta.
+	var titolo: Label = Stile.titolo(str(s.get("titolo", s.get("id", ""))), 20, Stile.TESTO, 120)
+	titolo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	titolo.clip_text = true
+	titolo.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	titolo.resized.connect(func(): BibliotecaVista.adatta_titolo(titolo, 20, 13))
+	colonna.add_child(titolo)
+	# La copertina cresce con lo schermo: due file di schede devono starci sempre.
+	var alto: float = clampf((get_viewport_rect().size.y - 330.0) / 2.0 - 70.0, 140.0, 230.0)
 	var riga := HBoxContainer.new()
 	riga.add_theme_constant_override("separation", 12)
-	p.add_child(riga)
+	# La riga si allarga: i tasti restano in fondo, allineati tra le schede.
+	riga.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	colonna.add_child(riga)
 	var copertina := TextureRect.new()
-	copertina.custom_minimum_size = Vector2(86, 122)
+	copertina.custom_minimum_size = Vector2(roundf(alto * 0.75), alto)
 	copertina.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	copertina.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	var im := Image.new()
@@ -129,46 +143,53 @@ func _carta(s: Dictionary) -> Control:
 	testi.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	testi.add_theme_constant_override("separation", 4)
 	riga.add_child(testi)
-	var titolo: Label = Stile.a_capo(Stile.titolo(str(s.get("titolo", s.get("id", ""))), 19, Stile.TESTO, 180))
-	titolo.max_lines_visible = 2
-	testi.add_child(titolo)
 	var dettagli: Array = []
 	if s.has("giocatori"):
 		dettagli.append("%s giocatori" % s["giocatori"])
 	if s.has("durata"):
 		dettagli.append(str(s["durata"]))
 	dettagli.append("%d luoghi, %d indizi" % [int(s.get("luoghi", 0)), int(s.get("indizi", 0))])
-	testi.add_child(Stile.a_capo(Stile.etichetta(", ".join(dettagli), 12, Stile.ACCENTO, 180)))
+	testi.add_child(Stile.a_capo(Stile.etichetta(", ".join(dettagli), 12, Stile.ACCENTO, 140)))
 	var aggiornato: String = BibliotecaVista.testo_aggiornamento(s)
 	if not aggiornato.is_empty():
-		var data: Label = Stile.a_capo(Stile.etichetta(aggiornato, 12, Stile.TESTO, 180))
-		testi.add_child(data)
-	var descrizione: Label = Stile.a_capo(Stile.etichetta(str(s.get("descrizione", "")), 13, Stile.TENUE, 180))
-	descrizione.max_lines_visible = 2 if not aggiornato.is_empty() else 3
+		testi.add_child(Stile.a_capo(Stile.etichetta(aggiornato, 12, Stile.TESTO, 140)))
+	var descrizione: Label = Stile.a_capo(Stile.etichetta(str(s.get("descrizione", "")), 13, Stile.TENUE, 140))
+	descrizione.max_lines_visible = maxi(3, int((alto - (62.0 if not aggiornato.is_empty() else 44.0)) / 18.0))
 	descrizione.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
 	testi.add_child(descrizione)
-	var tasti := GridContainer.new()
-	tasti.columns = 2
-	tasti.add_theme_constant_override("h_separation", 6)
-	tasti.add_theme_constant_override("v_separation", 6)
-	testi.add_child(tasti)
+	# I tasti in una fila sotto, piccoli: la scheda e' per leggere.
+	var tasti := HBoxContainer.new()
+	tasti.add_theme_constant_override("separation", 6)
+	colonna.add_child(tasti)
 	var id: String = str(s.get("id", ""))
-	var gioca_b: Button = Stile.bottone("Gioca", "primario", Vector2(90, 40))
+	var gioca_b: Button = Stile.bottone("Gioca", "primario", Vector2(60, 34))
 	gioca_b.pressed.connect(func(): _apri(id, "gioca"))
-	tasti.add_child(gioca_b)
-	var modifica_b: Button = Stile.bottone("Modifica", "normale", Vector2(90, 40))
+	var modifica_b: Button = Stile.bottone("Modifica", "normale", Vector2(60, 34))
 	modifica_b.pressed.connect(func(): _apri(id, "modifica"))
-	tasti.add_child(modifica_b)
-	var scarica_b: Button = Stile.bottone("Scarica zip", "piatto", Vector2(90, 40))
+	var scarica_b: Button = Stile.bottone("Zip", "piatto", Vector2(44, 34))
+	scarica_b.tooltip_text = "Scarica lo zip del modulo"
 	scarica_b.pressed.connect(func(): _apri(id, "scarica"))
-	tasti.add_child(scarica_b)
-	var elimina_b: Button = Stile.bottone("Conferma" if _da_confermare == id else "Elimina", "primario" if _da_confermare == id else "piatto", Vector2(90, 40))
+	var elimina_b: Button = Stile.bottone("Conferma" if _da_confermare == id else "Elimina", "primario" if _da_confermare == id else "piatto", Vector2(60, 34))
 	elimina_b.pressed.connect(func(): _elimina(id))
-	tasti.add_child(elimina_b)
 	for b in [gioca_b, modifica_b, scarica_b, elimina_b]:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 13)
 		b.disabled = _occupato
+		tasti.add_child(b)
+	gioca_b.size_flags_stretch_ratio = 1.3
 	return p
+
+
+## Riduce il corpo del titolo finche' sta su una riga (fino a un minimo).
+static func adatta_titolo(l: Label, massimo: int, minimo: int) -> void:
+	var font: Font = l.get_theme_font("font")
+	if font == null or l.size.x <= 0:
+		return
+	var corpo: int = massimo
+	while corpo > minimo and font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, corpo).x > l.size.x:
+		corpo -= 1
+	if l.get_theme_font_size("font_size") != corpo:
+		l.add_theme_font_size_override("font_size", corpo)
 
 
 func _apri(id: String, cosa: String) -> void:

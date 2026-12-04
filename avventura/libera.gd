@@ -35,7 +35,7 @@ static func applica(partita: Partita, inv: Investigatore, richiesta: String, ris
 					if not Magia.puo_lanciare(inv, inc):
 						partita._scrivi("narrazione", "%s non ha la forza per lanciare %s: servono %d Punti Magia." % [inv.nome, conosciuto, int(inc.get("costo_pm", 0))], {"ia": true})
 						return {"ok": true, "tipo": "solo_testo"}
-					if not str(risposta.get("testo", "")).is_empty():
+					if not _pulito(risposta.get("testo", "")).is_empty():
 						partita._scrivi("narrazione", _pulito(risposta["testo"]), {"ia": true})
 					partita.applica([{"lancia": conosciuto}], inv)
 					partita.avanza_tempo(maxi(int(inc.get("minuti", 1)), 1), inv)
@@ -43,12 +43,13 @@ static func applica(partita: Partita, inv: Investigatore, richiesta: String, ris
 			partita._scrivi("narrazione", "%s non conosce quell'incantesimo." % inv.nome, {"ia": true})
 			return {"ok": true, "tipo": "impossibile"}
 		"impossibile":
-			partita._scrivi("narrazione", _pulito(risposta.get("testo", "")), {"ia": true})
+			if not _pulito(risposta.get("testo", "")).is_empty():
+				partita._scrivi("narrazione", _pulito(risposta.get("testo", "")), {"ia": true})
 			return {"ok": true, "tipo": "impossibile"}
 		"libera":
 			return _libera(partita, inv, risposta)
 	# Risposta non valida, o azione/luogo che non esiste: si racconta senza effetti.
-	if not str(risposta.get("testo", "")).is_empty():
+	if not _pulito(risposta.get("testo", "")).is_empty():
 		partita._scrivi("narrazione", _pulito(risposta["testo"]), {"ia": true})
 		return {"ok": true, "tipo": "solo_testo"}
 	partita._scrivi("narrazione", "Il Custode non ha capito che cosa vuoi fare. Prova a dirlo in un altro modo.", {"ia": true})
@@ -56,7 +57,7 @@ static func applica(partita: Partita, inv: Investigatore, richiesta: String, ris
 
 
 static func _libera(partita: Partita, inv: Investigatore, r: Dictionary) -> Dictionary:
-	if not str(r.get("testo", "")).is_empty():
+	if not _pulito(r.get("testo", "")).is_empty():
 		partita._scrivi("narrazione", _pulito(r["testo"]), {"ia": true})
 	var prova: Variant = r.get("prova", null)
 	var esito_testo: String = _pulito(r.get("successo", ""))
@@ -91,4 +92,8 @@ static func abilita_valida(inv: Investigatore, nome: String) -> String:
 
 
 static func _pulito(testo: Variant) -> String:
-	return str(testo).strip_edges().left(1200)
+	# L'IA a volte risponde con null al posto di un testo vuoto.
+	if testo == null:
+		return ""
+	var t: String = str(testo).strip_edges()
+	return "" if t == "<null>" or t == "null" else t.left(1200)

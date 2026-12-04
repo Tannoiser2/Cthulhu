@@ -869,6 +869,9 @@ func _difficolta(nome_difficolta: String) -> int:
 
 
 func _scrivi(tipo: String, testo: String, extra: Dictionary = {}) -> void:
+	# Un testo mancante (null dall'IA) non va mai mostrato come "<null>".
+	if testo.strip_edges().is_empty() or testo.strip_edges() == "<null>":
+		return
 	var voce := {"tipo": tipo, "testo": testo, "minuti": minuti}
 	voce.merge(extra)
 	diario.append(voce)
