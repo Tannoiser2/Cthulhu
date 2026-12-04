@@ -35,6 +35,7 @@ func _init() -> void:
 	_prove_schedario()
 	_prove_riassunto()
 	_prove_calendario_e_campagna()
+	_prove_personaggi()
 	print("\nProve eseguite: %d, fallite: %d" % [_fatte, _fallite])
 	quit(1 if _fallite > 0 else 0)
 
@@ -1146,3 +1147,46 @@ func _prove_calendario_e_campagna() -> void:
 	uguale(p2.indizi.has("graffi") and p2.avventura["indizi"]["graffi"]["titolo"] != "", true, "e il taccuino del capitolo prima e' tra gli indizi")
 	var p3: Partita = Partita.nuova(_avventura(), _amb, [Investigatore.da_dizionario(a.in_dizionario(), _amb)], Dadi.new(1))
 	uguale(p3.fatti.has("smith_incontrato"), false, "un'avventura fuori campagna non ne sa niente")
+
+
+func _prove_personaggi() -> void:
+	var av: Dictionary = _avventura()
+	av["png"] = {"smith": {"nome": "Prof. Smith", "ruolo": "Amico", "ritratto": "immagini/png/smith.jpg", "descrizione": "Un vecchio amico.",
+		"note": [{"se": {"fatto": "smascherato"}, "testo": "Non era lui."}]}, "beddows": {"nome": "Beddows"}}
+	av["campagna"] = {"id": "oe", "capitolo": "Londra", "ricorda": {"fatti": [], "indizi": []}}
+	var a: Investigatore = _inv({"nome": "Ada"})
+	var p: Partita = Partita.nuova(av, _amb, [a], Dadi.new(1))
+	uguale(p.personaggi().size(), 0, "nessuno incontrato all'inizio")
+	p.applica([{"incontra": ["smith", "nessuno"]}], a)
+	p.avanza_tempo(10)
+	p.applica([{"incontra": "beddows"}, {"incontra": "smith"}], a)
+	var elenco: Array = p.personaggi()
+	uguale(elenco.map(func(x): return x["nome"]), ["Prof. Smith", "Beddows"], "in ordine di incontro, senza doppioni")
+	uguale(elenco[0]["testo"], "Un vecchio amico.", "descrizione")
+	p.fatti["smascherato"] = true
+	uguale(p.personaggi()[0]["testo"], "Un vecchio amico. Non era lui.", "le note si aggiungono quando si avverano")
+	uguale(p.diario.filter(func(v): return v["tipo"] == "incontro").size(), 2, "un rigo nel racconto per ogni nuovo personaggio")
+	var copia: Partita = Partita.da_dizionario(p.in_dizionario(), av, _amb)
+	uguale(copia.personaggi().size(), 2, "si ricordano riprendendo la partita")
+	p.applica([{"finale": "fuga"}], a)
+	var av2: Dictionary = _avventura()
+	av2["campagna"] = {"id": "oe", "capitolo": "Parigi"}
+	var p2: Partita = Partita.nuova(av2, _amb, [Investigatore.da_dizionario(a.in_dizionario(), _amb)], Dadi.new(1))
+	uguale(p2.personaggi().map(func(x): return x["nome"]), ["Prof. Smith", "Beddows"], "e passano al capitolo dopo della campagna")
+	uguale(p2.personaggi()[0]["campagna"], true, "segnati come conosciuti prima")
+	# Il volto: foto in base64 salvata con l'investigatore.
+	var im := Image.create(300, 200, false, Image.FORMAT_RGB8)
+	im.fill(Color(0.5, 0.3, 0.2))
+	var foto: String = Volto.prepara_foto(im.save_png_to_buffer())
+	uguale(foto.length() > 100, true, "foto preparata")
+	var t: Texture2D = Volto.da_foto(foto)
+	uguale([t.get_width(), t.get_height()], [256, 256], "quadrata, 256 punti")
+	a.foto = foto
+	uguale(Investigatore.da_dizionario(a.in_dizionario(), _amb).foto == foto, true, "la foto resta all'investigatore")
+	var tondo: Texture2D = Volto.ritaglia(t, Vector2(40, 50))
+	var px: Image = tondo.get_image()
+	uguale([px.get_pixel(0, 0).a, px.get_pixel(20, 25).a > 0.9], [0.0, true], "ritaglio ovale: angoli trasparenti, centro pieno")
+	uguale(Volto.iniziali("Julius Arthur Smith"), "JS", "iniziali")
+	# Pagine del racconto: l'algoritmo non lascia righe sole nella pagina dopo
+	# (provato nelle schermate); qui si controlla la chiave dei ritratti della stanza.
+	uguale(Pacchetto.chiave_volto("immagini/png/smith.jpg"), "volto_smith", "chiave del ritratto nella stanza")

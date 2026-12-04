@@ -91,6 +91,23 @@ nuovo. Un luogo con `"appare_se"` resta fuori dalla mappa e dalle uscite
 finche' la condizione non e' vera. Nell'editor, sezione Mappe e nebbia, le
 zone si disegnano trascinando sulla mappa.
 
+Personaggi: la sezione `"png"` di un modulo puo' dare a ogni personaggio
+`"nome"`, `"ruolo"`, `"descrizione"`, `"ritratto"` (immagine nello zip) e
+`"note"` con condizione ({"se", "testo"}) che si aggiungono quando si
+avverano. L'effetto `{"incontra": id}` lo mette nel pannello Personaggi; nelle
+campagne i personaggi conosciuti passano al capitolo dopo. Gli investigatori
+possono avere una foto (scelta o scattata dalla scheda) o un `"ritratto"` del
+modulo.
+
+Calendario: `"inizio": {"data": "1923-01-01"}` da' date e giorni della
+settimana; condizioni `giorno`, `giorno_almeno`, `dopo`, `prima`,
+`giorno_settimana`; effetto `{"aspetta_fino": [giorno, "hh:mm"]}`; azioni
+`"una_al_giorno"`.
+
+Sul browser dell'iPad i campi di testo sono campi HTML veri posati sopra
+quelli del gioco (`interfaccia/tastiera_web.gd`), cosi' la tastiera compare
+sempre.
+
 `avventura/scontro.gd` gioca gli scontri: ordine di DES, risposta a ogni
 attacco, colpi mirati ai punti deboli, spine avvelenate, creature che si
 avvinghiano, munizioni, ritirata. Si ferma ogni volta che serve una scelta.

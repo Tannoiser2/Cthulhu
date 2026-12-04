@@ -156,6 +156,11 @@ func _etichetta(s: Dictionary, centro: Vector2, dove: String) -> Control:
 
 
 func _pedina(p: Dictionary, dove: Vector2) -> Control:
+	if p.get("volto") != null:
+		var v := Volto.new(p["volto"], p["sigla"], p["colore"], true)
+		v.size = Vector2(30, 30)
+		v.position = dove - Vector2(1, 1)
+		return v
 	var l := Label.new()
 	l.text = p["sigla"]
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -192,14 +197,34 @@ func _draw() -> void:
 		_adatta()
 
 
+## Il dito che si alza fuori dalla mappa (o sopra un segnaposto) va
+## dimenticato comunque: su iPad ogni tocco ha un numero nuovo, e un dito
+## "rimasto appeso" faceva scambiare il trascinamento per un pizzico.
+func _input(evento: InputEvent) -> void:
+	if evento is InputEventScreenTouch and not evento.pressed:
+		_tocchi.erase(evento.index)
+		_tempi.erase(evento.index)
+
+
+var _tempi: Dictionary = {}
+
+
 func _gui_input(evento: InputEvent) -> void:
 	if evento is InputEventScreenTouch:
 		if evento.pressed:
+			# Dita ferme da piu' di due secondi: residui di tocchi persi.
+			var ora: int = Time.get_ticks_msec()
+			for indice in _tocchi.keys():
+				if ora - int(_tempi.get(indice, 0)) > 2000:
+					_tocchi.erase(indice)
+					_tempi.erase(indice)
 			_tocchi[evento.index] = evento.position
+			_tempi[evento.index] = ora
 			if _tocchi.size() == 1:
 				_trascinato = 0.0
 		else:
 			_tocchi.erase(evento.index)
+			_tempi.erase(evento.index)
 	elif evento is InputEventScreenDrag:
 		if _tocchi.size() >= 2 and _tocchi.has(evento.index):
 			# Pizzico: il rapporto tra le distanze prima e dopo da' lo zoom.
@@ -215,6 +240,7 @@ func _gui_input(evento: InputEvent) -> void:
 		elif _tocchi.size() <= 1:
 			_sposta(evento.relative)
 		_tocchi[evento.index] = evento.position
+		_tempi[evento.index] = Time.get_ticks_msec()
 	elif evento is InputEventMouseButton:
 		if evento.pressed and evento.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_ingrandisci(1.12, evento.position)
@@ -248,8 +274,12 @@ func _ingrandisci(fattore: float, attorno: Vector2) -> void:
 	_limita()
 
 
-## La mappa non puo' uscire del tutto dalla vista.
+## La mappa non puo' uscire del tutto dalla vista; quelle che riempiono la
+## vista non lasciano mai bordi vuoti, finche' sono piu' grandi della vista.
 func _limita() -> void:
+	if riempi:
+		_centra((size * 0.5 - _contenuto.position) / _zoom)
+		return
 	var estesa: Vector2 = _dimensione * _zoom
 	var bordo: Vector2 = size * 0.25
 	_contenuto.position.x = clampf(_contenuto.position.x, bordo.x - estesa.x, size.x - bordo.x)

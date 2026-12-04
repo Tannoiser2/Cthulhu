@@ -56,6 +56,8 @@ var _altre: Button
 var _scheda: VBoxContainer
 var _unito: Button
 var _velo: Control
+## Campi di testo veri sopra quelli di Godot, per la tastiera dell'iPad.
+var _tastiera: TastieraWeb
 ## Archivio online del giocatore (investigatori e partita in solitaria).
 var _archivio: String = ""
 var _sincronizzato: bool = false
@@ -70,6 +72,8 @@ func _ready() -> void:
 	theme = Stile.tema()
 	# Fondo: legno scuro e un ventaglio art deco appena accennato.
 	add_child(SfondoDeco.new())
+	_tastiera = TastieraWeb.new()
+	add_child(_tastiera)
 	var richiesta: String = ""
 	var rete_di_prova: String = ""
 	var stanza_di_prova: String = ""
@@ -117,6 +121,11 @@ func _ready() -> void:
 		_schermate_stanza(richiesta, stanza_di_prova)
 	elif not richiesta.is_empty():
 		_schermate_di_prova(richiesta)
+	elif OS.has_feature("web"):
+		# Per le prove sul browser: ?modulo=file.zip apre un modulo in solitaria.
+		var modulo: String = str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('modulo') ? new URL(new URLSearchParams(location.search).get('modulo'), location.href).href : ''", true))
+		if not modulo.is_empty():
+			_modulo_da_indirizzo(modulo)
 
 
 # --- Menu iniziale -------------------------------------------------------
@@ -140,7 +149,7 @@ func _leggi_json(percorso: String) -> Dictionary:
 
 func _pulisci() -> void:
 	for figlio in get_children():
-		if (figlio is ColorRect and figlio.get_index() == 0) or figlio == rete or figlio == ia:
+		if (figlio is ColorRect and figlio.get_index() == 0) or figlio == rete or figlio == ia or figlio == _tastiera:
 			continue
 		remove_child(figlio)
 		figlio.queue_free()
@@ -148,6 +157,7 @@ func _pulisci() -> void:
 
 
 func _mostra_menu() -> void:
+	_pacchetto_locale = null
 	_pulisci()
 	partita = null
 	scontro = null
@@ -219,6 +229,28 @@ func _avvia(dati: Dictionary, seme: int) -> void:
 	indice_pagina = 0
 	_riga = 0
 	_mostra_gioco()
+
+
+## Un modulo zip giocato in solitaria, senza stanza: mappe e documenti
+## vengono direttamente dal pacchetto.
+var _pacchetto_locale: Pacchetto
+
+
+func gioca_pacchetto(pacchetto: Pacchetto) -> void:
+	stanza = ""
+	percorso_avventura = ""
+	_pacchetto_locale = pacchetto
+	_avvia(pacchetto.avventura.duplicate(true), randi())
+
+
+func _modulo_da_indirizzo(indirizzo: String) -> void:
+	var richiesta := HTTPRequest.new()
+	add_child(richiesta)
+	richiesta.request(indirizzo)
+	var r: Array = await richiesta.request_completed
+	richiesta.queue_free()
+	if r[1] == 200:
+		gioca_pacchetto(Pacchetto.leggi(r[3]))
 
 
 func _riprendi() -> void:
@@ -747,7 +779,7 @@ func _colonna_centro() -> Control:
 	fondo_riga.add_theme_constant_override("separation", 8)
 	colonna.add_child(fondo_riga)
 	_libero = LineEdit.new()
-	_libero.custom_minimum_size = Vector2(200, 44)
+	_libero.custom_minimum_size = Vector2(140, 44)
 	_libero.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_libero.max_length = 300
 	_libero.add_theme_stylebox_override("normal", Stile.riquadro(Stile.SCURO, Stile.BORDO_CHIARO))
@@ -853,7 +885,10 @@ func _immagine(nome: String) -> Texture2D:
 	if not _immagini.has(nome):
 		var immagine := Image.new()
 		_immagini[nome] = null
-		if not stanza.is_empty():
+		if stanza.is_empty() and _pacchetto_locale != null:
+			var tex: Texture2D = _pacchetto_locale.immagine(nome)
+			_immagini[nome] = tex
+		elif not stanza.is_empty():
 			# In una stanza le mappe arrivano dal Custode, codificate in base64.
 			for id in partita.avventura.get("mappe", {}):
 				if partita.avventura["mappe"][id].get("file", "") == nome and _mappe_remote.has(id):
@@ -863,6 +898,10 @@ func _immagine(nome: String) -> Texture2D:
 				if str(partita.avventura["documenti"][id].get("file", "")) == nome and _documenti_remoti.has(id):
 					if _carica_buffer(immagine, Marshalls.base64_to_raw(_documenti_remoti[id])):
 						_immagini[nome] = ImageTexture.create_from_image(immagine)
+			var volto: String = Pacchetto.chiave_volto(nome)
+			if _immagini[nome] == null and _documenti_remoti.has(volto):
+				if _carica_buffer(immagine, Marshalls.base64_to_raw(_documenti_remoti[volto])):
+					_immagini[nome] = ImageTexture.create_from_image(immagine)
 		else:
 			var percorso: String = percorso_avventura.get_base_dir().path_join(nome)
 			if FileAccess.file_exists(percorso) and immagine.load(ProjectSettings.globalize_path(percorso)) == OK:
@@ -953,7 +992,7 @@ func _aggiorna_mappa() -> void:
 	for i in range(partita.gruppo.size()):
 		var membro: Investigatore = partita.gruppo[i]
 		if not membro.morto:
-			pedine.append({"sigla": _sigla(membro.nome), "colore": Stile.PEDINE[i % Stile.PEDINE.size()], "luogo": partita.luogo_di(membro)})
+			pedine.append({"sigla": _sigla(membro.nome), "colore": Stile.PEDINE[i % Stile.PEDINE.size()], "luogo": partita.luogo_di(membro), "volto": _volto_di(membro)})
 	_mappa.riempi = bool(scelta.get("riempi", false))
 	_mappa.mostra(immagine, segnaposti, pedine, scelta.get("etichette", "sotto"), partita.nebbie(id_mappa))
 
@@ -1259,6 +1298,9 @@ func _aggiorna_scheda() -> void:
 	var numeri := HBoxContainer.new()
 	numeri.add_theme_constant_override("separation", 6)
 	_scheda.add_child(numeri)
+	var faccia := Volto.new(_volto_di(inv), inv.nome, Stile.PEDINE[attivo % Stile.PEDINE.size()])
+	faccia.custom_minimum_size = Vector2(40, 54)
+	numeri.add_child(faccia)
 	numeri.add_child(_casella("FERITE", "%d/%d" % [inv.pf, inv.pf_max], inv.pf * 2 <= inv.pf_max))
 	numeri.add_child(_casella("SANITÀ", "%d/%d" % [inv.san, maxi(inv.san, inv.san_iniziale)], inv.san < inv.san_iniziale))
 	numeri.add_child(_casella("FORTUNA", str(inv.fortuna), false))
@@ -1305,9 +1347,19 @@ func _aggiorna_scheda() -> void:
 		valore.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		coppia.add_child(valore)
 		elenco.add_child(rigo)
-	var scheda: Button = Stile.bottone("Scheda completa di %s" % inv.nome, "normale", Vector2(160, 44))
+	var sopra := HBoxContainer.new()
+	sopra.add_theme_constant_override("separation", 6)
+	_scheda.add_child(sopra)
+	var scheda: Button = Stile.bottone("Scheda", "normale", Vector2(80, 44))
+	scheda.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scheda.pressed.connect(func(): _mostra_scheda(_inv()))
-	_scheda.add_child(scheda)
+	sopra.add_child(scheda)
+	var gente: Button = Stile.bottone("Personaggi (%d)" % partita.incontrati.size(), "normale", Vector2(100, 44))
+	gente.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gente.add_theme_font_size_override("font_size", 14)
+	scheda.add_theme_font_size_override("font_size", 14)
+	gente.pressed.connect(func(): _mostra_personaggi(0))
+	sopra.add_child(gente)
 	var tasti := HBoxContainer.new()
 	tasti.add_theme_constant_override("separation", 6)
 	_scheda.add_child(tasti)
@@ -1321,15 +1373,114 @@ func _aggiorna_scheda() -> void:
 	tasti.add_child(oggetti)
 
 
+## Il volto di un investigatore: la sua foto, il ritratto del modulo, o niente.
+func _volto_di(inv: Investigatore) -> Texture2D:
+	var t: Texture2D = Volto.da_foto(inv.foto)
+	if t == null and not inv.ritratto.is_empty():
+		t = _immagine(inv.ritratto)
+	return t
+
+
+## I personaggi incontrati, con il volto quando il modulo ce l'ha: sei per pagina.
+func _mostra_personaggi(pagina: int) -> void:
+	var colonna: VBoxContainer = _apri_velo("Personaggi incontrati")
+	var tutti: Array = partita.personaggi()
+	var per_pagina: int = 6
+	var quante: int = maxi(1, ceili(float(tutti.size()) / per_pagina))
+	pagina = clampi(pagina, 0, quante - 1)
+	if tutti.is_empty():
+		colonna.add_child(Stile.etichetta("Non avete ancora incontrato nessuno di importante.", 16, Stile.TENUE, 400))
+	var griglia := GridContainer.new()
+	griglia.columns = 2
+	griglia.add_theme_constant_override("h_separation", 10)
+	griglia.add_theme_constant_override("v_separation", 10)
+	colonna.add_child(griglia)
+	for i in range(pagina * per_pagina, mini(tutti.size(), (pagina + 1) * per_pagina)):
+		var p: Dictionary = tutti[i]
+		var riquadro: PanelContainer = Stile.pannello(Stile.SCURO, Stile.BORDO)
+		riquadro.custom_minimum_size = Vector2(430, 0)
+		var riga := HBoxContainer.new()
+		riga.add_theme_constant_override("separation", 12)
+		riquadro.add_child(riga)
+		var faccia := Volto.new(_immagine(str(p["ritratto"])) if not str(p["ritratto"]).is_empty() else null, p["nome"])
+		faccia.custom_minimum_size = Vector2(78, 98)
+		faccia.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		riga.add_child(faccia)
+		var testi := VBoxContainer.new()
+		testi.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		testi.add_theme_constant_override("separation", 2)
+		riga.add_child(testi)
+		testi.add_child(Stile.etichetta(p["nome"], 18, Stile.ACCENTO, 300))
+		if not str(p["ruolo"]).is_empty():
+			testi.add_child(Stile.etichetta(str(p["ruolo"]), 13, Stile.TENUE, 300))
+		var descrizione: Label = Stile.a_capo(Stile.etichetta(str(p["testo"]), 14, Stile.TESTO, 300))
+		descrizione.max_lines_visible = 4
+		descrizione.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
+		testi.add_child(descrizione)
+		griglia.add_child(riquadro)
+		# Toccando il riquadro si legge tutto, con il ritratto grande.
+		riquadro.mouse_filter = Control.MOUSE_FILTER_STOP
+		riquadro.gui_input.connect(func(e):
+			if (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed) or (e is InputEventScreenTouch and not e.pressed):
+				_mostra_personaggio(p, pagina))
+	var tasti := HBoxContainer.new()
+	tasti.add_theme_constant_override("separation", 8)
+	colonna.add_child(tasti)
+	if quante > 1:
+		var prima: Button = Stile.bottone("Indietro", "piatto", Vector2(120, 48))
+		prima.disabled = pagina == 0
+		prima.pressed.connect(func(): _mostra_personaggi(pagina - 1))
+		tasti.add_child(prima)
+		tasti.add_child(Stile.etichetta("Pagina %d di %d" % [pagina + 1, quante], 13, Stile.TENUE, 120))
+		var dopo: Button = Stile.bottone("Avanti", "piatto", Vector2(120, 48))
+		dopo.disabled = pagina >= quante - 1
+		dopo.pressed.connect(func(): _mostra_personaggi(pagina + 1))
+		tasti.add_child(dopo)
+	var spazio := Control.new()
+	spazio.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tasti.add_child(spazio)
+	var chiudi: Button = Stile.bottone("Chiudi", "primario", Vector2(140, 48))
+	chiudi.pressed.connect(_chiudi_velo)
+	tasti.add_child(chiudi)
+
+
+func _mostra_personaggio(p: Dictionary, pagina: int) -> void:
+	var colonna: VBoxContainer = _apri_velo(p["nome"])
+	var riga := HBoxContainer.new()
+	riga.add_theme_constant_override("separation", 18)
+	colonna.add_child(riga)
+	var faccia := Volto.new(_immagine(str(p["ritratto"])) if not str(p["ritratto"]).is_empty() else null, p["nome"])
+	faccia.custom_minimum_size = Vector2(190, 240)
+	faccia.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	riga.add_child(faccia)
+	var testi := VBoxContainer.new()
+	testi.add_theme_constant_override("separation", 8)
+	riga.add_child(testi)
+	if not str(p["ruolo"]).is_empty():
+		testi.add_child(Stile.etichetta(str(p["ruolo"]), 16, Stile.TENUE, 420))
+	var corpo: Label = Stile.a_capo(Stile.etichetta(str(p["testo"]), 17, Stile.TESTO, 460))
+	corpo.add_theme_font_override("font", Stile.NARRAZIONE)
+	testi.add_child(corpo)
+	var tasti := HBoxContainer.new()
+	tasti.add_theme_constant_override("separation", 8)
+	colonna.add_child(tasti)
+	var indietro: Button = Stile.bottone("Tutti i personaggi", "normale", Vector2(200, 48))
+	indietro.pressed.connect(func(): _mostra_personaggi(pagina))
+	tasti.add_child(indietro)
+	var chiudi: Button = Stile.bottone("Chiudi", "primario", Vector2(140, 48))
+	chiudi.pressed.connect(_chiudi_velo)
+	tasti.add_child(chiudi)
+
+
 func _casella(titolo: String, valore: String, in_evidenza: bool) -> Control:
 	var p: PanelContainer = Stile.pannello(Stile.PANNELLO, Stile.ACCENTO if in_evidenza else Stile.BORDO)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var v := VBoxContainer.new()
 	p.add_child(v)
-	var t: Label = Stile.etichetta(titolo, 11, Stile.TENUE, 60)
+	var t: Label = Stile.etichetta(titolo, 11, Stile.TENUE, 36)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
-	var n: Label = Stile.etichetta(valore, 20, Stile.ACCENTO if in_evidenza else Stile.TESTO, 60)
+	var n: Label = Stile.etichetta(valore, 20, Stile.ACCENTO if in_evidenza else Stile.TESTO, 36)
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(n)
 	return p
@@ -1359,6 +1510,7 @@ func _testo_libero() -> void:
 	var testo: String = _libero.text.strip_edges()
 	if testo.is_empty() or not _libero.editable:
 		return
+	_tastiera.chiudi()
 	_in_attesa_ia = true
 	_aggiorna_libero()
 	var inv: Investigatore = _inv()
@@ -1649,7 +1801,7 @@ func _testo_voci(da: int) -> String:
 				righe.append("[color=#8a2c1c][b]%s[/b][/color]" % testo)
 			"cura", "danno":
 				righe.append(_riga_tecnica(testo))
-			"sviluppo":
+			"sviluppo", "incontro":
 				righe.append(_riga_tecnica(testo))
 			"scontro":
 				if v.has("round"):
@@ -1695,14 +1847,16 @@ func _mostra_pagina() -> void:
 func _impagina() -> void:
 	if _testo == null or pagine.is_empty() or _finestra.size.x <= 0:
 		return
-	_testo.size = Vector2(_finestra.size.x, 100000)
 	var altezza: float = _finestra.size.y
-	var totali: int = _testo.get_line_count()
-	_inizi_pagina = [0]
-	for i in range(1, totali):
-		var fine: float = _testo.get_line_offset(i + 1) if i + 1 < totali else _testo.get_content_height()
-		if fine - _testo.get_line_offset(_inizi_pagina.back()) > altezza:
-			_inizi_pagina.append(i)
+	# Una pagina che lascerebbe sola una riga o due nella successiva si
+	# stringe un poco (fino a 16 punti) invece di far girare pagina per niente.
+	for corpo in [19, 18, 17, 16]:
+		for chiave in ["normal_font_size", "italics_font_size", "bold_font_size"]:
+			_testo.add_theme_font_size_override(chiave, corpo)
+		_testo.size = Vector2(_finestra.size.x, 100000)
+		_dividi_righe(altezza)
+		if _inizi_pagina.size() == 1 or _testo.get_line_count() - _inizi_pagina.back() > 2:
+			break
 	_riga = clampi(_riga, 0, _inizi_pagina.size() - 1)
 	var inizio: float = _testo.get_line_offset(_inizi_pagina[_riga])
 	var fine_pagina: float = _testo.get_line_offset(_inizi_pagina[_riga + 1]) if _riga + 1 < _inizi_pagina.size() else _testo.get_content_height()
@@ -1714,6 +1868,25 @@ func _impagina() -> void:
 	_avanti.disabled = not altro_sotto and indice_pagina >= pagine.size() - 1
 	_indietro.disabled = _riga == 0 and indice_pagina == 0
 	_conta_pagine.text = "Pagina %d di %d" % [indice_pagina + 1, pagine.size()]
+
+
+## Dove comincia ogni pagina. La fine di una riga si misura senza lo spazio
+## tra i paragrafi che la segue: quello puo' restare fuori dalla finestra.
+func _dividi_righe(altezza: float) -> void:
+	var totali: int = _testo.get_line_count()
+	var tra_righe: float = float(_testo.get_theme_constant("line_separation"))
+	var tra_paragrafi: float = float(_testo.get_theme_constant("paragraph_separation"))
+	var testo: String = _testo.get_parsed_text()
+	_inizi_pagina = [0]
+	for i in range(1, totali):
+		var fine: float = _testo.get_content_height()
+		if i + 1 < totali:
+			# La riga i finisce un paragrafo se la successiva comincia dopo un a capo.
+			var inizio_dopo: int = _testo.get_line_range(i + 1).x
+			var a_capo: bool = inizio_dopo > 0 and inizio_dopo <= testo.length() and testo[inizio_dopo - 1] == "\n"
+			fine = _testo.get_line_offset(i + 1) - tra_righe - (tra_paragrafi if a_capo else 0.0)
+		if fine - _testo.get_line_offset(_inizi_pagina.back()) > altezza:
+			_inizi_pagina.append(i)
 
 
 func _sfoglia(verso: int) -> void:
@@ -1747,14 +1920,31 @@ func _mostra_scheda(inv: Investigatore) -> void:
 	scuro.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_velo.add_child(scuro)
 	var quadro: PanelContainer = Stile.pannello(Stile.PANNELLO, Stile.BORDO_CHIARO)
-	var bordo: MarginContainer = Stile.margine(quadro, 24)
+	var bordo: MarginContainer = Stile.margine(quadro, 12)
 	bordo.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_velo.add_child(bordo)
-	var colonna := VBoxContainer.new()
-	colonna.add_theme_constant_override("separation", 10)
-	quadro.add_child(Stile.margine(colonna, 12))
-	colonna.add_child(SchedaVista.new(inv, amb))
-	_tasto_chiudi(colonna)
+	var vista := SchedaVista.new(inv, amb, _volto_di(inv))
+	vista.con_chiudi = true
+	vista.con_foto = true
+	vista.chiudi.connect(func():
+		_chiudi_velo()
+		if partita != null and _velo == null and is_instance_valid(_scheda):
+			_aggiorna())
+	vista.foto_cambiata.connect(func(foto): _salva_foto(inv, foto))
+	quadro.add_child(Stile.margine(vista, 10))
+
+
+## La foto nuova resta all'investigatore: nella partita e nello schedario.
+func _salva_foto(inv: Investigatore, foto: String) -> void:
+	if not inv.id.is_empty():
+		var scheda: Dictionary = Schedario.cerca(inv.id)
+		if not scheda.is_empty() and not scheda.get("eliminato", false):
+			scheda["foto"] = foto
+			var salvata: Dictionary = Schedario.salva(scheda)
+			if rete.configurata() and not _archivio.is_empty():
+				rete.salva_investigatore_archivio(salvata)
+	if partita != null and partita.gruppo.has(inv):
+		_salva()
 
 
 func _mostra_creazione(poi: Callable) -> void:
@@ -2278,6 +2468,29 @@ func _schermate_londra(cartella: String, percorso_zip: String) -> void:
 	await _scatta(cartella, "74_cheapside")
 	_gioca(func(): partita.esegui("ascolta_smith", _inv()))
 	await _scatta(cartella, "75_appunti_beddows")
+	_chiudi_visore()
+	# Una foto per il primo investigatore, il ritratto del modulo per il secondo.
+	var prova := Image.create(400, 500, false, Image.FORMAT_RGB8)
+	prova.fill(Color("6b4f3a"))
+	prova.fill_rect(Rect2i(120, 90, 160, 200), Color("d8b48c"))
+	prova.fill_rect(Rect2i(80, 320, 240, 180), Color("2c3a4a"))
+	partita.gruppo[0].foto = Volto.prepara_foto(prova.save_png_to_buffer())
+	partita.gruppo[1].ritratto = "immagini/png/beddows.jpg"
+	_aggiorna()
+	await _scatta(cartella, "76_volti")
+	_mostra_personaggi(0)
+	await _scatta(cartella, "77_personaggi")
+	_mostra_personaggio(partita.personaggi()[0], 0)
+	await _scatta(cartella, "77b_personaggio")
+	_mostra_scheda(partita.gruppo[0])
+	await _scatta(cartella, "78_scheda")
+	_chiudi_velo()
+	# Una pagina che prima lasciava una riga sola nella successiva.
+	_gioca(func(): partita.esegui("beddows_attacco", _inv()))
+	indice_pagina = pagine.size() - 1
+	_riga = 0
+	_mostra_pagina()
+	await _scatta(cartella, "79_pagina")
 	get_tree().quit()
 
 

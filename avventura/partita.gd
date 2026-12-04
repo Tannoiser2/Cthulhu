@@ -31,6 +31,8 @@ var branco: Dictionary = {}
 var _resto_orologi: Dictionary = {}
 ## Fase di sviluppo dopo il finale: chi ha gia' cercato conforto nei trascorsi.
 var sviluppo: Dictionary = {}
+## I personaggi non giocanti incontrati: id -> minuto dell'incontro.
+var incontrati: Dictionary = {}
 
 
 static func nuova(dati_avventura: Dictionary, amb: Ambientazione, investigatori: Array, dadi_partita: Dadi = null) -> Partita:
@@ -456,7 +458,8 @@ func _concludi(azione: Dictionary, inv: Investigatore, prova: Dictionary, grado:
 ## {"tempo": minuti}, {"sposta": luogo}, {"danno": "1D6"}, {"scontro": id},
 ## {"fortuna_gruppo": {"successo": [...], "fallimento": [...]}}, {"finale": id},
 ## {"svela": zona_di_nebbia}, {"copri": zona_di_nebbia},
-## {"aspetta_fino": [giorno, "hh:mm"]} (il tempo passa fino a quel momento).
+## {"aspetta_fino": [giorno, "hh:mm"]} (il tempo passa fino a quel momento),
+## {"incontra": id_png o [id...]} (il personaggio entra nell'elenco dei Personaggi).
 ## Ogni effetto puo' avere "se": condizione.
 func applica(effetti: Array, inv: Investigatore = null) -> void:
 	for e in effetti:
@@ -476,6 +479,11 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 			fatti[e["fatto"]] = true
 		if e.has("togli_fatto"):
 			fatti.erase(e["togli_fatto"])
+		if e.has("incontra"):
+			for id_png in (e["incontra"] if typeof(e["incontra"]) == TYPE_ARRAY else [e["incontra"]]):
+				if not incontrati.has(id_png) and avventura.get("png", {}).has(id_png):
+					incontrati[id_png] = minuti
+					_scrivi("incontro", "Nuovo personaggio: %s." % avventura["png"][id_png].get("nome", id_png), {"png": id_png})
 		if e.has("aspetta_fino"):
 			var fino: int = _momento(e["aspetta_fino"])
 			if fino > _assoluti():
@@ -599,6 +607,28 @@ func _chiudi(id: String) -> void:
 	_fase_di_sviluppo()
 
 
+# --- Personaggi incontrati ------------------------------------------------------
+
+## I personaggi incontrati, nell'ordine dell'incontro. Ognuno con nome,
+## ruolo, ritratto (se il modulo lo ha) e il testo: la descrizione piu' le
+## note le cui condizioni si sono avverate ("e' morto", "non era lui"...).
+func personaggi() -> Array:
+	var elenco: Array = []
+	var ids: Array = incontrati.keys()
+	ids.sort_custom(func(a, b): return int(incontrati[a]) < int(incontrati[b]))
+	for id in ids:
+		var d: Dictionary = avventura.get("png", {}).get(id, {})
+		var righe: Array = []
+		if not str(d.get("descrizione", "")).is_empty():
+			righe.append(str(d["descrizione"]))
+		for nota in d.get("note", []):
+			if valuta(nota.get("se", {})):
+				righe.append(str(nota.get("testo", "")))
+		elenco.append({"id": id, "nome": d.get("nome", id), "ruolo": d.get("ruolo", ""), "ritratto": d.get("ritratto", ""),
+			"testo": " ".join(righe), "campagna": int(incontrati[id]) < 0})
+	return elenco
+
+
 # --- Memoria di campagna --------------------------------------------------------
 
 ## Un capitolo di campagna ({"campagna": {"id", "capitolo", "ricorda": {"fatti": [...], "indizi": [...]}}})
@@ -621,6 +651,15 @@ func _ricorda_campagna() -> void:
 						avventura["indizi"] = {}
 					avventura["indizi"][id_indizio] = {"titolo": voce.get("titolo", id_indizio), "testo": voce.get("testo", "")}
 				indizi[id_indizio] = {"chi": voce.get("chi", ""), "minuti": -1, "campagna": true}
+		# I personaggi gia' conosciuti nei capitoli prima.
+		for id_png in memoria.get("personaggi", {}):
+			if not avventura.has("png"):
+				avventura["png"] = {}
+			var voce_png: Dictionary = memoria["personaggi"][id_png]
+			if not avventura["png"].has(id_png):
+				avventura["png"][id_png] = {"nome": voce_png.get("nome", id_png), "ruolo": voce_png.get("ruolo", ""), "descrizione": voce_png.get("descrizione", "")}
+			if not incontrati.has(id_png):
+				incontrati[id_png] = -1
 
 
 ## A fine capitolo ogni investigatore si porta dietro quello che va ricordato.
@@ -648,6 +687,10 @@ func _memoria_campagna(inv: Investigatore) -> void:
 			var d: Dictionary = avventura.get("indizi", {}).get(id_indizio, {})
 			taccuino[id_indizio] = {"titolo": d.get("titolo", id_indizio), "testo": d.get("testo", ""), "capitolo": capitolo, "chi": indizi[id_indizio].get("chi", "")}
 	memoria["taccuino"] = taccuino
+	var conosciuti: Dictionary = memoria.get("personaggi", {})
+	for p in personaggi():
+		conosciuti[p["id"]] = {"nome": p["nome"], "ruolo": p["ruolo"], "descrizione": p["testo"], "capitolo": capitolo}
+	memoria["personaggi"] = conosciuti
 	memoria["ultimo"] = {"capitolo": capitolo, "finale": finale, "data": data_testo()}
 	inv.campagne[id] = memoria
 
@@ -789,7 +832,7 @@ func in_dizionario() -> Dictionary:
 		"diario": diario, "finale": finale, "gruppo": schede,
 		"munizioni": munizioni, "scontro_richiesto": scontro_richiesto, "branco": branco,
 		"documenti": documenti, "inseguimento_richiesto": inseguimento_richiesto,
-		"sviluppo": sviluppo,
+		"sviluppo": sviluppo, "incontrati": incontrati,
 	}
 
 
@@ -812,6 +855,7 @@ static func da_dizionario(d: Dictionary, dati_avventura: Dictionary, amb: Ambien
 	p.diario = d.get("diario", [])
 	p.finale = d.get("finale", "")
 	p.sviluppo = d.get("sviluppo", {})
+	p.incontrati = d.get("incontrati", {})
 	p.scontro_richiesto = d.get("scontro_richiesto", "")
 	for chiave in d.get("munizioni", {}):
 		p.munizioni[chiave] = int(d["munizioni"][chiave])

@@ -133,7 +133,21 @@ func documenti_base64() -> Dictionary:
 		var nome: String = str(avventura["documenti"][id_doc].get("file", ""))
 		if file.has(nome):
 			esito[id_doc] = Marshalls.raw_to_base64(file[nome])
+	# I ritratti di personaggi e investigatori pronti viaggiano con i documenti.
+	var volti: Array = []
+	for p in avventura.get("png", {}).values():
+		volti.append(str(p.get("ritratto", "")))
+	for inv in avventura.get("investigatori", []):
+		volti.append(str(inv.get("ritratto", "")))
+	for nome in volti:
+		if file.has(nome):
+			esito[chiave_volto(nome)] = Marshalls.raw_to_base64(file[nome])
 	return esito
+
+
+## La chiave di un ritratto tra i documenti della stanza (senza / e .).
+static func chiave_volto(percorso: String) -> String:
+	return "volto_" + percorso.get_file().get_basename().validate_node_name().replace(".", "_")
 
 
 ## Copertina ridotta in JPG base64, per l'elenco della biblioteca.

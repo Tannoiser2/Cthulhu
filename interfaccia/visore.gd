@@ -110,6 +110,15 @@ func _zoom(fattore: float, punto: Vector2) -> void:
 	_applica()
 
 
+var _tempi: Dictionary = {}
+
+
+## Un dito alzato fuori dall'area va dimenticato comunque.
+func _input(evento: InputEvent) -> void:
+	if evento is InputEventScreenTouch and not evento.pressed:
+		_tocchi.erase(evento.index)
+
+
 func _input_area(evento: InputEvent) -> void:
 	if evento is InputEventMouseButton and evento.pressed:
 		if evento.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -126,7 +135,13 @@ func _input_area(evento: InputEvent) -> void:
 		_applica()
 	elif evento is InputEventScreenTouch:
 		if evento.pressed:
+			# Su iPad ogni tocco ha un numero nuovo: si tengono solo dita vive.
+			var ora: int = Time.get_ticks_msec()
+			for indice in _tocchi.keys():
+				if ora - int(_tempi.get(indice, 0)) > 2000:
+					_tocchi.erase(indice)
 			_tocchi[evento.index] = evento.position
+			_tempi[evento.index] = ora
 		else:
 			_tocchi.erase(evento.index)
 		if _tocchi.size() == 2:
@@ -135,6 +150,7 @@ func _input_area(evento: InputEvent) -> void:
 			_scala_iniziale = _scala
 	elif evento is InputEventScreenDrag:
 		_tocchi[evento.index] = evento.position
+		_tempi[evento.index] = Time.get_ticks_msec()
 		if _tocchi.size() == 2 and _distanza_iniziale > 0:
 			var p2: Array = _tocchi.values()
 			var centro: Vector2 = (p2[0] + p2[1]) / 2
