@@ -161,6 +161,9 @@ func documenti_base64() -> Dictionary:
 		volti.append(str(inv.get("ritratto", "")))
 	for c in avventura.get("creature", {}).values():
 		volti.append(str(c.get("ritratto", "")))
+	# Le illustrazioni delle scene viaggiano con i ritratti.
+	for sc in avventura.get("scene", {}).values():
+		volti.append(str(sc.get("file", "")))
 	for nome in volti:
 		if file.has(nome):
 			esito[chiave_volto(nome)] = Marshalls.raw_to_base64(file[nome])

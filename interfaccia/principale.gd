@@ -85,6 +85,8 @@ var _volto_titolo: Volto
 var _interlocutore: String = ""
 ## In una scena di dialogo si puo' tornare a guardare la mappa.
 var _mappa_nel_dialogo: bool = false
+## L'ultima scena che si e' scelto di non guardare piu' (si torna alla mappa).
+var _scena_chiusa: String = ""
 ## Vero quando l'interlocutore l'ha scelto l'azione appena fatta ("con").
 var _con_azione: bool = false
 var _testo: RichTextLabel
@@ -1697,6 +1699,10 @@ func _aggiorna_azioni() -> void:
 			voci[migliore]["sotto"] += ", la più probabile"
 	if scontro == null and inseguimento == null and partita.finale.is_empty() and partita.in_sospeso.is_empty() and not partita.dialogo_con(inv).is_empty():
 		var nome_c: String = str(partita.avventura.get("png", {}).get(partita.dialogo_con(inv), {}).get("nome", ""))
+		if _mappa_nel_dialogo and not _telefono:
+			voci.append({"titolo": "Torna a %s" % nome_c, "sotto": "Al posto della mappa", "tipo": "normale", "fai": func():
+				_mappa_nel_dialogo = false
+				_aggiorna()})
 		voci.append({"titolo": "Congedatevi", "sotto": "Salutate %s: tornano le altre azioni" % nome_c, "tipo": "normale", "fai": func():
 			partita.congeda()
 			_mappa_nel_dialogo = false
@@ -1859,7 +1865,9 @@ func _aggiorna_campo() -> void:
 	var con_chi: String = partita.dialogo_con(_inv()) if not attivo_scontro and partita.finale.is_empty() else ""
 	# Sul telefono la mappa ha la sua linguetta: il personaggio si vede nel racconto.
 	var in_dialogo: bool = not con_chi.is_empty() and not _mappa_nel_dialogo and not _telefono
-	_campo.visible = attivo_scontro or in_dialogo
+	var scena: Dictionary = partita.scena_per(_inv()) if not attivo_scontro and not in_dialogo and not _telefono else {}
+	var in_scena: bool = not scena.is_empty() and str(scena.get("file", "")) != _scena_chiusa and _immagine(str(scena.get("file", ""))) != null
+	_campo.visible = attivo_scontro or in_dialogo or in_scena
 	_cornice_mappa.visible = not _campo.visible
 	for fratello in _cornice_mappa.get_parent().get_children():
 		if fratello.has_meta("aiuto_mappa"):
@@ -1868,6 +1876,9 @@ func _aggiorna_campo() -> void:
 	Stile.svuota(_campo)
 	if in_dialogo:
 		_disegna_dialogo(con_chi)
+		return
+	if in_scena:
+		_disegna_scena(scena)
 		return
 	if not attivo_scontro:
 		return
@@ -1931,6 +1942,34 @@ func _disegna_dialogo(id_png: String) -> void:
 	var mappa: Button = Stile.bottone("Guarda la mappa", "piatto", Vector2(200, 44))
 	mappa.pressed.connect(func():
 		_mappa_nel_dialogo = true
+		_aggiorna())
+	_campo.add_child(mappa)
+
+
+## L'illustrazione della scena al posto della mappa, finche' si resta qui.
+func _disegna_scena(scena: Dictionary) -> void:
+	var cornice: PanelContainer = Stile.pannello_deco(Stile.SCURO)
+	cornice.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_campo.add_child(cornice)
+	var colonna := VBoxContainer.new()
+	colonna.add_theme_constant_override("separation", 8)
+	cornice.add_child(colonna)
+	var figura := TextureRect.new()
+	figura.texture = _immagine(str(scena.get("file", "")))
+	figura.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	figura.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	figura.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	figura.custom_minimum_size = Vector2(200, 200)
+	colonna.add_child(figura)
+	if not str(scena.get("titolo", "")).is_empty():
+		var titolo: Label = Stile.titolo(str(scena["titolo"]), 18, Stile.ACCENTO, 220)
+		titolo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		titolo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_campo.add_child(titolo)
+	var mappa: Button = Stile.bottone("Guarda la mappa", "piatto", Vector2(200, 44))
+	var file: String = str(scena.get("file", ""))
+	mappa.pressed.connect(func():
+		_scena_chiusa = file
 		_aggiorna())
 	_campo.add_child(mappa)
 

@@ -46,6 +46,7 @@ func _init() -> void:
 	_prove_tiri_nascosti()
 	_prove_scena_privata()
 	_prove_sonno()
+	_prove_scene()
 	uguale(BibliotecaVista.testo_aggiornamento({"modificato": "2026-12-04 12:03"}), "Aggiornato il 4 dicembre 2026 alle 12:03", "data di aggiornamento del modulo")
 	uguale(BibliotecaVista.testo_aggiornamento({"modificato": "2026-03-01"}), "Aggiornato il 1 marzo 2026", "data senza ora")
 	uguale(BibliotecaVista.testo_aggiornamento({}), "", "modulo senza data")
@@ -1520,6 +1521,22 @@ func _prove_sonno() -> void:
 	b.pf -= 2
 	p2.esegui("_dormi", b)
 	uguale([p2.stanchezza(b), b.pf == b.pf_max - 2], [0, true], "all'addiaccio si riposa ma non si guarisce")
+
+
+func _prove_scene() -> void:
+	var av: Dictionary = {"id": "scene", "titolo": "Scene", "inizio": {"luogo": "molo", "ora": "10:00"},
+		"scene": {"mare": {"titolo": "Il mare", "file": "immagini/scene/mare.jpg"}, "torre": {"titolo": "La torre", "file": "t.jpg"}},
+		"luoghi": {"molo": {"nome": "Molo", "scena": "mare", "uscite": [{"verso": "torre", "minuti": 5}]},
+			"torre": {"nome": "Torre", "scena": "torre", "uscite": [{"verso": "molo", "minuti": 5}]}}}
+	var a: Investigatore = _inv({"nome": "Ada"})
+	var p: Partita = Partita.nuova(av, _amb, [a], Dadi.new(2))
+	uguale(p.scena_per(a).get("titolo", ""), "Il mare", "la scena del luogo di partenza")
+	p.muovi(a, "torre")
+	uguale(p.scena_per(a).get("titolo", ""), "La torre", "la scena alla prima visita")
+	p.muovi(a, "molo")
+	uguale(p.scena_per(a), {}, "lasciato il luogo la scena sparisce e non torna")
+	p.applica([{"scena": "mare"}], a)
+	uguale(p.scena_per(a).get("titolo", ""), "Il mare", "un effetto puo' mostrare una scena")
 
 
 func _prove_tempo_e_orari() -> void:

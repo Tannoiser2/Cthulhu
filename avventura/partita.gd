@@ -34,6 +34,9 @@ var sveglia: Dictionary = {}
 ## La scena di dialogo in corso: {"png": id, "luogo": dove}. Finisce quando ci
 ## si congeda o non c'e' piu' nessuno in quel luogo.
 var dialogo: Dictionary = {}
+## L'illustrazione della scena: {"titolo", "file", "luogo"}. Resta finche'
+## qualcuno e' in quel luogo.
+var scena: Dictionary = {}
 var orologi: Dictionary = {}
 var azioni_fatte: Dictionary = {}
 var eventi_scattati: Dictionary = {}
@@ -86,6 +89,9 @@ static func nuova(dati_avventura: Dictionary, amb: Ambientazione, investigatori:
 			p.fatti["%s_%s" % [sorteggio.get("id", "sorteggio"), tra[p.dadi.d(tra.size()) - 1]]] = true
 	if inizio.has("testo"):
 		p._scrivi("narrazione", inizio["testo"])
+	var partenza: String = str(inizio.get("luogo", ""))
+	if p.luogo(partenza).has("scena"):
+		p.mostra_scena(str(p.luogo(partenza)["scena"]), partenza)
 	p._ricorda_campagna()
 	p._controlla_eventi(null)
 	return p
@@ -407,11 +413,15 @@ func muovi(inv: Investigatore, verso: String, con_il_gruppo: bool = true) -> boo
 		visitati[verso] = true
 		if primo_arrivo and luogo(verso).has("descrizione"):
 			_scrivi("narrazione", luogo(verso)["descrizione"], {"luogo": verso})
+		if primo_arrivo and luogo(verso).has("scena"):
+			mostra_scena(str(luogo(verso)["scena"]), verso)
 		elif not primo_arrivo and luogo(verso).has("breve"):
 			_scrivi("narrazione", luogo(verso)["breve"], {"luogo": verso})
 	impegna(in_viaggio, int(scelta.get("minuti", 1)), inv)
 	if not dialogo.is_empty() and presenti(str(dialogo.get("luogo", ""))).is_empty():
 		dialogo = {}
+	if not scena.is_empty() and not str(scena.get("luogo", "")).is_empty() and presenti(str(scena["luogo"])).is_empty():
+		scena = {}
 	# Chi trova i compagni li aspetta (o si fa aspettare): da qui in poi tutti
 	# hanno l'orario del piu' avanti e tornano a un turno unico.
 	var qui: Array = presenti(verso)
@@ -529,6 +539,24 @@ static func durata(m: int) -> String:
 	var resto: int = m % 60
 	var testo: String = "1 ora" if ore == 1 else "%d ore" % ore
 	return testo if resto == 0 else "%s e %d" % [testo, resto]
+
+
+# --- Scene -----------------------------------------------------------------------------
+
+func mostra_scena(id: String, dove: String) -> void:
+	var d: Dictionary = avventura.get("scene", {}).get(id, {})
+	if d.is_empty():
+		return
+	scena = {"titolo": str(d.get("titolo", "")), "file": str(d.get("file", "")), "luogo": dove}
+
+
+## L'illustrazione da mostrare a chi e' qui, {} se nessuna.
+func scena_per(inv: Investigatore) -> Dictionary:
+	if scena.is_empty() or inv == null:
+		return {}
+	if not str(scena.get("luogo", "")).is_empty() and luogo_di(inv) != str(scena["luogo"]):
+		return {}
+	return scena
 
 
 # --- Dialoghi ------------------------------------------------------------------------
@@ -1155,6 +1183,12 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 			var id_doc: String = str(e["documento"])
 			documenti[id_doc] = {"chi": inv.nome if inv != null else "", "minuti": minuti}
 			_scrivi("documento", str(avventura.get("documenti", {}).get(id_doc, {}).get("titolo", id_doc)), {"documento": id_doc, "chi": inv.nome if inv != null else ""})
+			# Un'illustrazione del modulo diventa anche la scena, al posto della mappa.
+			var doc: Dictionary = avventura.get("documenti", {}).get(id_doc, {})
+			if doc.get("illustrazione", false):
+				scena = {"titolo": str(doc.get("titolo", "")), "file": str(doc.get("file", "")), "luogo": luogo_di(inv) if inv != null else ""}
+		if e.has("scena"):
+			mostra_scena(str(e["scena"]), luogo_di(inv) if inv != null else "")
 		if e.has("fatto"):
 			fatti[e["fatto"]] = true
 		if e.has("togli_fatto"):
@@ -1589,7 +1623,7 @@ func in_dizionario() -> Dictionary:
 		"documenti": documenti, "inseguimento_richiesto": inseguimento_richiesto,
 		"sviluppo": sviluppo, "incontrati": incontrati,
 		"indagine_libera": indagine_libera, "scoperte": scoperte, "suggerite": suggerite,
-		"spunte_nascoste": spunte_nascoste, "in_mano": in_mano, "sveglia": sveglia, "dialogo": dialogo,
+		"spunte_nascoste": spunte_nascoste, "in_mano": in_mano, "sveglia": sveglia, "dialogo": dialogo, "scena": scena,
 	}
 
 
@@ -1621,6 +1655,7 @@ static func da_dizionario(d: Dictionary, dati_avventura: Dictionary, amb: Ambien
 	p.spunte_nascoste = d.get("spunte_nascoste", {})
 	p.in_mano = d.get("in_mano", {})
 	p.dialogo = d.get("dialogo", {})
+	p.scena = d.get("scena", {})
 	for nome in d.get("sveglia", {}):
 		p.sveglia[nome] = int(d["sveglia"][nome])
 	p.scontro_richiesto = d.get("scontro_richiesto", "")
