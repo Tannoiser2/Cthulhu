@@ -288,9 +288,7 @@ static func messaggi(partita: Partita, inv: Investigatore, testo: String) -> Arr
 func _configurazione_gemini() -> Dictionary:
 	var c := {"temperature": 0.5, "responseMimeType": "application/json", "maxOutputTokens": 1500}
 	var nome: String = modello.to_lower()
-	if nome.contains("gemini-3") or nome.contains("gemini-4"):
-		c["thinkingConfig"] = {"thinkingLevel": "low"}
-	elif nome.contains("2.5") and nome.contains("pro"):
+	if nome.contains("2.5") and nome.contains("pro"):
 		c["thinkingConfig"] = {"thinkingBudget": 128}
 	elif nome.contains("2.5"):
 		c["thinkingConfig"] = {"thinkingBudget": 0}
