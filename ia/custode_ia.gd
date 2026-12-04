@@ -33,6 +33,18 @@ var postazione: bool = false
 var ultimo_errore: String = ""
 var servite: int = 0
 
+# --- Consumo e costo ---------------------------------------------------------
+# Token e spesa stimata delle richieste fatte da questo dispositivo: in questa
+# sessione e in totale (finche' non si azzera). Con OpenRouter il costo e' quello
+# vero restituito dal servizio; con Gemini e altri e' una stima dai prezzi.
+const CONSUMO := "user://ia_consumo.json"
+signal consumo_cambiato
+var totale: Dictionary = {"richieste": 0, "ingresso": 0, "uscita": 0, "costo": 0.0, "dal": ""}
+var sessione: Dictionary = {"richieste": 0, "ingresso": 0, "uscita": 0, "costo": 0.0}
+## Prezzi in dollari per milione di token; negativi = scelti in base al modello.
+var prezzo_ingresso: float = -1.0
+var prezzo_uscita: float = -1.0
+
 
 func _init() -> void:
 	carica()
@@ -48,12 +60,114 @@ func carica() -> void:
 			servizio = "ollama"
 		modello = str(letto.get("modello", modello))
 		postazione = bool(letto.get("postazione", postazione))
+		prezzo_ingresso = float(letto.get("prezzo_ingresso", prezzo_ingresso))
+		prezzo_uscita = float(letto.get("prezzo_uscita", prezzo_uscita))
+	var consumo: Variant = JSON.parse_string(FileAccess.get_file_as_string(CONSUMO)) if FileAccess.file_exists(CONSUMO) else null
+	if typeof(consumo) == TYPE_DICTIONARY:
+		for k in totale:
+			if consumo.has(k):
+				totale[k] = consumo[k]
+	if str(totale["dal"]).is_empty():
+		totale["dal"] = Time.get_date_string_from_system()
 
 
 func salva() -> void:
 	var f := FileAccess.open(IMPOSTAZIONI, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"servizio": servizio, "url": url, "chiave": chiave, "modello": modello, "postazione": postazione}))
+		f.store_string(JSON.stringify({"servizio": servizio, "url": url, "chiave": chiave, "modello": modello, "postazione": postazione,
+			"prezzo_ingresso": prezzo_ingresso, "prezzo_uscita": prezzo_uscita}))
+
+
+## Prezzi indicativi (dollari per milione di token, ingresso e uscita) per
+## famiglia di modello, dai listini di dicembre 2026. Si possono correggere
+## a mano nel pannello del Custode IA.
+const LISTINO := [
+	["flash-lite", 0.10, 0.40], ["2.5-flash", 0.30, 2.50], ["2.0-flash", 0.10, 0.40],
+	["flash", 0.75, 3.75], ["pro", 2.00, 12.00], ["mini", 0.25, 2.00], ["haiku", 1.00, 5.00],
+]
+
+## Vector2(ingresso, uscita) in dollari per milione di token.
+func prezzi() -> Vector2:
+	if servizio == "ollama":
+		return Vector2.ZERO
+	var auto := Vector2(1.0, 4.0)
+	var nome: String = modello.to_lower()
+	for voce in LISTINO:
+		if nome.contains(voce[0]):
+			auto = Vector2(voce[1], voce[2])
+			break
+	return Vector2(prezzo_ingresso if prezzo_ingresso >= 0.0 else auto.x, prezzo_uscita if prezzo_uscita >= 0.0 else auto.y)
+
+
+func prezzi_automatici() -> bool:
+	return prezzo_ingresso < 0.0 and prezzo_uscita < 0.0
+
+
+func azzera_consumo() -> void:
+	totale = {"richieste": 0, "ingresso": 0, "uscita": 0, "costo": 0.0, "dal": Time.get_date_string_from_system()}
+	sessione = {"richieste": 0, "ingresso": 0, "uscita": 0, "costo": 0.0}
+	_salva_consumo()
+	consumo_cambiato.emit()
+
+
+func _salva_consumo() -> void:
+	var f := FileAccess.open(CONSUMO, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(totale))
+
+
+## Legge i token dalla risposta del servizio e aggiorna i contatori.
+func _registra(dati: Dictionary) -> void:
+	var ingresso: int = 0
+	var uscita: int = 0
+	var costo: float = -1.0
+	match servizio:
+		"gemini":
+			var u: Dictionary = dati.get("usageMetadata", {})
+			ingresso = int(u.get("promptTokenCount", 0))
+			# I token di "ragionamento" si pagano come uscita.
+			uscita = int(u.get("candidatesTokenCount", 0)) + int(u.get("thoughtsTokenCount", 0))
+		"openai":
+			var u: Dictionary = dati.get("usage", {})
+			ingresso = int(u.get("prompt_tokens", 0))
+			uscita = int(u.get("completion_tokens", 0))
+			if u.has("cost"):
+				costo = float(u["cost"])
+		_:
+			ingresso = int(dati.get("prompt_eval_count", 0))
+			uscita = int(dati.get("eval_count", 0))
+			costo = 0.0
+	if costo < 0.0:
+		var p: Vector2 = prezzi()
+		costo = (ingresso * p.x + uscita * p.y) / 1000000.0
+	for conto in [totale, sessione]:
+		conto["richieste"] = int(conto["richieste"]) + 1
+		conto["ingresso"] = int(conto["ingresso"]) + ingresso
+		conto["uscita"] = int(conto["uscita"]) + uscita
+		conto["costo"] = float(conto["costo"]) + costo
+	_salva_consumo()
+	consumo_cambiato.emit()
+
+
+## Il costo in testo: "0,4 centesimi di dollaro", "1,23 dollari".
+static func costo_testo(dollari: float) -> String:
+	if dollari <= 0.0:
+		return "gratis"
+	if dollari < 1.0:
+		return ("%.2f" % (dollari * 100.0)).replace(".", ",") + " cent. di dollaro"
+	return ("%.2f" % dollari).replace(".", ",") + " dollari"
+
+
+## Il credito rimasto, dove il servizio lo dice (OpenRouter). {} se non si sa.
+func credito() -> Dictionary:
+	if servizio != "openai" or not _base().contains("openrouter") or chiave.is_empty():
+		return {}
+	var r: Dictionary = await _richiesta(_base() + "/credits", HTTPClient.METHOD_GET, null, 20.0)
+	if not r["ok"] or typeof(r["dati"]) != TYPE_DICTIONARY:
+		return {}
+	var d: Dictionary = r["dati"].get("data", {})
+	return {"acquistato": float(d.get("total_credits", 0.0)), "speso": float(d.get("total_usage", 0.0)),
+		"rimasto": float(d.get("total_credits", 0.0)) - float(d.get("total_usage", 0.0))}
 
 
 func pronta() -> bool:
@@ -179,13 +293,18 @@ func chiedi(msg: Array) -> Dictionary:
 				corpo_g["systemInstruction"] = {"parts": [{"text": sistema}]}
 			r = await _richiesta("%s/models/%s:generateContent" % [_base(), modello], HTTPClient.METHOD_POST, corpo_g, 90.0)
 		"openai":
-			r = await _richiesta(_base() + "/chat/completions", HTTPClient.METHOD_POST, {"model": modello, "messages": msg, "temperature": 0.5, "response_format": {"type": "json_object"}}, 90.0)
+			var corpo_o := {"model": modello, "messages": msg, "temperature": 0.5, "response_format": {"type": "json_object"}}
+			if _base().contains("openrouter"):
+				# OpenRouter dice il costo vero di ogni risposta.
+				corpo_o["usage"] = {"include": true}
+			r = await _richiesta(_base() + "/chat/completions", HTTPClient.METHOD_POST, corpo_o, 90.0)
 		_:
 			r = await _richiesta(_base() + "/api/chat", HTTPClient.METHOD_POST, {"model": modello, "messages": msg, "stream": false, "format": "json",
 				"options": {"temperature": 0.5, "num_ctx": 8192}}, 240.0)
 	if not r["ok"] or typeof(r["dati"]) != TYPE_DICTIONARY:
 		ultimo_errore = "Il modello non ha risposto (%d).%s" % [r["codice"], _spiega(r)]
 		return {}
+	_registra(r["dati"])
 	var contenuto: String = ""
 	match servizio:
 		"gemini":

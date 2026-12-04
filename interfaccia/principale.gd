@@ -42,6 +42,7 @@ var _scontro_altrui: bool = false
 # Mostrando una partita arrivata da un altro dispositivo non si salva:
 # altrimenti i dispositivi si rimbalzerebbero lo stesso stato all'infinito.
 var _senza_salvare: bool = false
+var _costo_ia: Label
 var _da_salvare: bool = false
 
 var _luogo: Label
@@ -118,6 +119,7 @@ func _ready() -> void:
 	add_child(rete)
 	ia = CustodeIA.new()
 	add_child(ia)
+	ia.consumo_cambiato.connect(_aggiorna_costo_ia)
 	_mostra_menu()
 	_avvia_postazione()
 	_sincronizza(false)
@@ -179,6 +181,9 @@ func _pulisci() -> void:
 	_velo = null
 
 
+const COPERTINA: Texture2D = preload("res://interfaccia/immagini/copertina.png")
+
+
 func _mostra_menu() -> void:
 	_pacchetto_locale = null
 	_pulisci()
@@ -189,10 +194,24 @@ func _mostra_menu() -> void:
 	add_child(centro)
 	var quadro: PanelContainer = Stile.pannello_deco(Color(Stile.PANNELLO, 0.92))
 	centro.add_child(quadro)
+	# Copertina a sinistra, menu a destra; su schermi stretti solo il menu.
+	var fianco := HBoxContainer.new()
+	fianco.add_theme_constant_override("separation", 24)
+	quadro.add_child(Stile.margine(fianco, 20))
+	var vista: Vector2 = get_viewport_rect().size
+	if vista.x >= 1000 and vista.y >= 640:
+		var copertina := TextureRect.new()
+		copertina.texture = COPERTINA
+		copertina.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		copertina.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		var alto: float = minf(560.0, vista.y - 120.0)
+		copertina.custom_minimum_size = Vector2(alto * 0.75, alto)
+		fianco.add_child(copertina)
 	var colonna := VBoxContainer.new()
-	colonna.custom_minimum_size = Vector2(560, 0)
+	colonna.custom_minimum_size = Vector2(520, 0)
+	colonna.alignment = BoxContainer.ALIGNMENT_CENTER
 	colonna.add_theme_constant_override("separation", 12)
-	quadro.add_child(Stile.margine(colonna, 20))
+	fianco.add_child(colonna)
 	var testa: Label = Stile.titolo("Il Richiamo di Cthulhu", 40, Stile.ACCENTO, 300)
 	testa.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	colonna.add_child(testa)
@@ -213,6 +232,8 @@ func _mostra_menu() -> void:
 	custode.pressed.connect(_apri_custode)
 	colonna.add_child(custode)
 	for percorso in _avventure_disponibili():
+		if percorso.begins_with("res://prove/"):
+			continue
 		var dati: Dictionary = _leggi_json(percorso)
 		if dati.is_empty():
 			continue
@@ -553,10 +574,13 @@ func _apri_custode() -> void:
 		"errore":
 			colonna.add_child(Stile.a_capo(Stile.etichetta(rete.ultimo_errore if not rete.ultimo_errore.is_empty() else "Collegamento non riuscito.", 16, Stile.ACCENTO, 600)))
 		"altro":
-			colonna.add_child(Stile.a_capo(Stile.etichetta("La biblioteca è del Custode, e il Custode sono i dispositivi di un'altra persona, oppure tuoi ma non ancora collegati a questo. Se sono tuoi, collega questo dispositivo: da quel momento è Custode anche lui.", 16, Stile.TESTO, 600)))
-			var collega: Button = Stile.bottone("Collega questo dispositivo", "primario", Vector2(420, 56))
+			colonna.add_child(Stile.a_capo(Stile.etichetta("Questo dispositivo non è collegato al Custode. Apri il gioco sul dispositivo dove la Biblioteca si apre (per esempio il Mac), tocca I tuoi dispositivi, poi Collega un altro dispositivo, e inquadra il QR con questo. Oppure scrivi qui il codice che ti mostra.", 16, Stile.TESTO, 620)))
+			var collega: Button = Stile.bottone("Ho un codice", "primario", Vector2(420, 56))
 			collega.pressed.connect(func(): _pannello_collegamento(_apri_custode))
 			colonna.add_child(collega)
+			var perso: Button = Stile.bottone("La Biblioteca non si apre su nessuno dei miei dispositivi", "normale", Vector2(620, 52))
+			perso.pressed.connect(_recupera_custode)
+			colonna.add_child(perso)
 		"nessuno":
 			colonna.add_child(Stile.a_capo(Stile.etichetta("Nessuno è ancora il Custode. Il Custode apre le stanze e carica le avventure. Non è un dispositivo solo: diventano Custode tutti i tuoi dispositivi collegati, il Mac, l'iPad, il telefono.", 16, Stile.TESTO, 600)))
 			var divento: Button = Stile.bottone("I miei dispositivi diventano il Custode", "primario", Vector2(520, 56))
@@ -570,6 +594,32 @@ func _apri_custode() -> void:
 			_mostra_biblioteca()
 			return
 	_tasto_chiudi(colonna)
+
+
+## Se nessun dispositivo e' piu' Custode (browser cancellato, dispositivo
+## perso), lo si rinomina dalla console di Firebase, che solo tu puoi aprire.
+func _recupera_custode() -> void:
+	var colonna: VBoxContainer = _apri_velo("Recupera il Custode")
+	var mio: String = await rete.archivio()
+	await rete.chiedi_custode(_nome_dispositivo())
+	colonna = _apri_velo("Recupera il Custode")
+	colonna.add_child(Stile.a_capo(Stile.etichetta("Solo tu puoi farlo, dalla console di Firebase sul Mac: apri Realtime Database, trova richieste_custode e, dentro, la richiesta di %s. Copia il valore di archivio e incollalo al posto del valore di custode_principale. Poi qui tocca Riprova." % _nome_dispositivo(), 16, Stile.TESTO, 640)))
+	colonna.add_child(Stile.etichetta("Il codice da copiare è:", 15, Stile.TENUE, 300))
+	var codice := LineEdit.new()
+	codice.text = mio
+	codice.editable = false
+	codice.custom_minimum_size = Vector2(620, 48)
+	codice.add_theme_font_size_override("font_size", 18)
+	colonna.add_child(codice)
+	var tasti := HBoxContainer.new()
+	tasti.add_theme_constant_override("separation", 8)
+	colonna.add_child(tasti)
+	var riprova: Button = Stile.bottone("Riprova", "primario", Vector2(200, 52))
+	riprova.pressed.connect(_apri_custode)
+	tasti.add_child(riprova)
+	var chiudi: Button = Stile.bottone("Chiudi", "piatto", Vector2(160, 52))
+	chiudi.pressed.connect(_chiudi_velo)
+	tasti.add_child(chiudi)
 
 
 func _tasto_chiudi(colonna: VBoxContainer) -> void:
@@ -818,6 +868,11 @@ func _mostra_gioco() -> void:
 	riga.add_child(_luogo)
 	_ora = Stile.etichetta("", 14, Stile.TENUE, 120)
 	riga.add_child(_ora)
+	# Quanto e' costato finora il Custode IA in questa sessione.
+	if ia.online() and ia.pronta():
+		_costo_ia = Stile.etichetta("", 14, Stile.TENUE, 150)
+		riga.add_child(_costo_ia)
+		_aggiorna_costo_ia()
 	var spazio := Control.new()
 	spazio.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	riga.add_child(spazio)
@@ -1847,6 +1902,8 @@ func _pannello_ia(messaggio: String = "") -> void:
 	colonna.add_child(postazione)
 	var aiuto: Label = Stile.a_capo(Stile.etichetta("", 13, Stile.TENUE, 700))
 	colonna.add_child(aiuto)
+	var consumo: Label = Stile.etichetta(_riga_consumo(), 15, Stile.TESTO, 600)
+	colonna.add_child(consumo)
 	var tasti := HBoxContainer.new()
 	tasti.add_theme_constant_override("separation", 8)
 	colonna.add_child(tasti)
@@ -1854,6 +1911,9 @@ func _pannello_ia(messaggio: String = "") -> void:
 	tasti.add_child(prova)
 	var salva: Button = Stile.bottone("Salva", "primario", Vector2(140, 48))
 	tasti.add_child(salva)
+	var conto: Button = Stile.bottone("Consumo e costi", "normale", Vector2(190, 48))
+	conto.pressed.connect(_pannello_consumo)
+	tasti.add_child(conto)
 	var chiudi: Button = Stile.bottone("Chiudi", "piatto", Vector2(140, 48))
 	chiudi.pressed.connect(_chiudi_velo)
 	tasti.add_child(chiudi)
@@ -1911,6 +1971,7 @@ func _pannello_ia(messaggio: String = "") -> void:
 		var accendi: bool = postazione.button_pressed and not ia.postazione
 		ia.postazione = postazione.button_pressed
 		ia.salva()
+		consumo.text = _riga_consumo()
 		if accendi:
 			_avvia_postazione()
 		stato.text = "Salvato. Modello: %s." % (ia.modello if not ia.modello.is_empty() else "nessuno"))
@@ -1921,7 +1982,99 @@ func _pannello_ia(messaggio: String = "") -> void:
 			return
 		stato.text = "Domanda di prova al modello, può volerci un minuto"
 		var r: Dictionary = await ia.chiedi([{"role": "system", "content": CustodeIA.ISTRUZIONI}, {"role": "user", "content": "LUOGO: Una stanza vuota.\nAZIONI DISPONIBILI:\n- nessuna\nLUOGHI RAGGIUNGIBILI:\n- nessuno\nRICHIESTA DEL GIOCATORE: Mi guardo intorno."}])
+		if is_instance_valid(consumo):
+			consumo.text = _riga_consumo()
 		stato.text = ("Risposta: " + str(r.get("testo", JSON.stringify(r)))) if not r.is_empty() else ia.ultimo_errore)
+
+
+func _aggiorna_costo_ia() -> void:
+	if _costo_ia != null and is_instance_valid(_costo_ia):
+		_costo_ia.text = "Spesa IA: %s" % CustodeIA.costo_testo(float(ia.sessione["costo"])).replace(" di dollaro", "")
+
+
+func _riga_consumo() -> String:
+	if ia.servizio == "ollama":
+		return "Spesa: nessuna, Ollama gira sul tuo computer."
+	return "Spesa stimata: questa sessione %s, dal %s %s." % [CustodeIA.costo_testo(float(ia.sessione["costo"])), _data_breve(str(ia.totale["dal"])), CustodeIA.costo_testo(float(ia.totale["costo"]))]
+
+
+## Il conto dell'IA nei dettagli: richieste, token, spesa, credito e prezzi.
+func _pannello_consumo() -> void:
+	var colonna: VBoxContainer = _apri_velo("Consumo del Custode IA")
+	var consumo: Label = Stile.a_capo(Stile.etichetta(_testo_consumo(), 16, Stile.TESTO, 680))
+	colonna.add_child(consumo)
+	var credito: Label = Stile.a_capo(Stile.etichetta("", 16, Stile.ACCENTO, 680))
+	colonna.add_child(credito)
+	colonna.add_child(Stile.a_capo(Stile.etichetta("Prezzi del modello %s, in dollari per milione di token. Sono quelli del listino di dicembre 2026: se il servizio li cambia, correggili qui." % ia.modello, 15, Stile.TENUE, 680)))
+	var riga := HBoxContainer.new()
+	riga.add_theme_constant_override("separation", 8)
+	colonna.add_child(riga)
+	riga.add_child(Stile.etichetta("Lettura", 15, Stile.TENUE, 80))
+	var p_ingresso := LineEdit.new()
+	p_ingresso.custom_minimum_size = Vector2(100, 44)
+	riga.add_child(p_ingresso)
+	riga.add_child(Stile.etichetta("Scrittura", 15, Stile.TENUE, 90))
+	var p_uscita := LineEdit.new()
+	p_uscita.custom_minimum_size = Vector2(100, 44)
+	riga.add_child(p_uscita)
+	var pr: Vector2 = ia.prezzi()
+	p_ingresso.text = ("%.2f" % pr.x).replace(".", ",")
+	p_uscita.text = ("%.2f" % pr.y).replace(".", ",")
+	var tasti := HBoxContainer.new()
+	tasti.add_theme_constant_override("separation", 8)
+	colonna.add_child(tasti)
+	var salva: Button = Stile.bottone("Salva i prezzi", "primario", Vector2(180, 48))
+	salva.pressed.connect(func():
+		ia.prezzo_ingresso = p_ingresso.text.replace(",", ".").to_float()
+		ia.prezzo_uscita = p_uscita.text.replace(",", ".").to_float()
+		ia.salva()
+		credito.text = "Prezzi salvati: valgono per le prossime richieste.")
+	tasti.add_child(salva)
+	var automatici: Button = Stile.bottone("Prezzi automatici", "normale", Vector2(190, 48))
+	automatici.pressed.connect(func():
+		ia.prezzo_ingresso = -1.0
+		ia.prezzo_uscita = -1.0
+		ia.salva()
+		_pannello_consumo())
+	tasti.add_child(automatici)
+	var azzera: Button = Stile.bottone("Azzera il conto", "normale", Vector2(170, 48))
+	azzera.pressed.connect(func():
+		ia.azzera_consumo()
+		consumo.text = _testo_consumo())
+	tasti.add_child(azzera)
+	var indietro: Button = Stile.bottone("Indietro", "piatto", Vector2(130, 48))
+	indietro.pressed.connect(func(): _pannello_ia(""))
+	tasti.add_child(indietro)
+	var c: Dictionary = await ia.credito()
+	if not c.is_empty() and is_instance_valid(credito):
+		credito.text = "Credito OpenRouter rimasto: %s (spesi finora %s)." % [CustodeIA.costo_testo(c["rimasto"]), CustodeIA.costo_testo(c["speso"])]
+	elif is_instance_valid(credito) and credito.text.is_empty() and ia.servizio == "gemini":
+		credito.text = "Google non dice il credito rimasto alle app: lo vedi su aistudio.google.com, alla voce Usage and Billing."
+
+
+## Il conto dell'IA in una riga: sessione e totale da quando lo si e' azzerato.
+func _testo_consumo() -> String:
+	var s: Dictionary = ia.sessione
+	var t: Dictionary = ia.totale
+	if ia.servizio == "ollama":
+		return "Ollama gira sul tuo computer: non costa nulla. Richieste in questa sessione: %d." % int(s["richieste"])
+	return "Questa sessione: %d richieste, %s token, %s. Dal %s: %d richieste, %s token, %s. I costi sono stime dai prezzi qui sotto (con OpenRouter sono quelli veri); con la chiave gratuita di Gemini non paghi nulla." % [
+		int(s["richieste"]), _migliaia(int(s["ingresso"]) + int(s["uscita"])), CustodeIA.costo_testo(float(s["costo"])),
+		_data_breve(str(t["dal"])), int(t["richieste"]), _migliaia(int(t["ingresso"]) + int(t["uscita"])), CustodeIA.costo_testo(float(t["costo"]))]
+
+
+static func _migliaia(n: int) -> String:
+	var testo: String = str(n)
+	var fuori: String = ""
+	while testo.length() > 3:
+		fuori = "." + testo.right(3) + fuori
+		testo = testo.left(testo.length() - 3)
+	return testo + fuori
+
+
+static func _data_breve(iso: String) -> String:
+	var p: PackedStringArray = iso.split("-")
+	return "%s/%s/%s" % [p[2], p[1], p[0]] if p.size() == 3 else iso
 
 
 # --- Gioco ---------------------------------------------------------------
@@ -2731,10 +2884,7 @@ func _schermate_biblioteca(cartella: String, percorso_zip: String, base: String)
 	ia.modello = "gemini-finto-flash"
 	_pannello_ia("")
 	await _scatta(cartella, "28b_ia_gemini")
-	ia.servizio = "ollama"
-	ia.chiave = ""
 	_chiudi_velo()
-	ia.modello = "gemma-finto:latest"
 	ia.postazione = true
 	ia.servi(rete)
 	await _crea_stanza(faro.avventura, faro.mappe_base64(), [], faro.documenti_base64())
@@ -2746,6 +2896,11 @@ func _schermate_biblioteca(cartella: String, percorso_zip: String, base: String)
 	_libero.text = "guardo bene il fondo della barca"
 	await _testo_libero()
 	await _scatta(cartella, "30_testo_libero_prova")
+	_pannello_ia("")
+	await _scatta(cartella, "30b_ia")
+	_pannello_consumo()
+	await _scatta(cartella, "30c_consumo")
+	_chiudi_velo()
 	_gioca(func(): partita.applica([{"documento": "senza_luce_2"}], _inv()))
 	await _scatta(cartella, "31_documento")
 	_mostra_biblioteca()

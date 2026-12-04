@@ -362,6 +362,14 @@ func collega_archivio(codice: String) -> bool:
 	return true
 
 
+## Chiede di diventare Custode: la richiesta la vede solo chi apre la console
+## di Firebase, che cambia custode_principale a mano.
+func chiedi_custode(nome: String) -> void:
+	var a: String = await archivio()
+	if not a.is_empty():
+		await scrivi("richieste_custode/%s" % uid, {"archivio": a, "nome": nome.left(60), "quando": int(Time.get_unix_time_from_system())})
+
+
 ## Questo dispositivo si segna nell'archivio, con un nome riconoscibile.
 func segna_dispositivo(nome: String) -> void:
 	var a: String = await archivio()
