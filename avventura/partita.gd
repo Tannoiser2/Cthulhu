@@ -205,6 +205,20 @@ func _rifletti(inv: Investigatore) -> void:
 		_scrivi("narrazione", str(a.get("suggerimento", "Qualcosa, qui, merita più attenzione. Ma che cosa?")), {"chi": inv.nome})
 
 
+## L'oggetto dell'investigatore che aiuta in questa abilita', o "".
+## L'ambientazione elenca le parole chiave ("torcia", "corda"...), il modulo
+## puo' aggiungerne di sue in "equipaggiamento".
+func oggetto_utile(inv: Investigatore, abilita: String) -> String:
+	var tabella: Dictionary = ambientazione.dati.get("equipaggiamento", {}).duplicate()
+	tabella.merge(avventura.get("equipaggiamento", {}), true)
+	for oggetto in inv.oggetti:
+		var nome: String = str(oggetto).to_lower()
+		for chiave in tabella:
+			if nome.contains(str(chiave)) and abilita in tabella[chiave].get("abilita", []):
+				return str(oggetto)
+	return ""
+
+
 ## Azioni che il gioco puo' proporre come pulsanti in questo momento.
 func azioni_disponibili(inv: Investigatore) -> Array:
 	var elenco: Array = []
@@ -425,11 +439,15 @@ func esegui(id_azione: String, inv: Investigatore, abilita_scelta: String = "") 
 		nome_abilita = migliore_abilita(inv, prova.get("abilita", []))
 	var difficolta: int = _difficolta(prova.get("difficolta", "normale"))
 	var bonus: int = int(prova.get("bonus", 0)) + int(prova.get("bonus_per", {}).get(inv.professione, 0))
+	# L'attrezzatura giusta da' un dado bonus (uno solo, anche con piu' oggetti).
+	var aiuto: String = oggetto_utile(inv, nome_abilita)
+	if not aiuto.is_empty():
+		bonus += 1
 	var penalita: int = int(prova.get("penalita", 0)) + inv.penalita_follia(minuti)
 	var r: Dictionary = Prove.tiro_abilita(dadi, inv.valore(nome_abilita), difficolta, bonus, penalita)
 	r["abilita"] = nome_abilita
 	r["chi"] = inv.nome
-	_scrivi("tiro", "%s: %d su %d, %s" % [nome_abilita, r["tiro"], r["soglia"], Prove.nome_livello(r["livello"])], {"chi": inv.nome, "prova": r})
+	_scrivi("tiro", "%s: %d su %d, %s%s" % [nome_abilita, r["tiro"], r["soglia"], Prove.nome_livello(r["livello"]), "" if aiuto.is_empty() else " (dado bonus: %s)" % aiuto.to_lower()], {"chi": inv.nome, "prova": r})
 	var forzabile: bool = prova.get("forzabile", true) and ambientazione.regola("tiro_forzato", true) and Prove.forzabile(r)
 	var fortuna: bool = ambientazione.regola("spesa_fortuna", true) and r["fortuna_necessaria"] > 0 and inv.fortuna >= r["fortuna_necessaria"]
 	if not r["riuscito"] and (forzabile or fortuna):

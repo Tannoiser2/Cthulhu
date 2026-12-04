@@ -38,6 +38,7 @@ func _init() -> void:
 	_prove_personaggi()
 	_prove_sorteggi()
 	_prove_indagine_libera()
+	_prove_equipaggiamento()
 	print("\nProve eseguite: %d, fallite: %d" % [_fatte, _fallite])
 	quit(1 if _fallite > 0 else 0)
 
@@ -1252,3 +1253,17 @@ func _prove_indagine_libera() -> void:
 	uguale(q.fatti.has("cenere_vista"), true, "scritta al Custode IA, l'azione nascosta si fa")
 	var r: Partita = Partita.da_dizionario(q.in_dizionario(), av, _amb)
 	uguale([r.indagine_libera, r.scoperte.has("cenere")], [true, true], "la modalita' e le scoperte si salvano")
+
+
+## L'attrezzatura giusta da' un dado bonus all'abilita' che aiuta.
+func _prove_equipaggiamento() -> void:
+	var ada: Investigatore = _inv({"nome": "Ada", "oggetti": ["Torcia elettrica", "Corda di canapa"]})
+	var p: Partita = Partita.nuova(_avventura(), _amb, [ada], Dadi.new(5))
+	uguale(p.oggetto_utile(ada, "Individuare"), "Torcia elettrica", "la torcia aiuta a vedere")
+	uguale(p.oggetto_utile(ada, "Scalare"), "Corda di canapa", "la corda aiuta ad arrampicarsi")
+	uguale(p.oggetto_utile(ada, "Persuadere"), "", "nessun oggetto aiuta a persuadere")
+	var av: Dictionary = _avventura()
+	av["equipaggiamento"] = {"amuleto": {"abilita": ["POT"]}}
+	var bea: Investigatore = _inv({"nome": "Bea", "oggetti": ["Amuleto di giada"]})
+	var q: Partita = Partita.nuova(av, _amb, [bea], Dadi.new(5))
+	uguale(q.oggetto_utile(bea, "POT"), "Amuleto di giada", "il modulo aggiunge i suoi oggetti utili")

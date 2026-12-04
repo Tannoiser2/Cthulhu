@@ -44,6 +44,13 @@ var _scontro_altrui: bool = false
 var _senza_salvare: bool = false
 var _costo_ia: Label
 var _indagine_libera: bool = true
+# Plancia: la scheda dell'investigatore si apre a richiesta; la mappa si
+# allarga a tutta la finestra quando serve.
+var _scheda_aperta: bool = false
+var _mappa_grande: bool = false
+var _colonna_m: Control
+var _colonna_c: Control
+var _ingrandisci: Button
 var _da_salvare: bool = false
 
 var _luogo: Label
@@ -888,18 +895,47 @@ func _mostra_gioco() -> void:
 	var bordo: MarginContainer = Stile.margine(corpo, 16)
 	bordo.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tutto.add_child(bordo)
-	corpo.add_child(_colonna_mappa())
-	corpo.add_child(_colonna_centro())
+	_colonna_m = _colonna_mappa()
+	corpo.add_child(_colonna_m)
+	_colonna_c = _colonna_centro()
+	corpo.add_child(_colonna_c)
 	_scheda = VBoxContainer.new()
-	_scheda.custom_minimum_size = Vector2(272, 0)
 	_scheda.add_theme_constant_override("separation", 10)
 	corpo.add_child(_scheda)
+	_disponi()
+	_aggiorna()
+
+
+## Larghezze delle colonne secondo quello che e' aperto: mappa grande,
+## scheda aperta o chiusa (in quel caso resta una striscia di ritratti).
+func _disponi() -> void:
+	if _colonna_m == null or not is_instance_valid(_colonna_m):
+		return
+	_colonna_c.visible = not _mappa_grande
+	_scheda.visible = not _mappa_grande
+	_colonna_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_colonna_m.size_flags_stretch_ratio = 3.0 if _mappa_grande else 0.8
+	_colonna_m.custom_minimum_size.x = 300.0 if _scheda_aperta else 340.0
+	_scheda.custom_minimum_size = Vector2(272 if _scheda_aperta else 96, 0)
+	if _ingrandisci != null and is_instance_valid(_ingrandisci):
+		_ingrandisci.text = "Torna al racconto" if _mappa_grande else "Ingrandisci la mappa"
+
+
+func _alterna_mappa() -> void:
+	_mappa_grande = not _mappa_grande
+	_disponi()
+	_aggiorna()
+
+
+func _alterna_scheda() -> void:
+	_scheda_aperta = not _scheda_aperta
+	_disponi()
 	_aggiorna()
 
 
 func _colonna_mappa() -> Control:
 	var colonna := VBoxContainer.new()
-	colonna.custom_minimum_size = Vector2(384, 0)
+	colonna.custom_minimum_size = Vector2(340, 0)
 	colonna.add_theme_constant_override("separation", 8)
 	var cornice: PanelContainer = Stile.pannello(Stile.SCURO, Stile.BORDO)
 	cornice.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -919,10 +955,20 @@ func _colonna_mappa() -> Control:
 	_uscite = VBoxContainer.new()
 	_uscite.add_theme_constant_override("separation", 8)
 	pila.add_child(_uscite)
-	_unito = Stile.bottone("", "piatto", Vector2(384, 44))
+	var sotto := HBoxContainer.new()
+	sotto.add_theme_constant_override("separation", 8)
+	colonna.add_child(sotto)
+	_unito = Stile.bottone("", "piatto", Vector2(150, 44))
+	_unito.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_unito.add_theme_font_size_override("font_size", 14)
 	_unito.pressed.connect(func(): gruppo_unito = not gruppo_unito; _aggiorna())
-	colonna.add_child(_unito)
-	var aiuto: Label = Stile.a_capo(Stile.etichetta("Tocca un luogo per andarci. Un dito sposta la mappa, due la ingrandiscono.", 13, Stile.TENUE, 360))
+	sotto.add_child(_unito)
+	_ingrandisci = Stile.bottone("Ingrandisci la mappa", "piatto", Vector2(150, 44))
+	_ingrandisci.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ingrandisci.add_theme_font_size_override("font_size", 14)
+	_ingrandisci.pressed.connect(_alterna_mappa)
+	sotto.add_child(_ingrandisci)
+	var aiuto: Label = Stile.a_capo(Stile.etichetta("Tocca un luogo per andarci. Un dito sposta la mappa, due la ingrandiscono.", 13, Stile.TENUE, 300))
 	aiuto.set_meta("aiuto_mappa", true)
 	colonna.add_child(aiuto)
 	return colonna
@@ -1109,7 +1155,7 @@ func _aggiorna() -> void:
 	var data: String = partita.data_testo()
 	_ora.text = "%s, ore %s" % [data.left(1).to_upper() + data.substr(1), partita.ora()] if not data.is_empty() else "Ore %s" % partita.ora()
 	_titolo.text = "Scontro, round %d" % scontro.numero_round if scontro != null else qui.get("nome", "")
-	_unito.text = "Il gruppo si muove insieme" if gruppo_unito else "Si muove solo chi agisce"
+	_unito.text = "Il gruppo insieme" if gruppo_unito else "Solo chi agisce"
 	_unito.visible = partita.gruppo.size() > 1
 	_aggiorna_mappa()
 	_aggiorna_campo()
@@ -1286,6 +1332,8 @@ func _aggiorna_azioni() -> void:
 					sotto += ", successo Arduo"
 				elif difficolta == "estremo":
 					sotto += ", successo Estremo"
+				if not partita.oggetto_utile(inv, abilita).is_empty():
+					sotto += ", dado bonus"
 			var id_azione: String = a["id"]
 			voci.append({"titolo": a.get("etichetta", id_azione), "sotto": sotto, "tipo": "normale", "fai": func(): _gioca(func(): partita.esegui(id_azione, _inv()))})
 	var pagine_azioni: int = maxi(1, ceili(float(voci.size()) / AZIONI_PER_PAGINA))
@@ -1520,6 +1568,13 @@ func _cambia_bersaglio() -> void:
 
 func _aggiorna_scheda() -> void:
 	Stile.svuota(_scheda)
+	if not _scheda_aperta:
+		_striscia_ritratti()
+		return
+	var chiudi: Button = Stile.bottone("Chiudi la scheda", "piatto", Vector2(120, 40))
+	chiudi.add_theme_font_size_override("font_size", 14)
+	chiudi.pressed.connect(_alterna_scheda)
+	_scheda.add_child(chiudi)
 	var inv: Investigatore = _inv()
 	var schede := GridContainer.new()
 	schede.columns = 2
@@ -1612,6 +1667,56 @@ func _aggiorna_scheda() -> void:
 	oggetti.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	oggetti.pressed.connect(func(): _apri_elenco("Oggetti di %s" % _inv().nome, _voci_oggetti(), 0))
 	tasti.add_child(oggetti)
+
+
+## Scheda chiusa: una striscia con il ritratto e Ferite/Sanita' di ognuno.
+## Toccare un ritratto fa agire quell'investigatore; toccare quello di chi
+## agisce gia' apre la scheda.
+func _striscia_ritratti() -> void:
+	for i in range(partita.gruppo.size()):
+		var membro: Investigatore = partita.gruppo[i]
+		var tasto := Button.new()
+		tasto.custom_minimum_size = Vector2(96, 92)
+		tasto.focus_mode = Control.FOCUS_NONE
+		tasto.add_theme_stylebox_override("normal", Stile.riquadro(Stile.PANNELLO, Stile.ACCENTO if i == attivo else Stile.BORDO, 6, 2 if i == attivo else 1))
+		tasto.add_theme_stylebox_override("hover", Stile.riquadro(Stile.PANNELLO, Stile.ACCENTO, 6, 2))
+		tasto.add_theme_stylebox_override("pressed", Stile.riquadro(Stile.SCURO, Stile.ACCENTO, 6, 2))
+		tasto.disabled = scontro != null and i != attivo
+		var dentro := VBoxContainer.new()
+		dentro.set_anchors_preset(Control.PRESET_FULL_RECT)
+		dentro.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dentro.alignment = BoxContainer.ALIGNMENT_CENTER
+		dentro.add_theme_constant_override("separation", 2)
+		tasto.add_child(dentro)
+		var faccia := Volto.new(_volto_di(membro), membro.nome, Stile.PEDINE[i % Stile.PEDINE.size()])
+		faccia.custom_minimum_size = Vector2(40, 50)
+		faccia.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		faccia.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dentro.add_child(faccia)
+		var numeri: Label = Stile.etichetta("PF %d  SAN %d" % [membro.pf, membro.san], 12, Stile.ACCENTO if membro.pf * 2 <= membro.pf_max or membro.morente else Stile.TESTO, 90)
+		numeri.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		numeri.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dentro.add_child(numeri)
+		var quale: int = i
+		tasto.pressed.connect(func():
+			if quale == attivo:
+				_alterna_scheda()
+			else:
+				attivo = quale
+				_pagina_azioni = 0
+				_aggiorna())
+		_scheda.add_child(tasto)
+	var spazio := Control.new()
+	spazio.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scheda.add_child(spazio)
+	for voce in [["Scheda", func(): _alterna_scheda()],
+			["Indizi %d" % partita.indizi.size(), func(): _apri_elenco("Indizi", _voci_indizi(), 0)],
+			["Oggetti %d" % _inv().oggetti.size(), func(): _apri_elenco("Oggetti di %s" % _inv().nome, _voci_oggetti(), 0)],
+			["Persone %d" % partita.incontrati.size(), func(): _mostra_personaggi(0)]]:
+		var b: Button = Stile.bottone(voce[0], "normale", Vector2(96, 44))
+		b.add_theme_font_size_override("font_size", 13)
+		b.pressed.connect(voce[1])
+		_scheda.add_child(b)
 
 
 ## Il volto di un investigatore: la sua foto, il ritratto del modulo, o niente.
@@ -2085,6 +2190,10 @@ static func _data_breve(iso: String) -> String:
 
 func _vai(id: String) -> void:
 	_gioca(func(): partita.muovi(_inv(), id, gruppo_unito))
+	# Arrivati in un luogo, si torna al racconto.
+	if _mappa_grande:
+		_mappa_grande = false
+		_disponi()
 
 
 ## Esegue una mossa e trasforma le nuove voci del diario in una pagina.
@@ -3039,6 +3148,12 @@ func _schermate_londra(cartella: String, percorso_zip: String) -> void:
 	await _scatta(cartella, "74_cheapside")
 	_gioca(func(): partita.applica([{"rifletti": true}], _inv()))
 	await _scatta(cartella, "74b_rifletti")
+	_alterna_scheda()
+	await _scatta(cartella, "74c_scheda_aperta")
+	_alterna_scheda()
+	_alterna_mappa()
+	await _scatta(cartella, "74d_mappa_grande")
+	_alterna_mappa()
 	_gioca(func(): partita.esegui("ascolta_smith", _inv()))
 	await _scatta(cartella, "75_appunti_beddows")
 	_chiudi_visore()

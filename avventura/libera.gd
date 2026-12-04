@@ -45,7 +45,7 @@ static func _libera(partita: Partita, inv: Investigatore, r: Dictionary) -> Dict
 	if typeof(prova) == TYPE_DICTIONARY and not str(prova.get("abilita", "")).is_empty():
 		var abilita: String = abilita_valida(inv, str(prova["abilita"]))
 		var difficolta: int = DIFFICOLTA.get(str(prova.get("difficolta", "normale")).to_lower(), Prove.NORMALE)
-		var tiro: Dictionary = Prove.tiro_abilita(partita.dadi, inv.valore(abilita), difficolta)
+		var tiro: Dictionary = Prove.tiro_abilita(partita.dadi, inv.valore(abilita), difficolta, 0 if partita.oggetto_utile(inv, abilita).is_empty() else 1)
 		tiro["abilita"] = abilita
 		partita._scrivi("tiro", "%s: %d su %d, %s" % [abilita, tiro["tiro"], tiro["soglia"], Prove.nome_livello(tiro["livello"])], {"chi": inv.nome, "prova": tiro})
 		if tiro["riuscito"]:
