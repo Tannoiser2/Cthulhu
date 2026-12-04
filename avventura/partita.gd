@@ -495,6 +495,71 @@ func impegna(chi: Array, quanti: int, inv: Investigatore = null) -> void:
 	for membro in chi:
 		tempo_personale[membro.nome] = fine
 	_avanza_mondo(inv)
+	_rispetta_appuntamenti()
+
+
+## Una durata leggibile: "10 min", "1 ora", "2 ore e 30".
+static func durata(m: int) -> String:
+	if m < 60:
+		return "%d min" % maxi(m, 1)
+	var ore: int = m / 60
+	var resto: int = m % 60
+	var testo: String = "1 ora" if ore == 1 else "%d ore" % ore
+	return testo if resto == 0 else "%s e %d" % [testo, resto]
+
+
+# --- Appuntamenti -------------------------------------------------------------
+
+## Gli appuntamenti della storia che non si possono perdere:
+## {"id", "nome", "quando": condizione per saperlo, "giorno", "ora", "luogo",
+##  "arrivo": testo}. Arrivata l'ora, il gruppo ci va comunque.
+func appuntamenti_noti() -> Array:
+	return avventura.get("appuntamenti", []).filter(func(a): return not fatti.has("appuntamento_" + str(a.get("id", ""))) and valuta(a.get("quando", {})))
+
+
+## In minuti di gioco (come minuti e tempo_personale).
+func minuti_appuntamento(a: Dictionary) -> int:
+	return _momento([int(a.get("giorno", 1)), str(a.get("ora", "00:00"))]) - (_assoluti() - minuti)
+
+
+## Il prossimo appuntamento noto, {} se non ce ne sono.
+func prossimo_appuntamento() -> Dictionary:
+	var primo: Dictionary = {}
+	for a in appuntamenti_noti():
+		if primo.is_empty() or minuti_appuntamento(a) < minuti_appuntamento(primo):
+			primo = a
+	return primo
+
+
+## "mercoledi' alle 18:30, Imperial Institute"
+func testo_appuntamento(a: Dictionary) -> String:
+	return "%s, %s %s" % [a.get("nome", ""), _quando_testo(minuti_appuntamento(a)), "(" + luogo(str(a.get("luogo", ""))).get("nome", "") + ")"]
+
+
+## Appena qualcuno arriva all'ora dell'appuntamento, ci va tutto il gruppo:
+## la storia non si perde per un'azione di troppo.
+func _rispetta_appuntamenti() -> void:
+	for a in appuntamenti_noti():
+		var t: int = minuti_appuntamento(a)
+		var arrivati: bool = false
+		for m in _attivi():
+			if tempo_di(m) >= t:
+				arrivati = true
+		if not arrivati:
+			continue
+		fatti["appuntamento_" + str(a.get("id", ""))] = true
+		var dove: String = str(a.get("luogo", ""))
+		var gia_li: bool = true
+		for m in gruppo:
+			if not m.morto and posizioni.get(m.nome, "") != dove:
+				gia_li = false
+				posizioni[m.nome] = dove
+		visitati[dove] = true
+		if not gia_li:
+			_scrivi("spostamento", luogo(dove).get("nome", dove), {"luogo": dove})
+			_scrivi("narrazione", str(a.get("arrivo", "È l'ora: %s." % a.get("nome", ""))), {"luogo": dove})
+		_ultimo_attore = ""
+		sincronizza()
 
 
 ## Chi puo' ancora agire: sono loro a tenere il tempo (chi e' svenuto o

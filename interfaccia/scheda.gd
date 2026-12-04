@@ -35,11 +35,21 @@ func _init(investigatore: Investigatore, ambientazione: Ambientazione, faccia: T
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
+## La carta del fascicolo: inchiostro, rosso timbro, righe a matita.
+const CARTA := Color("e9dfc6")
+const CARTA_SCURA := Color("ddd0b0")
+const INCHIOSTRO := Color("2b2118")
+const SBIADITO := Color("7a6a55")
+const TIMBRO := Color("8a2c1c")
+const RIGA := Color(0.17, 0.13, 0.09, 0.22)
+
+
 func _ready() -> void:
+	add_theme_constant_override("separation", 6)
 	var testa := HBoxContainer.new()
-	testa.add_theme_constant_override("separation", 12)
+	testa.add_theme_constant_override("separation", 14)
 	add_child(testa)
-	# Il ritratto, con sotto il pulsante per cambiarlo.
+	# Il ritratto, come una foto incollata, con sotto il pulsante per cambiarlo.
 	var colonna_volto := VBoxContainer.new()
 	colonna_volto.add_theme_constant_override("separation", 4)
 	testa.add_child(colonna_volto)
@@ -47,44 +57,50 @@ func _ready() -> void:
 	_faccia.custom_minimum_size = Vector2(96, 120)
 	colonna_volto.add_child(_faccia)
 	if con_foto:
-		var cambia: Button = Stile.bottone("Ritratto", "piatto", Vector2(96, 32))
+		var cambia: Button = Stile.bottone("Ritratto", "piatto", Vector2(96, 30))
 		cambia.add_theme_font_size_override("font_size", 13)
 		cambia.tooltip_text = "Scegli una foto o scattane una"
 		colonna_volto.add_child(cambia)
 		_attendi_foto(cambia)
 	var destra := VBoxContainer.new()
 	destra.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	destra.add_theme_constant_override("separation", 6)
+	destra.add_theme_constant_override("separation", 5)
 	testa.add_child(destra)
 	var titolo := HBoxContainer.new()
 	titolo.add_theme_constant_override("separation", 12)
 	destra.add_child(titolo)
-	var chi: Label = Stile.titolo(inv.nome, 24, Stile.ACCENTO, 200)
+	var nomi := VBoxContainer.new()
+	nomi.add_theme_constant_override("separation", -4)
+	nomi.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	titolo.add_child(nomi)
+	nomi.add_child(_dattilo("FASCICOLO DELL'INVESTIGATORE", 12, SBIADITO, 200))
+	var chi: Label = Stile.titolo(inv.nome, 26, INCHIOSTRO, 200)
 	chi.clip_text = true
-	chi.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	titolo.add_child(chi)
+	nomi.add_child(chi)
 	var sotto: String = inv.professione
 	if inv.eta > 0:
 		sotto += ", %d anni" % inv.eta
-	titolo.add_child(Stile.etichetta(sotto, 15, Stile.TENUE, 200))
+	var prof: Label = _dattilo(sotto, 16, INCHIOSTRO, 200)
+	prof.size_flags_vertical = Control.SIZE_SHRINK_END
+	titolo.add_child(prof)
 	if con_chiudi:
 		var esci: Button = Stile.bottone("Chiudi", "primario", Vector2(110, 38))
 		esci.pressed.connect(func(): chiudi.emit())
 		titolo.add_child(esci)
-	# Caratteristiche: valore, meta', quinto.
+	# Caratteristiche: valore grande, meta' e quinto nelle caselline accanto.
 	var griglia := GridContainer.new()
 	griglia.columns = 8
 	griglia.add_theme_constant_override("h_separation", 5)
 	destra.add_child(griglia)
 	for sigla in ["FOR", "COS", "TAG", "DES", "FAS", "INT", "POT", "IST"]:
-		griglia.add_child(_riquadro(NOMI[sigla].to_upper(), str(inv.car(sigla)), "%d  %d" % [inv.car(sigla) / 2, inv.car(sigla) / 5], true))
+		griglia.add_child(_riquadro(NOMI[sigla].to_upper(), str(inv.car(sigla)), [inv.car(sigla) / 2, inv.car(sigla) / 5]))
 	var derivati := HBoxContainer.new()
 	derivati.add_theme_constant_override("separation", 5)
 	destra.add_child(derivati)
 	for voce in [["Punti Ferita", "%d/%d" % [inv.pf, inv.pf_max]], ["Sanità", "%d/%d" % [inv.san, 99 - inv.valore("Miti di Cthulhu")]],
 			["Punti Magia", "%d/%d" % [inv.pm, inv.pm_max]], ["Fortuna", str(inv.fortuna)], ["Movimento", str(inv.movimento)],
 			["Bonus al danno", inv.bonus_danno], ["Struttura", str(inv.struttura)]]:
-		derivati.add_child(_riquadro(voce[0].to_upper(), voce[1], "", false))
+		derivati.add_child(_riquadro(voce[0].to_upper(), voce[1], []))
 	var stati: Array = []
 	if inv.ferita_grave: stati.append("Ferita grave")
 	if inv.svenuto: stati.append("Svenuto")
@@ -96,34 +112,112 @@ func _ready() -> void:
 	for f in inv.fobie: stati.append("Fobia: %s" % f)
 	for m in inv.manie: stati.append("Mania: %s" % m)
 	if not stati.is_empty():
-		var condizioni: Label = Stile.etichetta("Condizioni: " + ", ".join(stati), 13, Stile.FALLITO, 300)
+		var condizioni: Label = _dattilo("Condizioni: " + ", ".join(stati), 14, TIMBRO, 300)
 		condizioni.clip_text = true
 		add_child(condizioni)
 	_abilita()
 	_piede()
 
 
-func _riquadro(titolo: String, valore: String, sotto: String, grande: bool) -> Control:
-	var p: PanelContainer = Stile.pannello(Stile.SCURO)
+## Sotto tutta la scheda, il foglio: carta, bordo doppio a inchiostro, un
+## timbro sbiadito. Il foglio sborda un poco oltre il contenuto, come margine.
+func _draw() -> void:
+	var foglio := Rect2(Vector2(-14, -12), size + Vector2(28, 24))
+	draw_rect(foglio, CARTA)
+	# Un'ombra di ingiallimento ai bordi.
+	for k in range(6):
+		draw_rect(foglio.grow(-k * 2.0), Color(CARTA_SCURA, 0.18 - k * 0.03), false, 2.0)
+	draw_rect(foglio.grow(-6), Color(INCHIOSTRO, 0.55), false, 1.5)
+	draw_rect(foglio.grow(-10), Color(INCHIOSTRO, 0.35), false, 1.0)
+	# Il timbro, storto, dietro l'intestazione.
+	var font: Font = Stile.DATTILO
+	var testo: String = "RISERVATO"
+	var corpo: int = 30
+	var largo: float = font.get_string_size(testo, HORIZONTAL_ALIGNMENT_LEFT, -1, corpo).x
+	var centro := Vector2(size.x * 0.5, 22)
+	draw_set_transform(centro, deg_to_rad(-7), Vector2.ONE)
+	var cornice := Rect2(Vector2(-largo / 2 - 10, -24), Vector2(largo + 20, 34))
+	draw_rect(cornice, Color(TIMBRO, 0.22), false, 2.5)
+	draw_string(font, Vector2(-largo / 2, 2), testo, HORIZONTAL_ALIGNMENT_LEFT, -1, corpo, Color(TIMBRO, 0.22))
+	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+
+
+func _dattilo(testo: String, corpo: int, colore: Color, minimo: float) -> Label:
+	var l: Label = Stile.etichetta(testo, corpo, colore, minimo)
+	l.add_theme_font_override("font", Stile.DATTILO)
+	return l
+
+
+func _intestazione(testo: String) -> Label:
+	var l: Label = Stile.etichetta(testo, 12, TIMBRO, 100)
+	l.add_theme_font_override("font", Stile.INTESTAZIONI)
+	return l
+
+
+## Una casella del modulo: titolo in alto, valore scritto a macchina, e per
+## le caratteristiche meta' e quinto nelle caselline a destra.
+func _riquadro(titolo: String, valore: String, frazioni: Array) -> Control:
+	var p := PanelContainer.new()
+	var riq: StyleBoxFlat = Stile.riquadro(Color(1, 1, 1, 0.18), Color(INCHIOSTRO, 0.45), 2, 1)
+	riq.set_content_margin_all(4)
+	p.add_theme_stylebox_override("panel", riq)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var c := VBoxContainer.new()
-	c.add_theme_constant_override("separation", -2)
+	c.add_theme_constant_override("separation", 1)
 	p.add_child(c)
-	var t: Label = Stile.etichetta(titolo, 10, Stile.TENUE, 60)
+	var t: Label = Stile.etichetta(titolo, 10, SBIADITO, 60)
+	t.add_theme_font_override("font", Stile.INTESTAZIONI)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.clip_text = true
 	c.add_child(t)
-	var v: Label = Stile.titolo(valore, 21, Stile.TESTO, 60) if grande else Stile.etichetta(valore, 16, Stile.TESTO, 60)
+	var riga := HBoxContainer.new()
+	riga.alignment = BoxContainer.ALIGNMENT_CENTER
+	riga.add_theme_constant_override("separation", 6)
+	c.add_child(riga)
+	var v: Label = _dattilo(valore, 22 if not frazioni.is_empty() else 17, INCHIOSTRO, 30)
 	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	c.add_child(v)
-	if not sotto.is_empty():
-		var s: Label = Stile.etichetta(sotto, 11, Stile.TENUE, 60)
-		s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		c.add_child(s)
+	riga.add_child(v)
+	if not frazioni.is_empty():
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 1)
+		col.alignment = BoxContainer.ALIGNMENT_CENTER
+		riga.add_child(col)
+		for f in frazioni:
+			col.add_child(_casellina(str(f)))
 	return p
 
 
-## Tutte le abilita' insieme: quelle studiate in evidenza, le altre al valore base.
+func _casellina(testo: String) -> Control:
+	var p := PanelContainer.new()
+	var riq: StyleBoxFlat = Stile.riquadro(Color(0, 0, 0, 0), Color(INCHIOSTRO, 0.4), 0, 1)
+	riq.content_margin_left = 3
+	riq.content_margin_right = 3
+	riq.content_margin_top = 0
+	riq.content_margin_bottom = 0
+	p.add_theme_stylebox_override("panel", riq)
+	var l: Label = _dattilo(testo, 11, INCHIOSTRO, 18)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p.add_child(l)
+	return p
+
+
+## La casellina da spuntare a sinistra dell'abilita' (usata con successo):
+## disegnata, non un simbolo del carattere.
+class Spunta extends Control:
+	var piena: bool = false
+	func _init(segnata: bool) -> void:
+		piena = segnata
+		custom_minimum_size = Vector2(11, 11)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, Vector2(11, 11)), Color(0.17, 0.13, 0.09, 0.6), false, 1.0)
+		if piena:
+			draw_line(Vector2(2, 6), Vector2(5, 9), Color("8a2c1c"), 2.0, true)
+			draw_line(Vector2(5, 9), Vector2(10, 1), Color("8a2c1c"), 2.0, true)
+
+
+## Tutte le abilita' insieme, in colonna come sul modulo di carta: le studiate
+## in inchiostro pieno, le altre sbiadite al valore base, ogni riga sul suo rigo.
 func _abilita() -> void:
 	var nomi: Array = amb.abilita_base().keys()
 	for a in inv.abilita:
@@ -132,13 +226,19 @@ func _abilita() -> void:
 	# Le specializzazioni studiate prendono il posto del generico.
 	nomi = nomi.filter(func(a): return not (amb.dati.get("specializzazioni", {}).has(a) and inv.abilita.keys().any(func(x): return str(x).begins_with(a + " ("))))
 	nomi.sort()
+	add_child(_intestazione("ABILITÀ DELL'INVESTIGATORE"))
 	var griglia := GridContainer.new()
 	griglia.columns = 4
-	griglia.add_theme_constant_override("h_separation", 16)
-	griglia.add_theme_constant_override("v_separation", 3)
+	griglia.add_theme_constant_override("h_separation", 18)
+	griglia.add_theme_constant_override("v_separation", 0)
 	griglia.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(griglia)
-	# In colonna, come sulla scheda di carta: dall'alto in basso, poi a destra.
+	var rigo := StyleBoxFlat.new()
+	rigo.bg_color = Color(0, 0, 0, 0)
+	rigo.border_color = RIGA
+	rigo.border_width_bottom = 1
+	rigo.content_margin_top = 3
+	rigo.content_margin_bottom = 2
 	var righe: int = ceili(float(nomi.size()) / griglia.columns)
 	for r in range(righe):
 		for c in range(griglia.columns):
@@ -147,37 +247,54 @@ func _abilita() -> void:
 				griglia.add_child(Control.new())
 				continue
 			var a: String = nomi[i]
+			var cella := PanelContainer.new()
+			cella.add_theme_stylebox_override("panel", rigo)
+			cella.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			var riga := HBoxContainer.new()
-			riga.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			riga.add_theme_constant_override("separation", 4)
+			riga.add_theme_constant_override("separation", 5)
+			cella.add_child(riga)
 			var studiata: bool = inv.abilita.has(a)
-			var n: Label = Stile.etichetta(a + (" *" if inv.spunte.has(a) else ""), 15, Stile.TESTO if studiata else Stile.TENUE, 120)
+			riga.add_child(Spunta.new(inv.spunte.has(a)))
+			var n: Label = Stile.etichetta(a, 15, INCHIOSTRO if studiata else SBIADITO, 110)
+			n.add_theme_font_override("font", Stile.NARRAZIONE_GRASSETTO if studiata else Stile.NARRAZIONE)
 			n.clip_text = true
 			n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			riga.add_child(n)
 			var v: int = inv.valore(a)
-			var valori: Label = Stile.etichetta("%d  %d  %d" % [v, v / 2, v / 5], 15, Stile.ACCENTO if studiata else Stile.TENUE, 74)
+			var valori: Label = _dattilo("%d %d %d" % [v, v / 2, v / 5], 14, TIMBRO if studiata else SBIADITO, 76)
 			valori.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			riga.add_child(valori)
-			griglia.add_child(riga)
+			griglia.add_child(cella)
 
 
-## Trascorsi a sinistra, oggetti e denaro a destra.
+func _foglietto() -> PanelContainer:
+	var p := PanelContainer.new()
+	var riq: StyleBoxFlat = Stile.riquadro(Color(1, 1, 1, 0.16), Color(INCHIOSTRO, 0.4), 2, 1)
+	riq.set_content_margin_all(8)
+	p.add_theme_stylebox_override("panel", riq)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return p
+
+
+## Trascorsi, armi, equipaggiamento: tre foglietti in fondo al fascicolo.
 func _piede() -> void:
-	var nota: Label = Stile.etichetta("Valore, metà e quinto. Con l'asterisco le abilità usate con successo.", 11, Stile.TENUE, 200)
+	var nota: Label = Stile.etichetta("Valore, metà e quinto. La spunta segna le abilità usate con successo.", 11, SBIADITO, 200)
 	add_child(nota)
 	var piede := HBoxContainer.new()
-	piede.add_theme_constant_override("separation", 12)
+	piede.add_theme_constant_override("separation", 10)
 	add_child(piede)
-	var trascorsi: PanelContainer = Stile.pannello(Stile.SCURO)
-	trascorsi.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	trascorsi.size_flags_stretch_ratio = 1.8
+	var trascorsi: PanelContainer = _foglietto()
+	trascorsi.size_flags_stretch_ratio = 1.3
 	piede.add_child(trascorsi)
+	var tc := VBoxContainer.new()
+	tc.add_theme_constant_override("separation", 2)
+	trascorsi.add_child(tc)
+	tc.add_child(_intestazione("TRASCORSI"))
 	var t := GridContainer.new()
 	t.columns = 2
 	t.add_theme_constant_override("h_separation", 14)
-	t.add_theme_constant_override("v_separation", 6)
-	trascorsi.add_child(t)
+	t.add_theme_constant_override("v_separation", 4)
+	tc.add_child(t)
 	var scritti: int = 0
 	for voce in VOCI_TRASCORSI:
 		var testo: String = str(inv.trascorsi.get(voce[0], "")).strip_edges()
@@ -189,61 +306,78 @@ func _piede() -> void:
 			segno = " (connessione chiave)"
 		elif inv.trascorsi.get("incrinati", []).has(voce[0]):
 			segno = " (incrinato)"
-		var l: Label = Stile.a_capo(Stile.etichetta("%s%s: %s" % [voce[1], segno, testo], 14, Stile.ACCENTO if not segno.is_empty() else Stile.TESTO, 150))
+		var l: Label = Stile.a_capo(Stile.etichetta("%s%s: %s" % [voce[1], segno, testo], 14, TIMBRO if not segno.is_empty() else INCHIOSTRO, 150))
+		l.add_theme_font_override("font", Stile.NARRAZIONE)
 		l.max_lines_visible = 3
 		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.tooltip_text = testo
 		t.add_child(l)
 	if scritti == 0:
-		t.add_child(Stile.etichetta("Nessun trascorso scritto.", 13, Stile.TENUE, 200))
-	trascorsi.size_flags_stretch_ratio = 1.3
-	# Le armi: abilita' con meta' e quinto, danno (con il bonus in mischia), colpi.
-	var armi: PanelContainer = Stile.pannello(Stile.SCURO)
-	armi.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t.add_child(Stile.etichetta("Nessun trascorso scritto.", 13, SBIADITO, 200))
+	# Le armi: abilita' con meta' e quinto, danno (con il bonus in mischia).
+	var armi: PanelContainer = _foglietto()
 	armi.size_flags_stretch_ratio = 1.2
 	piede.add_child(armi)
 	var a := VBoxContainer.new()
 	a.add_theme_constant_override("separation", 1)
 	armi.add_child(a)
-	a.add_child(Stile.etichetta("ARMI", 11, Stile.TENUE, 60))
+	var capo := HBoxContainer.new()
+	capo.add_theme_constant_override("separation", 6)
+	a.add_child(capo)
+	var h1: Label = _intestazione("ARMI")
+	h1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	capo.add_child(h1)
+	var h2: Label = _intestazione("COLPIRE")
+	h2.custom_minimum_size.x = 76
+	h2.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	capo.add_child(h2)
+	var h3: Label = _intestazione("DANNO")
+	h3.custom_minimum_size.x = 80
+	h3.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	capo.add_child(h3)
 	for voce in voci_armi(inv, amb, armi_modulo):
 		var riga := HBoxContainer.new()
 		riga.add_theme_constant_override("separation", 6)
-		var n: Label = Stile.etichetta(voce["nome"], 14, Stile.TESTO, 90)
+		var n: Label = Stile.etichetta(voce["nome"], 14, INCHIOSTRO, 90)
+		n.add_theme_font_override("font", Stile.NARRAZIONE)
 		n.clip_text = true
 		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		n.tooltip_text = voce["abilita"]
 		riga.add_child(n)
-		var v: Label = Stile.etichetta(voce["percentuali"], 14, Stile.ACCENTO, 70)
+		var v: Label = _dattilo(voce["percentuali"], 14, TIMBRO, 76)
 		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		riga.add_child(v)
-		var d: Label = Stile.etichetta(voce["danno"], 14, Stile.TESTO, 80)
+		var d: Label = _dattilo(voce["danno"], 14, INCHIOSTRO, 80)
 		d.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		d.tooltip_text = voce["dettagli"]
 		riga.add_child(d)
 		a.add_child(riga)
-	var beni: PanelContainer = Stile.pannello(Stile.SCURO)
-	beni.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var beni: PanelContainer = _foglietto()
 	piede.add_child(beni)
 	var b := VBoxContainer.new()
-	b.add_theme_constant_override("separation", 0)
+	b.add_theme_constant_override("separation", 2)
 	beni.add_child(b)
+	b.add_child(_intestazione("EQUIPAGGIAMENTO"))
 	var equip: Array = voci_equipaggiamento(inv, amb, armi_modulo)
-	var oggetti: Label = Stile.a_capo(Stile.etichetta("Equipaggiamento: " + (", ".join(equip) if not equip.is_empty() else "nessuno"), 14, Stile.TESTO, 150))
-	oggetti.max_lines_visible = 4
+	var oggetti: Label = Stile.a_capo(Stile.etichetta(", ".join(equip) if not equip.is_empty() else "Niente.", 14, INCHIOSTRO, 150))
+	oggetti.add_theme_font_override("font", Stile.NARRAZIONE)
+	oggetti.max_lines_visible = 3
 	oggetti.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
 	oggetti.tooltip_text = ", ".join(equip)
 	b.add_child(oggetti)
 	var magie: Array = voci_incantesimi(inv, amb, incantesimi_modulo)
-	var inc: Label = Stile.a_capo(Stile.etichetta("Incantesimi: " + (", ".join(magie) if not magie.is_empty() else "nessuno"), 14, Stile.ACCENTO if not magie.is_empty() else Stile.TENUE, 150))
-	inc.max_lines_visible = 2
-	inc.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
-	inc.tooltip_text = ", ".join(magie)
-	b.add_child(inc)
+	if not magie.is_empty():
+		b.add_child(_intestazione("INCANTESIMI"))
+		var inc: Label = Stile.a_capo(Stile.etichetta(", ".join(magie), 14, TIMBRO, 150))
+		inc.add_theme_font_override("font", Stile.NARRAZIONE_CORSIVO)
+		inc.max_lines_visible = 2
+		inc.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
+		inc.tooltip_text = ", ".join(magie)
+		b.add_child(inc)
 	if not inv.denaro.is_empty():
-		var soldi: Label = Stile.a_capo(Stile.etichetta("%s. Contanti %s, beni %s, spese fino a %s dollari." % [
-			str(inv.denaro.get("tenore", "")).capitalize(), _soldi(inv.denaro.get("contanti", 0)), _soldi(inv.denaro.get("beni", 0)), _soldi(inv.denaro.get("spese", 0))], 13, Stile.TENUE, 150))
+		var soldi: Label = Stile.a_capo(_dattilo("%s. Contanti %s, beni %s, spese fino a %s dollari." % [
+			str(inv.denaro.get("tenore", "")).capitalize(), _soldi(inv.denaro.get("contanti", 0)), _soldi(inv.denaro.get("beni", 0)), _soldi(inv.denaro.get("spese", 0))], 12, SBIADITO, 150))
 		soldi.max_lines_visible = 2
 		soldi.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
 		b.add_child(soldi)

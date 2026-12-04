@@ -1479,7 +1479,7 @@ func _aggiorna_mappa() -> void:
 	var raggiungibili: Dictionary = {}
 	if libero:
 		for u in partita.uscite(inv):
-			raggiungibili[u["verso"]] = true
+			raggiungibili[u["verso"]] = int(u.get("minuti", 1))
 	var scelta: Dictionary = {}
 	var id_mappa: String = ""
 	for id in partita.avventura.get("mappe", {}):
@@ -1495,7 +1495,7 @@ func _aggiorna_mappa() -> void:
 		Stile.svuota(_uscite)
 		_uscite.add_child(Stile.intestazione("USCITE", 13, Stile.TENUE, 200))
 		for id in raggiungibili:
-			var va: Button = Stile.bottone(partita.luogo(id).get("nome", id), "normale", Vector2(340, 48))
+			var va: Button = Stile.bottone("%s, %s" % [partita.luogo(id).get("nome", id), Partita.durata(raggiungibili[id])], "normale", Vector2(340, 48))
 			var meta: String = id
 			va.pressed.connect(func(): _vai(meta))
 			_uscite.add_child(va)
@@ -1511,7 +1511,10 @@ func _aggiorna_mappa() -> void:
 		if partita.luogo(id).get("solo_se_presenti", false) and id != qui:
 			continue
 		var stato: String = "qui" if id == qui else ("uscita" if raggiungibili.has(id) else "visto")
-		segnaposti.append({"id": id, "nome": partita.luogo(id).get("nome", id), "pos": Vector2(dove[id_mappa][0], dove[id_mappa][1]), "stato": stato})
+		var nome_luogo: String = partita.luogo(id).get("nome", id)
+		if stato == "uscita":
+			nome_luogo += ", " + Partita.durata(raggiungibili[id])
+		segnaposti.append({"id": id, "nome": nome_luogo, "pos": Vector2(dove[id_mappa][0], dove[id_mappa][1]), "stato": stato})
 	var pedine: Array = []
 	for i in range(partita.gruppo.size()):
 		var membro: Investigatore = partita.gruppo[i]
@@ -1579,6 +1582,9 @@ func _aggiorna_azioni() -> void:
 			_guida.text += ", alle %s (%s)" % [partita.ora_di(inv), ", ".join(altrove)]
 		if partita.indagine_libera and partita.da_scoprire(inv) > 0:
 			_guida.text += ". Qui c'è ancora qualcosa da scoprire."
+		var appuntamento: Dictionary = partita.prossimo_appuntamento()
+		if not appuntamento.is_empty():
+			_guida.text += ". Appuntamento: " + partita.testo_appuntamento(appuntamento)
 		var migliore: int = -1
 		var migliore_p: float = 0.0
 		for a in partita.azioni_visibili(inv):
@@ -1599,6 +1605,22 @@ func _aggiorna_azioni() -> void:
 				# Quante probabilita' ha questo investigatore: la piu' alta si evidenzia.
 				probabilita = Prove.probabilita(inv.valore(abilita), partita._difficolta(difficolta), maxi(bonus, 0), maxi(-bonus, 0))
 				sotto += ", %d%%" % roundi(probabilita * 100.0)
+			# Quanto dura: lo si sa prima di scegliere. E se porta oltre l'ora di
+			# un appuntamento, lo si dice.
+			var dura: int = int(a.get("minuti", 5))
+			var quanto: String = Partita.durata(dura)
+			for lista in a.get("esiti", {}).values():
+				for e in lista:
+					if typeof(e) == TYPE_DICTIONARY and e.has("aspetta_fino"):
+						var fino: int = Partita._momento(e["aspetta_fino"]) - (partita._assoluti() - partita.minuti)
+						dura = fino - partita.tempo_di(inv)
+						quanto = "Fino a " + partita._quando_testo(fino)
+			if a["id"] == "_aspetta_apertura":
+				quanto = "Fino all'apertura"
+			sotto = ("" if sotto == "Nessun tiro" else sotto + ". ") + quanto
+			var app: Dictionary = partita.prossimo_appuntamento()
+			if not app.is_empty() and partita.tempo_di(inv) + dura >= partita.minuti_appuntamento(app):
+				sotto += ". Poi è l'ora: " + str(app.get("nome", ""))
 			var id_azione: String = a["id"]
 			var con: String = str(a.get("con", ""))
 			if probabilita > migliore_p:

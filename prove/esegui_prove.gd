@@ -1458,6 +1458,16 @@ func _prove_tempo_e_orari() -> void:
 	p.azioni_fatte.erase("leggi")
 	p.esegui("leggi", b)
 	uguale([p.ora_di(a), p.ora_di(b)], ["21:10", "21:10"], "insieme si agisce e si aspetta insieme")
+	# Un appuntamento non si perde: arrivata l'ora, il gruppo ci va comunque.
+	var av3: Dictionary = av.duplicate(true)
+	av3["appuntamenti"] = [{"id": "cena", "nome": "La cena", "quando": {}, "giorno": 1, "ora": "18:00", "luogo": "negozio", "arrivo": "È ora di cena."}]
+	var d1: Investigatore = _inv({"nome": "Dora"})
+	var e1: Investigatore = _inv({"nome": "Elio"})
+	var p3: Partita = Partita.nuova(av3, _amb, [d1, e1], Dadi.new(2))
+	uguale(p3.testo_appuntamento(p3.prossimo_appuntamento()), "La cena, alle 18:00 (Negozio)", "l'appuntamento si legge con ora e luogo")
+	p3.muovi(d1, "biblioteca")
+	p3.esegui("leggi", d1)
+	uguale([p3.luogo_di(d1), p3.luogo_di(e1), p3.ora_di(e1) >= "18:00", p3.appuntamenti_noti().is_empty()], ["negozio", "negozio", true, true], "all'ora dell'appuntamento ci va tutto il gruppo")
 	var c: Investigatore = _inv({"nome": "Cleo"})
 	var p2: Partita = Partita.nuova(av, _amb, [c], Dadi.new(2))
 	p2.minuti = 120
