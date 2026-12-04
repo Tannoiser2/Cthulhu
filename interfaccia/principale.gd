@@ -445,7 +445,12 @@ func _salva_veterani() -> void:
 	if partita == null or partita.finale.is_empty() or _veterani_a == partita.diario.size():
 		return
 	_veterani_a = partita.diario.size()
-	for scheda in Archivio.riporta(partita, _archivio):
+	# I pregenerati di una campagna li salva solo chi gioca da solo o chi fa
+	# il Custode, perche' non finiscano doppi su ogni dispositivo.
+	var pregenerati: bool = stanza.is_empty()
+	if not pregenerati and not partita.avventura.get("campagna", {}).is_empty() and rete.configurata():
+		pregenerati = await rete.ruolo_custode() == "io"
+	for scheda in Archivio.riporta(partita, _archivio, pregenerati):
 		if rete.configurata() and not _archivio.is_empty():
 			rete.salva_investigatore_archivio(scheda)
 
@@ -3075,13 +3080,26 @@ func _pannello_ritrova(pagina: int, ritorno: Callable) -> void:
 ## investigatori creati, da uno a sei.
 func _scegli_gruppo(avventura: Dictionary, avvia: Callable, scelti: Array = []) -> void:
 	var candidati: Array = []
-	for s in avventura.get("investigatori", []):
-		candidati.append({"dati": s, "nota": "pregenerato"})
+	# In una campagna vengono prima i veterani dei capitoli precedenti; il
+	# pregenerato con lo stesso nome di un veterano non si ripete.
+	var id_campagna: String = str(avventura.get("campagna", {}).get("id", ""))
+	var veterani: Array = []
+	var altri: Array = []
 	for s in Schedario.disponibili():
-		var vissute: int = s.get("avventure", []).size()
-		candidati.append({"dati": s, "nota": "creato da te" if vissute == 0 else "%d %s" % [vissute, "avventura" if vissute == 1 else "avventure"]})
+		var memoria: Dictionary = s.get("campagne", {}).get(id_campagna, {}) if not id_campagna.is_empty() else {}
+		if not memoria.is_empty():
+			veterani.append({"dati": s, "nota": "veterano: " + ", ".join(memoria.get("capitoli", []))})
+		else:
+			var vissute: int = s.get("avventure", []).size()
+			altri.append({"dati": s, "nota": "creato da te" if vissute == 0 else "%d %s" % [vissute, "avventura" if vissute == 1 else "avventure"]})
+	var nomi_veterani: Array = veterani.map(func(v): return str(v["dati"].get("nome", "")))
+	candidati.append_array(veterani)
+	for s in avventura.get("investigatori", []):
+		if not nomi_veterani.has(str(s.get("nome", ""))):
+			candidati.append({"dati": s, "nota": "pregenerato"})
+	candidati.append_array(altri)
 	if scelti.is_empty():
-		for k in range(mini(2, avventura.get("investigatori", []).size())):
+		for k in range(veterani.size() if not veterani.is_empty() else mini(2, candidati.size())):
 			scelti.append(k)
 	var colonna: VBoxContainer = _apri_velo("Chi gioca? %s" % avventura.get("titolo", ""))
 	colonna.add_child(Stile.a_capo(Stile.etichetta("Scegli da uno a sei investigatori: quelli pronti del modulo o quelli che hai creato tu.", 15, Stile.TENUE, 600)))
@@ -3358,6 +3376,14 @@ func _schermate_biblioteca(cartella: String, percorso_zip: String, base: String)
 		await get_tree().process_frame
 	await _scatta(cartella, "20_biblioteca")
 	if zip_tutti.size() > 1:
+		# Con una campagna tra i moduli, anche la vista dei suoi capitoli.
+		for vista in get_children().filter(func(n): return n is BibliotecaVista):
+			var campagne: Array = BibliotecaVista.voci(vista._schede).filter(func(v): return v.has("capitoli"))
+			if not campagne.is_empty():
+				vista.apri_campagna(str(campagne[0]["id"]))
+				for i in range(20):
+					await get_tree().process_frame
+				await _scatta(cartella, "20b_campagna")
 		get_tree().quit()
 		return
 	_mostra_editor(faro)

@@ -23,6 +23,11 @@ var _prima: Button
 var _dopo: Button
 var _aggiungi: Button
 var _da_confermare: String = ""
+## La campagna aperta: se c'e', la biblioteca mostra solo i suoi capitoli.
+var _campagna_aperta: String = ""
+var _titolo: Label
+var _torna: Button
+var _testo_biblioteca: String = ""
 var _occupato: bool = false
 
 
@@ -40,13 +45,20 @@ func _ready() -> void:
 	var testa := HBoxContainer.new()
 	testa.add_theme_constant_override("separation", 10)
 	colonna.add_child(testa)
-	var titolo: Label = Stile.titolo("Biblioteca del Custode", 30, Stile.ACCENTO, 300)
-	titolo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	testa.add_child(titolo)
+	_titolo = Stile.titolo("Biblioteca del Custode", 30, Stile.ACCENTO, 300)
+	_titolo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_titolo.clip_text = true
+	_titolo.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	testa.add_child(_titolo)
 	_aggiungi = Stile.bottone("Aggiungi moduli (zip)", "primario", Vector2(220, 48))
 	testa.add_child(_aggiungi)
 	var torna: Button = Stile.bottone("Indietro", "piatto", Vector2(120, 48))
-	torna.pressed.connect(func(): indietro.emit())
+	_torna = torna
+	torna.pressed.connect(func():
+		if _campagna_aperta.is_empty():
+			indietro.emit()
+		else:
+			apri_campagna(""))
 	testa.add_child(torna)
 	_messaggio = Stile.a_capo(Stile.etichetta("", 15, Stile.TENUE, 400))
 	colonna.add_child(_messaggio)
@@ -93,24 +105,134 @@ func ricarica() -> void:
 		_messaggio.text = rete.ultimo_errore if not rete.ultimo_errore.is_empty() else "La biblioteca è vuota. Aggiungi gli zip dei moduli: puoi sceglierli tutti insieme."
 	else:
 		_messaggio.text = "%d %s. Tocca un modulo per giocarlo o modificarlo." % [_schede.size(), "modulo" if _schede.size() == 1 else "moduli"]
+		if _schede.any(func(x): return x.has("campagna")):
+			_messaggio.text = "%d %s. Le campagne raccolgono i loro capitoli: aprile per vederli." % [_schede.size(), "modulo" if _schede.size() == 1 else "moduli"]
 		var bestie: int = (await rete.indice_bestiario()).size()
 		if bestie > 0:
 			_messaggio.text += " Bestiario: %d %s." % [bestie, "illustrazione di mostro" if bestie == 1 else "illustrazioni di mostri"]
+	_testo_biblioteca = _messaggio.text
 	_disegna()
 
 
 func _disegna() -> void:
 	Stile.svuota(_griglia)
-	var pagine: int = maxi(1, ceili(float(_schede.size()) / PER_PAGINA))
+	var voci: Array = BibliotecaVista.voci(_schede, _campagna_aperta)
+	var pagine: int = maxi(1, ceili(float(voci.size()) / PER_PAGINA))
 	_pagina = clampi(_pagina, 0, pagine - 1)
-	for i in range(_pagina * PER_PAGINA, mini(_schede.size(), (_pagina + 1) * PER_PAGINA)):
-		_griglia.add_child(_carta(_schede[i]))
+	var veterani: Array = Schedario.disponibili()
+	for i in range(_pagina * PER_PAGINA, mini(voci.size(), (_pagina + 1) * PER_PAGINA)):
+		var v: Dictionary = voci[i]
+		_griglia.add_child(_carta_campagna(v) if v.has("capitoli") else _carta(v, veterani))
 	_conta.text = "Pagina %d di %d" % [_pagina + 1, pagine]
 	_prima.disabled = _pagina == 0
 	_dopo.disabled = _pagina >= pagine - 1
 
 
-func _carta(s: Dictionary) -> Control:
+## Le voci della biblioteca: i moduli sciolti e una voce per campagna; dentro
+## una campagna aperta, i suoi capitoli in ordine.
+static func voci(schede: Array, campagna_aperta: String = "") -> Array:
+	if not campagna_aperta.is_empty():
+		var capitoli: Array = schede.filter(func(x): return str(x.get("campagna", {}).get("id", "")) == campagna_aperta)
+		capitoli.sort_custom(func(a, b): return int(a["campagna"].get("numero", 0)) < int(b["campagna"].get("numero", 0)))
+		return capitoli
+	var elenco: Array = []
+	var per_campagna: Dictionary = {}
+	for x in schede:
+		var c: Dictionary = x.get("campagna", {})
+		if c.is_empty():
+			elenco.append(x)
+			continue
+		var id: String = str(c.get("id", ""))
+		if not per_campagna.has(id):
+			per_campagna[id] = {"id": id, "titolo": str(c.get("titolo", id)), "totale": int(c.get("totale", 0)), "capitoli": []}
+			elenco.append(per_campagna[id])
+		per_campagna[id]["capitoli"].append(x)
+	for v in per_campagna.values():
+		v["capitoli"].sort_custom(func(a, b): return int(a["campagna"].get("numero", 0)) < int(b["campagna"].get("numero", 0)))
+		v["totale"] = maxi(int(v["totale"]), v["capitoli"].size())
+	elenco.sort_custom(func(a, b): return str(a.get("titolo", "")) < str(b.get("titolo", "")))
+	return elenco
+
+
+## Gli investigatori dello schedario che hanno gia' giocato un capitolo.
+static func veterani_di(capitolo: Dictionary, schedario: Array) -> Array:
+	var c: Dictionary = capitolo.get("campagna", {})
+	var nomi: Array = []
+	for x in schedario:
+		var memoria: Dictionary = x.get("campagne", {}).get(str(c.get("id", "")), {})
+		if memoria.get("capitoli", []).has(str(c.get("capitolo", ""))):
+			nomi.append(str(x.get("nome", "")))
+	return nomi
+
+
+func apri_campagna(id: String) -> void:
+	_campagna_aperta = id
+	_pagina = 0
+	_torna.text = "Indietro" if id.is_empty() else "Biblioteca"
+	if id.is_empty():
+		_titolo.text = "Biblioteca del Custode"
+		_messaggio.text = _testo_biblioteca
+	else:
+		var v: Array = BibliotecaVista.voci(_schede).filter(func(x): return x.get("id", "") == id and x.has("capitoli"))
+		var tot: int = int(v[0]["totale"]) if not v.is_empty() else 0
+		var n: int = v[0]["capitoli"].size() if not v.is_empty() else 0
+		_titolo.text = str(v[0]["titolo"]) if not v.is_empty() else id
+		_messaggio.text = "%d %s su %d. Ogni capitolo si gioca come un modulo; gli investigatori che lo finiscono passano al successivo con ferite, Sanità, oggetti e taccuino." % [n, "capitolo" if n == 1 else "capitoli", tot]
+	_disegna()
+
+
+## La scheda di una campagna: copertina del primo capitolo e l'elenco dei capitoli.
+func _carta_campagna(v: Dictionary) -> Control:
+	var p: PanelContainer = Stile.pannello(Stile.PANNELLO, Stile.ACCENTO)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.custom_minimum_size = Vector2(300, 0)
+	var colonna := VBoxContainer.new()
+	colonna.add_theme_constant_override("separation", 8)
+	p.add_child(colonna)
+	var titolo: Label = Stile.titolo(str(v["titolo"]), 20, Stile.ACCENTO, 120)
+	titolo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	titolo.clip_text = true
+	titolo.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	titolo.resized.connect(func(): BibliotecaVista.adatta_titolo(titolo, 20, 13))
+	colonna.add_child(titolo)
+	var alto: float = clampf((get_viewport_rect().size.y - 330.0) / 2.0 - 70.0, 140.0, 230.0)
+	var riga := HBoxContainer.new()
+	riga.add_theme_constant_override("separation", 12)
+	riga.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	colonna.add_child(riga)
+	var copertina := TextureRect.new()
+	copertina.custom_minimum_size = Vector2(roundf(alto * 0.75), alto)
+	copertina.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	copertina.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var im := Image.new()
+	var primo: Dictionary = v["capitoli"][0]
+	if not str(primo.get("miniatura", "")).is_empty() and im.load_jpg_from_buffer(Marshalls.base64_to_raw(primo["miniatura"])) == OK:
+		copertina.texture = ImageTexture.create_from_image(im)
+	riga.add_child(copertina)
+	var testi := VBoxContainer.new()
+	testi.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	testi.add_theme_constant_override("separation", 4)
+	riga.add_child(testi)
+	var n: int = v["capitoli"].size()
+	testi.add_child(Stile.a_capo(Stile.etichetta("Campagna: %d %s su %d" % [n, "capitolo" if n == 1 else "capitoli", int(v["totale"])], 12, Stile.ACCENTO, 140)))
+	var righe: Array = []
+	for c in v["capitoli"]:
+		righe.append("%d. %s" % [int(c["campagna"].get("numero", 0)), str(c["campagna"].get("capitolo", c.get("titolo", "")))])
+	var elenco: Label = Stile.a_capo(Stile.etichetta("\n".join(righe), 13, Stile.TESTO, 140))
+	elenco.max_lines_visible = maxi(3, int((alto - 24.0) / 18.0))
+	elenco.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
+	testi.add_child(elenco)
+	var apri: Button = Stile.bottone("Apri la campagna", "primario", Vector2(120, 34))
+	apri.add_theme_font_size_override("font_size", 13)
+	apri.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	apri.disabled = _occupato
+	var id: String = str(v["id"])
+	apri.pressed.connect(func(): apri_campagna(id))
+	colonna.add_child(apri)
+	return p
+
+
+func _carta(s: Dictionary, veterani: Array = []) -> Control:
 	var p: PanelContainer = Stile.pannello(Stile.PANNELLO, Stile.BORDO)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	p.custom_minimum_size = Vector2(300, 0)
@@ -143,6 +265,13 @@ func _carta(s: Dictionary) -> Control:
 	testi.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	testi.add_theme_constant_override("separation", 4)
 	riga.add_child(testi)
+	var cap: Dictionary = s.get("campagna", {})
+	if not cap.is_empty() and not _campagna_aperta.is_empty():
+		var chi: Array = BibliotecaVista.veterani_di(s, veterani)
+		var riga_cap: String = "Capitolo %d" % int(cap.get("numero", 0))
+		if not chi.is_empty():
+			riga_cap += ", già giocato da " + ", ".join(chi)
+		testi.add_child(Stile.a_capo(Stile.etichetta(riga_cap, 12, Stile.ACCENTO if chi.is_empty() else Stile.TESTO, 140)))
 	var dettagli: Array = []
 	if s.has("giocatori"):
 		dettagli.append("%s giocatori" % s["giocatori"])

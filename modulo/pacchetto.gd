@@ -189,4 +189,9 @@ func scheda() -> Dictionary:
 	s["luoghi"] = avventura.get("luoghi", {}).size()
 	s["indizi"] = avventura.get("indizi", {}).size()
 	s["investigatori"] = avventura.get("investigatori", []).size()
+	# I capitoli di una campagna si raccolgono insieme nella biblioteca.
+	var c: Dictionary = avventura.get("campagna", {})
+	if not c.is_empty():
+		s["campagna"] = {"id": str(c.get("id", "")), "titolo": str(c.get("titolo", "")), "capitolo": str(c.get("capitolo", "")),
+			"numero": int(c.get("numero", 1)), "totale": int(c.get("totale", 0))}
 	return s

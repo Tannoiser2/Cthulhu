@@ -1088,6 +1088,23 @@ func _prove_schedario() -> void:
 	var p3: Partita = Partita.nuova(_avventura(), _amb, [_inv({"nome": "Pregenerato"})], Dadi.new(2))
 	p3.applica([{"finale": "fuga"}])
 	uguale(Archivio.riporta(p3, "").size(), 0, "i pregenerati restano al modulo")
+	# In una campagna il pregenerato diventa un veterano, con la memoria del capitolo.
+	var cap1: Dictionary = _avventura()
+	cap1["campagna"] = {"id": "oe", "titolo": "Orient Express", "capitolo": "Londra", "numero": 1, "totale": 3, "ricorda": {"fatti": [], "indizi": []}}
+	var p4: Partita = Partita.nuova(cap1, _amb, [_inv({"nome": "Smith"})], Dadi.new(2))
+	p4.applica([{"finale": "fuga"}])
+	var veterani: Array = Archivio.riporta(p4, "", true)
+	uguale(veterani.size(), 1, "campagna: il pregenerato entra nello schedario")
+	uguale(veterani[0].get("campagne", {}).get("oe", {}).get("capitoli", []), ["Londra"], "campagna: ricorda il capitolo giocato")
+	uguale(Archivio.riporta(p4, "", true).size(), 1, "campagna: una seconda chiusura aggiorna, non duplica")
+	uguale(Schedario.elenco().filter(func(x): return x.get("nome", "") == "Smith").size(), 1, "campagna: un solo Smith nello schedario")
+	var schede_bib: Array = [{"titolo": "Il Faro"}, {"titolo": "OE Parigi", "campagna": {"id": "oe", "titolo": "Orient Express", "capitolo": "Parigi", "numero": 2, "totale": 3}},
+		{"titolo": "OE Londra", "campagna": {"id": "oe", "titolo": "Orient Express", "capitolo": "Londra", "numero": 1, "totale": 3}}]
+	var voci: Array = BibliotecaVista.voci(schede_bib)
+	uguale(voci.size(), 2, "biblioteca: la campagna e' una voce sola")
+	uguale(voci.filter(func(v): return v.has("capitoli"))[0]["capitoli"].map(func(c): return c["titolo"]), ["OE Londra", "OE Parigi"], "biblioteca: capitoli in ordine")
+	uguale(BibliotecaVista.voci(schede_bib, "oe").size(), 2, "biblioteca: dentro la campagna i suoi capitoli")
+	uguale(BibliotecaVista.veterani_di(schede_bib[2], Schedario.disponibili()), ["Smith"], "biblioteca: chi ha gia' giocato il capitolo")
 	DirAccess.remove_absolute(file)
 	if not copia_vecchia.is_empty():
 		var f := FileAccess.open(Schedario.FILE, FileAccess.WRITE)

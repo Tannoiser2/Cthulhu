@@ -45,9 +45,20 @@ static func per_archivio(stato: Dictionary) -> Dictionary:
 ## schedario con quello che hanno imparato e perso. Ciascun dispositivo
 ## salva solo i propri: quelli che ha nello schedario o del suo archivio.
 ## Restituisce le schede aggiornate (da mandare anche online).
-static func riporta(partita: Partita, mio_archivio: String) -> Array:
+static func riporta(partita: Partita, mio_archivio: String, salva_pregenerati: bool = false) -> Array:
 	var salvate: Array = []
+	var campagna: bool = not partita.avventura.get("campagna", {}).is_empty()
 	for inv in partita.gruppo:
+		# In una campagna anche i pregenerati diventano investigatori tuoi:
+		# il capitolo dopo li ritrovi come li hai lasciati.
+		if campagna and salva_pregenerati and not inv.creato and inv.id.is_empty():
+			inv.creato = true
+			inv.id = Rete.nuovo_codice()
+			inv.archivio = mio_archivio
+			var nuova: Dictionary = inv.in_dizionario()
+			nuova["avventure"] = [str(partita.avventura.get("titolo", ""))]
+			salvate.append(Schedario.salva(nuova))
+			continue
 		if not inv.creato or inv.id.is_empty():
 			continue
 		var prima: Dictionary = Schedario.cerca(inv.id)

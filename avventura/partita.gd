@@ -893,6 +893,10 @@ func _ricorda_campagna() -> void:
 						avventura["indizi"] = {}
 					avventura["indizi"][id_indizio] = {"titolo": voce.get("titolo", id_indizio), "testo": voce.get("testo", "")}
 				indizi[id_indizio] = {"chi": voce.get("chi", ""), "minuti": -1, "campagna": true}
+		if not memoria.is_empty() and inv == gruppo.filter(func(m): return not m.campagne.get(id, {}).is_empty())[0]:
+			_scrivi("narrazione", "Finora: %s. Nel taccuino restano %d %s dai capitoli precedenti." % [
+				", ".join(memoria.get("capitoli", [])), memoria.get("taccuino", {}).size(),
+				"appunto" if memoria.get("taccuino", {}).size() == 1 else "appunti"])
 		# I personaggi gia' conosciuti nei capitoli prima.
 		for id_png in memoria.get("personaggi", {}):
 			if not avventura.has("png"):
