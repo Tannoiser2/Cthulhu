@@ -2385,5 +2385,137 @@
     "trafigge": false
    }
   }
- ]
+ ],
+ "tiri_nascosti": {
+  "Psicologia": {
+   "gesto": "studia con attenzione chi ha davanti",
+   "neutro": "Non riesci a leggerlo: potrebbe essere sincero, potrebbe non esserlo.",
+   "inganno": [
+    "Ti sembra sincero: lo sguardo è fermo, le mani tranquille. Da questa persona non c'è niente da temere.",
+    "Ne sei certo: ti sta nascondendo qualcosa, e non è una cosa da poco."
+   ]
+  },
+  "Individuare": {
+   "gesto": "si guarda intorno con attenzione",
+   "neutro": "Non noti niente di particolare.",
+   "inganno": [
+    "Hai guardato dappertutto: qui non c'è niente da trovare, ne sei sicuro.",
+    "Ti sembra che qualcuno sia passato di qui da poco: un segno sul pavimento, vicino alla porta."
+   ]
+  },
+  "Ascoltare": {
+   "gesto": "tende l'orecchio",
+   "neutro": "Solo i rumori di sempre.",
+   "inganno": [
+    "Silenzio assoluto: qui non c'è nessuno, ne sei certo.",
+    "Ti pare di sentire dei passi, dietro di te, che si fermano quando ti fermi."
+   ]
+  },
+  "Occultismo": {
+   "gesto": "esamina i segni e cerca di ricordare",
+   "neutro": "Non ti dice niente: non l'hai mai visto, o non te lo ricordi.",
+   "inganno": [
+    "Lo riconosci: è un segno di protezione, innocuo, di quelli che si incidono sulle porte di casa.",
+    "Sei quasi certo che sia una contraffazione moderna, roba da ciarlatani."
+   ]
+  },
+  "Miti di Cthulhu": {
+   "gesto": "fissa i segni, e qualcosa nella sua mente si muove",
+   "neutro": "Niente. Solo un vago disagio.",
+   "inganno": [
+    "Lo sai, senza sapere come: è un segno antico, e non c'è niente da temere.",
+    "Lo sai, senza sapere come: è un avvertimento, e riguarda proprio te."
+   ]
+  },
+  "Lingua": {
+   "gesto": "prova a tradurre",
+   "neutro": "Riconosci qualche parola, ma il senso ti sfugge.",
+   "inganno": [
+    "La traduzione ti sembra chiara: parla di un raccolto e di una festa di paese, niente di più.",
+    "Il senso è chiaro: è una maledizione, rivolta a chi legge."
+   ]
+  },
+  "Storia": {
+   "gesto": "cerca nella memoria quello che sa",
+   "neutro": "Non ti viene in mente niente di utile.",
+   "inganno": [
+    "Ti torna in mente: è roba recente, senza valore e senza interesse.",
+    "Ne sei sicuro: viene dalla tradizione del posto, una cosa che sanno tutti."
+   ]
+  },
+  "Archeologia": {
+   "gesto": "cerca nella memoria quello che sa",
+   "neutro": "Non ti viene in mente niente di utile.",
+   "inganno": [
+    "Ti torna in mente: è roba recente, senza valore e senza interesse.",
+    "Ne sei sicuro: viene dalla tradizione del posto, una cosa che sanno tutti."
+   ]
+  },
+  "Antropologia": {
+   "gesto": "cerca nella memoria quello che sa",
+   "neutro": "Non ti viene in mente niente di utile.",
+   "inganno": [
+    "Ti torna in mente: è roba recente, senza valore e senza interesse.",
+    "Ne sei sicuro: viene dalla tradizione del posto, una cosa che sanno tutti."
+   ]
+  },
+  "Valutare": {
+   "gesto": "lo soppesa con occhio esperto",
+   "neutro": "Difficile dargli un valore.",
+   "inganno": [
+    "È un falso, e nemmeno dei migliori.",
+    "Autentico e antico: vale una fortuna."
+   ]
+  },
+  "Medicina": {
+   "gesto": "esamina con cura",
+   "neutro": "I segni sono confusi: non sapresti dire.",
+   "inganno": [
+    "Cause naturali: il cuore. Non hai dubbi.",
+    "Non è stata una disgrazia: qualcuno ha aiutato la morte."
+   ]
+  },
+  "Naturalistica": {
+   "gesto": "osserva da naturalista",
+   "neutro": "Non sapresti dire che cosa sia.",
+   "inganno": [
+    "Lo conosci bene: è del tutto naturale, si trova in qualsiasi bosco."
+   ]
+  },
+  "Scienza": {
+   "gesto": "osserva da studioso",
+   "neutro": "Non sapresti dire che cosa sia.",
+   "inganno": [
+    "È un fenomeno noto, con una spiegazione semplice: niente di strano."
+   ]
+  },
+  "Furtività": {
+   "gesto": "si muove senza fare rumore",
+   "neutro": "Ti sembra che nessuno ti abbia notato.",
+   "inganno": [
+    "Nessuno ti ha visto, ne sei sicuro."
+   ]
+  },
+  "Camuffare": {
+   "gesto": "si cala nella parte",
+   "neutro": "Ti sembra che il travestimento regga.",
+   "inganno": [
+    "Il travestimento regge benissimo: nessuno sospetta niente."
+   ]
+  },
+  "Seguire Tracce": {
+   "gesto": "segue le tracce",
+   "neutro": "Le tracce si perdono.",
+   "inganno": [
+    "Le tracce sono chiare: vanno di là, e sono recenti."
+   ]
+  },
+  "Navigare": {
+   "gesto": "fa il punto",
+   "neutro": "Credi di sapere dove siete, più o meno.",
+   "inganno": [
+    "Ne sei sicuro: la rotta è giusta."
+   ]
+  }
+ }
 }

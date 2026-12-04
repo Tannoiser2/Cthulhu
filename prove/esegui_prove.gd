@@ -43,6 +43,7 @@ func _init() -> void:
 	_prove_incantesimi_in_scontro()
 	_prove_effetti_tenebre()
 	_prove_tempo_e_orari()
+	_prove_tiri_nascosti()
 	uguale(BibliotecaVista.testo_aggiornamento({"modificato": "2026-12-04 12:03"}), "Aggiornato il 4 dicembre 2026 alle 12:03", "data di aggiornamento del modulo")
 	uguale(BibliotecaVista.testo_aggiornamento({"modificato": "2026-03-01"}), "Aggiornato il 1 marzo 2026", "data senza ora")
 	uguale(BibliotecaVista.testo_aggiornamento({}), "", "modulo senza data")
@@ -1426,6 +1427,41 @@ func _prove_effetti_tenebre() -> void:
 		var op: Array = s2.opzioni()
 		s2.scegli(op.filter(func(o): return o.get("azione", "") == "passa" or o.has("risposta"))[0] if not op.is_empty() else {})
 	uguale(ugo.morto, false, "la cattura non uccide")
+
+
+func _prove_tiri_nascosti() -> void:
+	var av: Dictionary = {"id": "nascosti", "titolo": "Nascosti", "inizio": {"luogo": "salotto", "ora": "10:00"},
+		"luoghi": {"salotto": {"nome": "Salotto"}},
+		"azioni": [{"id": "osserva", "luogo": "salotto", "etichetta": "Osserva il maggiordomo", "minuti": 5, "ritentabile": true,
+				"prova": {"abilita": ["Psicologia"]}, "esiti": {"successo": [{"testo": "Mente sul cassetto."}]}},
+			{"id": "cerca", "luogo": "salotto", "etichetta": "Cerca nel cassetto", "minuti": 5,
+				"prova": {"abilita": ["Individuare"]}, "esiti": {"successo": [{"indizio": "chiave"}]}}],
+		"indizi": {"chiave": {"titolo": "Una chiave", "testo": "Una chiave."}}}
+	var visti: Dictionary = {}
+	for seme in range(1, 60):
+		var a: Investigatore = _inv({"nome": "Ada"})
+		var b: Investigatore = _inv({"nome": "Bruno"})
+		var p: Partita = Partita.nuova(av, _amb, [a, b], Dadi.new(seme))
+		var r: Dictionary = p.esegui("osserva", a)
+		var tiro: Dictionary = p.diario.filter(func(v): return v["tipo"] == "tiro").back()
+		var priv: Array = p.impressioni(a)
+		if r["prova"]["riuscito"]:
+			visti["riuscito"] = priv.size() == 1 and priv[0]["testo"] == "Mente sul cassetto." and not a.spunte.has("Psicologia") and p.spunte_nascoste.get("Ada", []).has("Psicologia")
+		elif r["prova"]["livello"] == Prove.DISASTRO or int(r["prova"]["tiro"]) >= 90:
+			visti["grave"] = priv.size() == 1 and _amb.dati["tiri_nascosti"]["Psicologia"]["inganno"].has(priv[0]["testo"])
+		else:
+			visti["fallito"] = priv.size() == 1 and priv[0]["testo"] == _amb.dati["tiri_nascosti"]["Psicologia"]["neutro"]
+		visti["senza_numeri"] = visti.get("senza_numeri", true) and tiro["testo"] == "Ada studia con attenzione chi ha davanti." and p.in_sospeso.is_empty()
+		visti["altri_no"] = visti.get("altri_no", true) and p.impressioni(b).is_empty()
+		if not priv.is_empty() and not visti.has("racconta"):
+			p.racconta(priv[0]["indice"], a)
+			visti["racconta"] = p.diario.back()["testo"].begins_with("Ada racconta: ") and str(p.diario.back().get("privato", "")).is_empty()
+	uguale([visti.get("riuscito"), visti.get("fallito"), visti.get("grave"), visti.get("senza_numeri"), visti.get("altri_no"), visti.get("racconta")],
+		[true, true, true, true, true, true], "tiro nascosto: vero se riesce, vago se fallisce, falso se fallisce di molto")
+	var p2: Partita = Partita.nuova(av, _amb, [_inv({"nome": "Cleo"})], Dadi.new(3))
+	var cerca: Dictionary = av["azioni"][1]
+	uguale([p2.tiro_nascosto(av["azioni"][0], "Psicologia"), p2.tiro_nascosto(cerca, "Individuare"), p2.tiro_nascosto(av["azioni"][0], "Persuadere")],
+		[true, false, false], "gli indizi chiave restano aperti, e le abilita' sociali pure")
 
 
 func _prove_tempo_e_orari() -> void:

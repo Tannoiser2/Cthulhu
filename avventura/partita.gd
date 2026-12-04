@@ -17,6 +17,14 @@ var indizi: Dictionary = {}
 var documenti: Dictionary = {}
 var posizioni: Dictionary = {}
 var _ultimo_attore: String = ""
+## Mentre si conclude un tiro nascosto, i testi vanno solo a chi ha tirato
+## ("__scarta__": non vanno a nessuno, li sostituisce un'impressione falsa).
+var _privato_per: String = ""
+## Le abilita' riuscite di nascosto: la spunta arriva alla fine, per non
+## rivelare il risultato sulla scheda. {nome: [abilita]}
+var spunte_nascoste: Dictionary = {}
+## Gli investigatori che hanno un telefono: le cose private vanno solo li'.
+var in_mano: Dictionary = {}
 var orologi: Dictionary = {}
 var azioni_fatte: Dictionary = {}
 var eventi_scattati: Dictionary = {}
@@ -734,6 +742,9 @@ func esegui(id_azione: String, inv: Investigatore, abilita_scelta: String = "") 
 	var r: Dictionary = Prove.tiro_abilita(dadi, inv.valore(nome_abilita), difficolta, bonus, penalita)
 	r["abilita"] = nome_abilita
 	r["chi"] = inv.nome
+	if tiro_nascosto(azione, nome_abilita):
+		_concludi_nascosto(azione, inv, r)
+		return {"valida": true, "prova": r, "in_sospeso": false, "nascosto": true}
 	_scrivi("tiro", "%s: %d su %d, %s%s" % [nome_abilita, r["tiro"], r["soglia"], Prove.nome_livello(r["livello"]), "" if aiuto.is_empty() else " (dado bonus: %s)" % aiuto.to_lower()], {"chi": inv.nome, "prova": r})
 	var forzabile: bool = prova.get("forzabile", true) and ambientazione.regola("tiro_forzato", true) and Prove.forzabile(r)
 	var fortuna: bool = ambientazione.regola("spesa_fortuna", true) and r["fortuna_necessaria"] > 0 and inv.fortuna >= r["fortuna_necessaria"]
@@ -815,6 +826,92 @@ func _concludi(azione: Dictionary, inv: Investigatore, prova: Dictionary, grado:
 	impegna(insieme_a(inv), int(azione.get("minuti", 5)), inv)
 
 
+# --- Tiri nascosti -------------------------------------------------------------
+
+## Le regole di un'abilita' tirata di nascosto (gesto, neutro, inganno), {}
+## se l'abilita' si tira apertamente.
+func regole_nascosto(abilita: String) -> Dictionary:
+	var tabella: Dictionary = ambientazione.dati.get("tiri_nascosti", {})
+	if tabella.has(abilita):
+		return tabella[abilita]
+	var radice: String = abilita.get_slice(" (", 0)
+	if abilita.begins_with("Lingua (") and abilita != "Lingua Madre":
+		radice = "Lingua"
+	return tabella.get(radice, {}) if radice != "Lingua Madre" else {}
+
+
+## Un tiro e' nascosto se l'abilita' e' di quelle che il Custode tira dietro
+## lo schermo e il successo non porta un indizio chiave, un documento, un
+## oggetto o un cambio di scena: la storia resta aperta, vera e per tutti. L'avventura puo'
+## deciderlo da se' con "nascosto": true o false nella prova.
+func tiro_nascosto(azione: Dictionary, abilita: String) -> bool:
+	var prova: Dictionary = azione.get("prova", {})
+	if prova.has("nascosto"):
+		return bool(prova["nascosto"])
+	if regole_nascosto(abilita).is_empty():
+		return false
+	for chiave in ["successo", "arduo", "estremo"]:
+		for e in azione.get("esiti", {}).get(chiave, []):
+			if typeof(e) == TYPE_DICTIONARY and ["indizio", "documento", "sposta", "scontro", "inseguimento", "oggetto", "finale"].any(func(k): return e.has(k)):
+				return false
+	return true
+
+
+## Il tiro nascosto: sul racconto di tutti solo il gesto; chi ha tirato riceve
+## un'impressione, vera se riesce, vaga se fallisce, falsa se fallisce di
+## molto. Niente tiro forzato ne' Fortuna: il fallimento non si sa.
+func _concludi_nascosto(azione: Dictionary, inv: Investigatore, r: Dictionary) -> void:
+	var regole: Dictionary = regole_nascosto(r["abilita"])
+	r["nascosto"] = true
+	_scrivi("tiro", "%s %s." % [inv.nome, str(regole.get("gesto", "ci prova"))], {"chi": inv.nome, "prova": r, "nascosto": true})
+	var grave: bool = not r["riuscito"] and (r["livello"] == Prove.DISASTRO or int(r["tiro"]) >= 90)
+	_privato_per = "__scarta__" if grave else inv.nome
+	var prima: int = diario.size()
+	# La spunta per l'esperienza arriva solo alla fine dell'avventura.
+	var abilita: String = r["abilita"]
+	var spunte_prima: bool = inv.spunte.has(abilita)
+	_concludi(azione, inv, r, r["livello"])
+	if r["riuscito"] and not spunte_prima:
+		inv.spunte.erase(abilita)
+		var lista: Array = spunte_nascoste.get(inv.nome, [])
+		if not lista.has(abilita):
+			lista.append(abilita)
+		spunte_nascoste[inv.nome] = lista
+	_privato_per = ""
+	if grave:
+		var inganni: Variant = azione["prova"].get("inganno", regole.get("inganno", []))
+		var scelte: Array = inganni if typeof(inganni) == TYPE_ARRAY else [str(inganni)]
+		if not scelte.is_empty():
+			_scrivi("narrazione", str(scelte[dadi.d(scelte.size()) - 1]), {"privato": inv.nome})
+	elif not r["riuscito"]:
+		# Se il modulo non dice niente per il fallimento, un'impressione vaga.
+		var detto: bool = false
+		for i in range(prima, diario.size()):
+			if str(diario[i].get("privato", "")) == inv.nome:
+				detto = true
+		if not detto:
+			_scrivi("narrazione", str(regole.get("neutro", "Non noti niente di particolare.")), {"privato": inv.nome})
+
+
+## Chi ha avuto un'impressione privata la racconta al gruppo: da li' in poi
+## e' di tutti (vera o falsa che sia).
+func racconta(indice: int, inv: Investigatore) -> bool:
+	if indice < 0 or indice >= diario.size() or str(diario[indice].get("privato", "")) != inv.nome:
+		return false
+	diario[indice]["raccontato"] = true
+	_scrivi("narrazione", "%s racconta: %s" % [inv.nome, diario[indice]["testo"]], {"chi": inv.nome})
+	return true
+
+
+## Le impressioni private di un investigatore, dalla piu' recente.
+func impressioni(inv: Investigatore) -> Array:
+	var elenco: Array = []
+	for i in range(diario.size() - 1, -1, -1):
+		if str(diario[i].get("privato", "")) == inv.nome:
+			elenco.append({"indice": i, "testo": diario[i]["testo"], "raccontato": diario[i].get("raccontato", false)})
+	return elenco
+
+
 # --- Effetti -------------------------------------------------------------
 
 ## Effetti: {"testo"}, {"indizio"}, {"fatto"}, {"togli_fatto"}, {"oggetto"},
@@ -834,7 +931,7 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 		if e.has("se") and not valuta(e["se"], inv):
 			continue
 		if e.has("testo"):
-			_scrivi("narrazione", e["testo"], {"privato": e.get("solo_a", "")})
+			_scrivi("narrazione", e["testo"], {"privato": e.get("solo_a", _privato_per)})
 		if e.has("indizio"):
 			_trova_indizio(e["indizio"], inv)
 		if e.has("documento") and not documenti.has(str(e["documento"])):
@@ -1101,6 +1198,11 @@ func _memoria_campagna(inv: Investigatore) -> void:
 ## Fortuna e, se l'avventura lascia tempo libero, ferite guarite.
 func _fase_di_sviluppo() -> void:
 	var libero: bool = avventura.get("tempo_libero", true)
+	# Le spunte dei tiri nascosti riusciti arrivano adesso.
+	for inv in gruppo:
+		for abilita in spunte_nascoste.get(inv.nome, []):
+			inv.spunta(abilita)
+	spunte_nascoste = {}
 	for inv in gruppo:
 		_memoria_campagna(inv)
 		if inv.morto:
@@ -1174,6 +1276,8 @@ func _scrivi(tipo: String, testo: String, extra: Dictionary = {}) -> void:
 		return
 	var voce := {"tipo": tipo, "testo": testo, "minuti": minuti}
 	voce.merge(extra)
+	if str(voce.get("privato", "")) == "__scarta__":
+		return
 	diario.append(voce)
 
 
@@ -1251,6 +1355,7 @@ func in_dizionario() -> Dictionary:
 		"documenti": documenti, "inseguimento_richiesto": inseguimento_richiesto,
 		"sviluppo": sviluppo, "incontrati": incontrati,
 		"indagine_libera": indagine_libera, "scoperte": scoperte, "suggerite": suggerite,
+		"spunte_nascoste": spunte_nascoste, "in_mano": in_mano,
 	}
 
 
@@ -1279,6 +1384,8 @@ static func da_dizionario(d: Dictionary, dati_avventura: Dictionary, amb: Ambien
 	p.indagine_libera = bool(d.get("indagine_libera", false))
 	p.scoperte = d.get("scoperte", {})
 	p.suggerite = d.get("suggerite", {})
+	p.spunte_nascoste = d.get("spunte_nascoste", {})
+	p.in_mano = d.get("in_mano", {})
 	p.scontro_richiesto = d.get("scontro_richiesto", "")
 	for chiave in d.get("munizioni", {}):
 		p.munizioni[chiave] = int(d["munizioni"][chiave])

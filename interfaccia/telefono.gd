@@ -242,7 +242,11 @@ func _disegna_scoperte() -> void:
 		"documenti":
 			for id in m._documenti_trovati():
 				voci.append({"id": id, "titolo": m.partita.avventura.get("documenti", {}).get(id, {}).get("titolo", id)})
-	for s in [["indizi", "Indizi"], ["persone", "Persone"], ["documenti", "Documenti"]]:
+		"impressioni":
+			var mio: Investigatore = m.partita._trova(m._mio)
+			if mio != null:
+				voci = m.partita.impressioni(mio)
+	for s in [["indizi", "Indizi"], ["persone", "Persone"], ["documenti", "Carte"], ["impressioni", "Solo tu"]]:
 		var b: Button = Stile.bottone(s[1], "primario" if s[0] == _sezione else "piatto", Vector2(60, 44))
 		b.add_theme_font_size_override("font_size", 13)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -272,6 +276,15 @@ func _disegna_scoperte() -> void:
 				var id_doc: String = str(v["id"])
 				b.pressed.connect(func(): m._apri_documento(id_doc))
 				area.add_child(b)
+			"impressioni":
+				# Quello che sai solo tu: vero o falso, non lo sai. Puoi raccontarlo.
+				var riquadro: Control = _riquadro(null, "", str(v["testo"]), "Già raccontato al gruppo" if v["raccontato"] else "Lo sai solo tu")
+				area.add_child(riquadro)
+				if not v["raccontato"]:
+					var dillo: Button = Stile.bottone("Racconta al gruppo", "normale", Vector2(200, 40))
+					var indice: int = int(v["indice"])
+					dillo.pressed.connect(func(): m._racconta(indice))
+					area.add_child(dillo)
 	_scoperte.add_child(_sfoglia(pagine, _pagina_scoperte, func(p): _pagina_scoperte = p; _disegna_scoperte()))
 
 

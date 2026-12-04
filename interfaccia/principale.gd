@@ -1053,6 +1053,10 @@ func _scegli_ruolo() -> void:
 func _diventa_telefono(nome: String) -> void:
 	_telefono = true
 	_mio = nome
+	# Da ora le cose private di questo investigatore vanno solo su questo telefono.
+	if partita != null and not stanza.is_empty() and not partita.in_mano.has(nome):
+		partita.in_mano[nome] = true
+		_salva()
 	_scala_telefono(true)
 	var scelte: Dictionary = _scelte_telefono()
 	if not stanza.is_empty():
@@ -1605,6 +1609,8 @@ func _aggiorna_azioni() -> void:
 				# Quante probabilita' ha questo investigatore: la piu' alta si evidenzia.
 				probabilita = Prove.probabilita(inv.valore(abilita), partita._difficolta(difficolta), maxi(bonus, 0), maxi(-bonus, 0))
 				sotto += ", %d%%" % roundi(probabilita * 100.0)
+				if partita.tiro_nascosto(a, abilita):
+					sotto += ", di nascosto"
 			# Quanto dura: lo si sa prima di scegliere. E se porta oltre l'ora di
 			# un appuntamento, lo si dice.
 			var dura: int = int(a.get("minuti", 5))
@@ -1627,7 +1633,7 @@ func _aggiorna_azioni() -> void:
 				migliore_p = probabilita
 				migliore = voci.size()
 			var etichetta: String = a.get("etichetta", id_azione)
-			var con_tiro: bool = a.has("prova")
+			var con_tiro: bool = a.has("prova") and not partita.tiro_nascosto(a, partita.migliore_abilita(inv, a["prova"].get("abilita", [])))
 			var dettaglio: String = sotto
 			voci.append({"titolo": etichetta, "sotto": sotto, "tipo": "normale", "fai": func():
 				_interlocutore = con
@@ -2757,7 +2763,11 @@ func _testo_voci(da: int) -> String:
 		var testo: String = _sicuro(str(v["testo"]))
 		match v["tipo"]:
 			"narrazione", "finale":
-				righe.append(testo)
+				var per: String = str(v.get("privato", ""))
+				if per.is_empty():
+					righe.append(testo)
+				elif _vede_privato(per):
+					righe.append("[i][color=#8a2c1c]%s[/color] %s[/i]" % ["Solo per te:" if _telefono else "Solo per %s:" % _sicuro(per), testo])
 			"spostamento":
 				righe.append("[font_size=15][color=#6e5b45]%s[/color][/font_size]" % testo.to_upper())
 			"scena":
@@ -2770,8 +2780,12 @@ func _testo_voci(da: int) -> String:
 			"oggetto":
 				trovati.append("[i][color=#6e5b45]%s prende: %s[/color][/i]" % [_sicuro(v.get("chi", "")), testo])
 			"tiro":
-				righe.append(_riga_tecnica("%s. %s" % [_sicuro(v.get("chi", "")), testo]))
-				_ultimo_tiro = {"prova": v.get("prova", {}), "testo": "%s. %s" % [v.get("chi", ""), v["testo"]]}
+				if v.get("nascosto", false):
+					# Il tiro nascosto: solo il gesto, niente numeri ne' dadi.
+					righe.append(_riga_tecnica(testo))
+				else:
+					righe.append(_riga_tecnica("%s. %s" % [_sicuro(v.get("chi", "")), testo]))
+					_ultimo_tiro = {"prova": v.get("prova", {}), "testo": "%s. %s" % [v.get("chi", ""), v["testo"]]}
 			"sanita":
 				righe.append(_riga_tecnica(testo))
 				_ultimo_tiro = {"prova": {"tiro": v.get("esito", {}).get("tiro", 0), "riuscito": v.get("esito", {}).get("riuscito", false)}, "testo": v["testo"]}
@@ -2803,6 +2817,21 @@ func _testo_voci(da: int) -> String:
 		righe.append("[font_size=15][color=#6e5b45]TROVATO[/color][/font_size]")
 		righe.append_array(trovati)
 	return "\n".join(righe)
+
+
+## Chi vede una cosa privata: il telefono del suo investigatore; la TV solo
+## se quell'investigatore non ha un telefono (si gioca tutti sullo schermo).
+func _vede_privato(per: String) -> bool:
+	if _telefono:
+		return _mio == per
+	return partita == null or not partita.in_mano.has(per)
+
+
+func _racconta(indice: int) -> void:
+	var inv: Investigatore = partita._trova(_mio) if _telefono else _inv()
+	if inv == null:
+		return
+	_gioca(func(): partita.racconta(indice, inv))
 
 
 func _sicuro(testo: String) -> String:
@@ -4050,6 +4079,29 @@ func _schermate_telefono(cartella: String, percorso_zip: String) -> void:
 	for figlio in get_children():
 		if figlio is LancioDadi:
 			figlio.queue_free()
+	# Un tiro nascosto: sul telefono l'impressione, nel Taccuino "Solo tu".
+	for figlio in get_children():
+		if figlio is LancioDadi:
+			figlio.queue_free()
+	partita.in_sospeso = {}
+	for az in partita.avventura.get("azioni", []):
+		if az.has("prova") and az.has("luogo") and partita.tiro_nascosto(az, partita.migliore_abilita(_inv(), az["prova"].get("abilita", []))):
+			for membro in partita.gruppo:
+				partita.posizioni[membro.nome] = str(az["luogo"])
+			partita.sincronizza()
+			var id_az: String = az["id"]
+			_gioca(func(): partita.esegui(id_az, _inv()))
+			_vista_tel.mostra("racconto")
+			for i in range(5):
+				await get_tree().process_frame
+			await _scatta(cartella, "70_nascosto")
+			_vista_tel.mostra("scoperte")
+			_vista_tel._sezione = "impressioni"
+			_vista_tel.aggiorna()
+			for i in range(5):
+				await get_tree().process_frame
+			await _scatta(cartella, "71_solo_tu")
+			break
 	_apri_menu()
 	for i in range(5):
 		await get_tree().process_frame
