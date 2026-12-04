@@ -20,6 +20,9 @@ var _vista_tel: VistaTelefono
 var _tab_telefono: String = "racconto"
 ## Per le prove: il dispositivo si comporta da telefono anche se non lo e'.
 var _forza_telefono: bool = false
+## Sul telefono si gioca solo dentro la stanza: niente menu iniziale ne'
+## biblioteca, solo l'ingresso, la scelta dell'investigatore e la partita.
+var _solo_telefono: bool = false
 ## Sul telefono il giocatore puo' tirare i dadi da se'.
 var _dadi_a_mano: bool = true
 ## La voce narrante: sulla TV legge ad alta voce ogni pagina del racconto.
@@ -195,6 +198,8 @@ func _ready() -> void:
 			JavaScriptBridge.eval("(function(){var u=new URL(location.href);u.searchParams.delete('collega');u.searchParams.delete('stanza');history.replaceState(null,'',u.href);})()", true)
 		if not modulo.is_empty():
 			_modulo_da_indirizzo(modulo)
+		elif _schermo_piccolo() and collega.is_empty():
+			_ingresso_telefono(entra.to_upper().left(8))
 		elif not collega.is_empty():
 			_pannello_codici(_chiudi_velo, collega.to_upper().left(8))
 		elif not entra.is_empty():
@@ -238,6 +243,12 @@ func _mostra_menu() -> void:
 	if _voce and DisplayServer.get_name() != "headless":
 		DisplayServer.tts_stop()
 	_ultimo_letto = ""
+	# Il telefono non ha menu iniziale: si torna all'ingresso della stanza.
+	if _solo_telefono:
+		stanza = ""
+		partita = null
+		_ingresso_telefono("")
+		return
 	if _telefono:
 		_telefono = false
 		_mio = ""
@@ -848,19 +859,43 @@ func _esito_stanza(codice: String, avviso: String) -> void:
 	_tasto_chiudi(colonna)
 
 
+## L'ingresso del telefono: schermo pulito, e con il codice del QR si entra
+## subito nella stanza, senza menu ne' biblioteca.
+func _ingresso_telefono(codice: String) -> void:
+	_solo_telefono = true
+	_telefono = true
+	_mio = ""
+	_scala_telefono(true)
+	_pulisci()
+	partita = null
+	scontro = null
+	if codice.is_empty() or not rete.configurata():
+		_apri_ingresso("")
+		return
+	var colonna: VBoxContainer = _apri_velo("Il Richiamo di Cthulhu")
+	colonna.add_child(Stile.a_capo(Stile.etichetta("Entro nella stanza %s..." % codice, 16, Stile.TENUE, 300)))
+	await _entra_in_stanza(codice, _nome_telefono())
+
+
+func _nome_telefono() -> String:
+	var n: String = str(_scelte_telefono().get("_nome", "")).strip_edges()
+	return n if not n.is_empty() else "Giocatore"
+
+
 func _apri_ingresso(messaggio: String, codice_dato: String = "") -> void:
 	if _schermo_piccolo() and not _telefono:
 		_telefono = true
 		_scala_telefono(true)
 	var colonna: VBoxContainer = _apri_velo("Entra in una stanza")
+	var largo: float = 300.0 if _telefono else 600.0
 	if not rete.configurata():
-		colonna.add_child(Stile.a_capo(Stile.etichetta("Il collegamento online non è ancora configurato in questa versione.", 16, Stile.TENUE, 600)))
+		colonna.add_child(Stile.a_capo(Stile.etichetta("Il collegamento online non è ancora configurato in questa versione.", 16, Stile.TENUE, largo)))
 	else:
-		colonna.add_child(Stile.a_capo(Stile.etichetta("Scrivi il codice della stanza che ti ha dato il Custode, oppure inquadra il suo QR con la fotocamera.", 15, Stile.TENUE, 600)))
+		colonna.add_child(Stile.a_capo(Stile.etichetta("Scrivi il codice della stanza che ti ha dato il Custode, oppure inquadra il suo QR con la fotocamera.", 15, Stile.TENUE, largo)))
 	var codice := LineEdit.new()
 	codice.placeholder_text = "Codice della stanza"
 	codice.max_length = 8
-	codice.custom_minimum_size = Vector2(400, 52)
+	codice.custom_minimum_size = Vector2(minf(400.0, largo), 52)
 	codice.add_theme_font_size_override("font_size", 22)
 	codice.editable = rete.configurata()
 	codice.text = codice_dato
@@ -868,25 +903,37 @@ func _apri_ingresso(messaggio: String, codice_dato: String = "") -> void:
 	var nome := LineEdit.new()
 	nome.placeholder_text = "Il tuo nome"
 	nome.max_length = 40
-	nome.custom_minimum_size = Vector2(400, 52)
+	nome.custom_minimum_size = Vector2(minf(400.0, largo), 52)
 	nome.add_theme_font_size_override("font_size", 18)
 	nome.editable = rete.configurata()
+	if _solo_telefono and _nome_telefono() != "Giocatore":
+		nome.text = _nome_telefono()
 	colonna.add_child(nome)
-	var avviso: Label = Stile.a_capo(Stile.etichetta(messaggio, 15, Stile.ACCENTO, 600))
+	var avviso: Label = Stile.a_capo(Stile.etichetta(messaggio, 15, Stile.ACCENTO, largo))
 	colonna.add_child(avviso)
 	var tasti := HBoxContainer.new()
 	tasti.add_theme_constant_override("separation", 8)
 	colonna.add_child(tasti)
-	var annulla: Button = Stile.bottone("Annulla", "piatto", Vector2(160, 52))
-	annulla.pressed.connect(_chiudi_velo)
+	var annulla: Button = Stile.bottone("Menu completo" if _solo_telefono else "Annulla", "piatto", Vector2(140 if _telefono else 160, 52))
+	if _solo_telefono:
+		# Chi vuole davvero la biblioteca dal telefono puo' ancora arrivarci.
+		annulla.pressed.connect(func():
+			_solo_telefono = false
+			_mostra_menu())
+	else:
+		annulla.pressed.connect(_chiudi_velo)
 	tasti.add_child(annulla)
 	if rete.configurata():
 		_partite_online(colonna, nome)
-	var entra: Button = Stile.bottone("Entra", "primario", Vector2(200, 52))
+	var entra: Button = Stile.bottone("Entra", "primario", Vector2(150 if _telefono else 200, 52))
 	entra.disabled = not rete.configurata()
 	entra.pressed.connect(func():
 		entra.disabled = true
 		avviso.text = "Collegamento in corso"
+		if _solo_telefono and not nome.text.strip_edges().is_empty():
+			var scelte: Dictionary = _scelte_telefono()
+			scelte["_nome"] = nome.text.strip_edges()
+			_salva_scelte_telefono(scelte)
 		_entra_in_stanza(codice.text, nome.text if not nome.text.strip_edges().is_empty() else "Giocatore"))
 	tasti.add_child(entra)
 
@@ -902,7 +949,7 @@ func _partite_online(colonna: VBoxContainer, nome: LineEdit) -> void:
 		var riga := HBoxContainer.new()
 		riga.add_theme_constant_override("separation", 8)
 		colonna.add_child(riga)
-		var titolo: Label = Stile.etichetta("%s   %s" % [elenco[i]["codice"], elenco[i]["titolo"]], 16, Stile.TESTO, 300)
+		var titolo: Label = Stile.etichetta("%s   %s" % [elenco[i]["codice"], elenco[i]["titolo"]], 15 if _telefono else 16, Stile.TESTO, 130 if _telefono else 300)
 		titolo.clip_text = true
 		titolo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		riga.add_child(titolo)
@@ -910,7 +957,7 @@ func _partite_online(colonna: VBoxContainer, nome: LineEdit) -> void:
 		var torna: Button = Stile.bottone("Rientra", "normale", Vector2(110, 44))
 		torna.pressed.connect(func(): _entra_in_stanza(codice, nome.text if not nome.text.strip_edges().is_empty() else "Giocatore"))
 		riga.add_child(torna)
-		var togli: Button = Stile.bottone("Togli", "piatto", Vector2(90, 44))
+		var togli: Button = Stile.bottone("Togli", "piatto", Vector2(70 if _telefono else 90, 44))
 		togli.pressed.connect(func():
 			togli.disabled = true
 			await rete.dimentica_stanza(codice)
@@ -970,9 +1017,17 @@ func _scelte_telefono() -> Dictionary:
 	return letto if typeof(letto) == TYPE_DICTIONARY else {}
 
 
+func _salva_scelte_telefono(scelte: Dictionary) -> void:
+	var f := FileAccess.open(SCELTE_TELEFONO, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(scelte))
+
+
 func _scegli_ruolo() -> void:
 	_telefono = true
 	_scala_telefono(true)
+	if _solo_telefono:
+		_pulisci()
 	var colonna: VBoxContainer = _apri_velo("Chi sei?")
 	colonna.add_child(Stile.a_capo(Stile.etichetta("Scegli il tuo investigatore: su questo telefono vedrai la sua scheda, quello che il gruppo ha scoperto e le sue azioni. Il racconto e la mappa restano sulla TV.", 15, Stile.TENUE, 300)))
 	for inv in partita.gruppo:
@@ -981,13 +1036,18 @@ func _scegli_ruolo() -> void:
 		var nome: String = inv.nome
 		b.pressed.connect(func(): _diventa_telefono(nome))
 		colonna.add_child(b)
-	var tv: Button = Stile.bottone("Questo è lo schermo del tavolo", "piatto", Vector2(300, 48))
-	tv.pressed.connect(func():
-		_telefono = false
-		_scala_telefono(false)
-		_chiudi_velo()
-		_mostra_gioco())
-	colonna.add_child(tv)
+	if _solo_telefono:
+		var esci: Button = Stile.bottone("Esci dalla stanza", "piatto", Vector2(300, 48))
+		esci.pressed.connect(func(): _mostra_menu())
+		colonna.add_child(esci)
+	else:
+		var tv: Button = Stile.bottone("Questo è lo schermo del tavolo", "piatto", Vector2(300, 48))
+		tv.pressed.connect(func():
+			_telefono = false
+			_scala_telefono(false)
+			_chiudi_velo()
+			_mostra_gioco())
+		colonna.add_child(tv)
 
 
 func _diventa_telefono(nome: String) -> void:
@@ -997,9 +1057,7 @@ func _diventa_telefono(nome: String) -> void:
 	var scelte: Dictionary = _scelte_telefono()
 	if not stanza.is_empty():
 		scelte[stanza] = nome
-		var f := FileAccess.open(SCELTE_TELEFONO, FileAccess.WRITE)
-		if f != null:
-			f.store_string(JSON.stringify(scelte))
+		_salva_scelte_telefono(scelte)
 	_chiudi_velo()
 	_mostra_gioco()
 
@@ -3472,7 +3530,7 @@ func _apri_elenco(titolo: String, voci: Array, pagina: int) -> void:
 func _apri_menu() -> void:
 	var colonna: VBoxContainer = _apri_velo("Menu")
 	var dove: String = "nella stanza %s, online" % stanza if not stanza.is_empty() else "su questo dispositivo"
-	colonna.add_child(Stile.a_capo(Stile.etichetta("La partita si salva da sola a ogni mossa, %s." % dove, 15, Stile.TENUE, 500)))
+	colonna.add_child(Stile.a_capo(Stile.etichetta("La partita si salva da sola a ogni mossa, %s." % dove, 15, Stile.TENUE, 280 if _telefono else 500)))
 	if not _telefono:
 		var voce: Button = Stile.bottone("Voce narrante: %s" % ("accesa" if _voce else "spenta"), "normale", Vector2(400, 52))
 		voce.pressed.connect(func():
@@ -3481,10 +3539,18 @@ func _apri_menu() -> void:
 		colonna.add_child(voce)
 		if _voce and _voci_italiane().is_empty():
 			colonna.add_child(Stile.a_capo(Stile.etichetta("Questo dispositivo non ha una voce italiana: legge con quella che trova.", 13, Stile.TENUE, 400)))
-	var esci: Button = Stile.bottone("Torna al menu iniziale", "normale", Vector2(400, 52))
+	if _telefono:
+		var cambia: Button = Stile.bottone("Cambia investigatore", "normale", Vector2(300, 52))
+		cambia.pressed.connect(func():
+			var scelte: Dictionary = _scelte_telefono()
+			scelte.erase(stanza)
+			_salva_scelte_telefono(scelte)
+			_scegli_ruolo())
+		colonna.add_child(cambia)
+	var esci: Button = Stile.bottone("Esci dalla stanza" if _telefono else "Torna al menu iniziale", "normale", Vector2(300 if _telefono else 400, 52))
 	esci.pressed.connect(func(): stanza = ""; _mostra_menu())
 	colonna.add_child(esci)
-	var chiudi: Button = Stile.bottone("Continua a giocare", "primario", Vector2(400, 52))
+	var chiudi: Button = Stile.bottone("Continua a giocare", "primario", Vector2(300 if _telefono else 400, 52))
 	chiudi.pressed.connect(_chiudi_velo)
 	colonna.add_child(chiudi)
 
@@ -3865,7 +3931,8 @@ func _schermate_telefono(cartella: String, percorso_zip: String) -> void:
 	await _crea_stanza(p.avventura, p.mappe_base64(), [], p.documenti_base64())
 	var codice: String = _mie_stanze().back()["codice"]
 	_chiudi_velo()
-	await _entra_in_stanza(codice, "Stefano")
+	_salva_scelte_telefono({})
+	await _ingresso_telefono(codice)
 	for i in range(30):
 		await get_tree().process_frame
 	await _scatta(cartella, "60_chi_sei")
@@ -3926,6 +3993,18 @@ func _schermate_telefono(cartella: String, percorso_zip: String) -> void:
 				figlio.tira.emit()
 		await get_tree().create_timer(LancioDadi.DURATA + 0.6).timeout
 		await _scatta(cartella, "67_tiro_vero")
+	for figlio in get_children():
+		if figlio is LancioDadi:
+			figlio.queue_free()
+	_apri_menu()
+	for i in range(5):
+		await get_tree().process_frame
+	await _scatta(cartella, "68_menu")
+	stanza = ""
+	_mostra_menu()
+	for i in range(10):
+		await get_tree().process_frame
+	await _scatta(cartella, "69_uscita")
 	get_tree().quit()
 
 
