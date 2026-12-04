@@ -1610,6 +1610,9 @@ func _aggiorna_azioni() -> void:
 			_guida.text += ", alle %s (%s)" % [partita.ora_di(inv), ", ".join(altrove)]
 		if partita.indagine_libera and partita.da_scoprire(inv) > 0:
 			_guida.text += ". Qui c'è ancora qualcosa da scoprire."
+		var fatica: int = partita.stanchezza(inv)
+		if fatica > 0:
+			_guida.text += ". %s è %s: %s ai tiri finché non dorme" % [inv.nome, "stanco" if fatica == 1 else "sfinito", "un dado penalità" if fatica == 1 else "due dadi penalità"]
 		var appuntamento: Dictionary = partita.prossimo_appuntamento()
 		if not appuntamento.is_empty():
 			_guida.text += ". Appuntamento: " + partita.testo_appuntamento(appuntamento)
@@ -1631,6 +1634,8 @@ func _aggiorna_azioni() -> void:
 					sotto += ", dado bonus"
 					bonus += 1
 				# Quante probabilita' ha questo investigatore: la piu' alta si evidenzia.
+				# Stanchezza e follia tolgono dadi, come nel tiro vero.
+				bonus -= partita.stanchezza(inv) + inv.penalita_follia(partita.minuti)
 				probabilita = Prove.probabilita(inv.valore(abilita), partita._difficolta(difficolta), maxi(bonus, 0), maxi(-bonus, 0))
 				sotto += ", %d%%" % roundi(probabilita * 100.0)
 				if partita.tiro_nascosto(a, abilita):
@@ -1647,6 +1652,9 @@ func _aggiorna_azioni() -> void:
 						quanto = "Fino a " + partita._quando_testo(fino)
 			if a["id"] == "_aspetta_apertura":
 				quanto = "Fino all'apertura"
+			if a["id"] == "_dormi":
+				dura = partita._fine_sonno(inv) - partita.tempo_di(inv)
+				quanto = Partita.durata(dura) + (", recuperi 1 PF" if inv.pf < inv.pf_max and not inv.ferita_grave and partita.dove_dormire(inv) != "fortuna" else "")
 			sotto = ("" if sotto == "Nessun tiro" else sotto + ". ") + quanto
 			var app: Dictionary = partita.prossimo_appuntamento()
 			if not app.is_empty() and partita.tempo_di(inv) + dura >= partita.minuti_appuntamento(app):

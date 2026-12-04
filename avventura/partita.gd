@@ -28,6 +28,9 @@ var _coinvolti: Array = []
 var spunte_nascoste: Dictionary = {}
 ## Gli investigatori che hanno un telefono: le cose private vanno solo li'.
 var in_mano: Dictionary = {}
+## Da quando ognuno e' sveglio (minuti di gioco): dopo 18 ore si e' stanchi,
+## dopo 24 sfiniti. Si dorme solo dove si puo'.
+var sveglia: Dictionary = {}
 var orologi: Dictionary = {}
 var azioni_fatte: Dictionary = {}
 var eventi_scattati: Dictionary = {}
@@ -66,6 +69,8 @@ static func nuova(dati_avventura: Dictionary, amb: Ambientazione, investigatori:
 	for inv in investigatori:
 		p.posizioni[inv.nome] = inizio.get("luogo", "")
 		p.tempo_personale[inv.nome] = 0
+		# Svegli dalle 7 del mattino (o da quando comincia, se prima).
+		p.sveglia[inv.nome] = -maxi(p._assoluti() % 1440 - 7 * 60, 0)
 	p.visitati[inizio.get("luogo", "")] = true
 	for id in dati_avventura.get("orologi", {}):
 		p.orologi[id] = int(dati_avventura["orologi"][id].get("valore", 0))
@@ -504,7 +509,9 @@ func _libero_da(chi: Array) -> int:
 func impegna(chi: Array, quanti: int, inv: Investigatore = null) -> void:
 	var fine: int = _libero_da(chi) + maxi(quanti, 0)
 	for membro in chi:
+		var ore_prima: int = ore_sveglio(membro)
 		tempo_personale[membro.nome] = fine
+		_avvisa_stanchezza(membro, ore_prima)
 	_avanza_mondo(inv)
 	_rispetta_appuntamenti()
 
@@ -517,6 +524,90 @@ static func durata(m: int) -> String:
 	var resto: int = m % 60
 	var testo: String = "1 ora" if ore == 1 else "%d ore" % ore
 	return testo if resto == 0 else "%s e %d" % [testo, resto]
+
+
+# --- Sonno e stanchezza ------------------------------------------------------------
+
+const STANCO := 18
+const SFINITO := 24
+
+
+func ore_sveglio(inv: Investigatore) -> int:
+	return (tempo_di(inv) - int(sveglia.get(inv.nome, 0))) / 60
+
+
+## 0 riposato, 1 stanco (un dado penalita'), 2 sfinito (due).
+func stanchezza(inv: Investigatore) -> int:
+	if not avventura.get("riposo", true):
+		return 0
+	var ore: int = ore_sveglio(inv)
+	return 2 if ore >= SFINITO else (1 if ore >= STANCO else 0)
+
+
+func _avvisa_stanchezza(inv: Investigatore, ore_prima: int) -> void:
+	if not avventura.get("riposo", true) or inv.morto:
+		return
+	var ore: int = ore_sveglio(inv)
+	if ore_prima < STANCO and ore >= STANCO and ore < SFINITO:
+		_scrivi("narrazione", "%s è sveglio da diciotto ore: la stanchezza si fa sentire. Finché non dorme, un dado penalità ai tiri di abilità." % inv.nome, {"chi": inv.nome})
+	elif ore_prima < SFINITO and ore >= SFINITO:
+		_scrivi("narrazione", "%s non dorme da un giorno intero: gli occhi bruciano, le mani tremano. Finché non dorme, due dadi penalità ai tiri di abilità." % inv.nome, {"chi": inv.nome})
+
+
+## Dove si puo' dormire qui: "letto" (albergo, casa), "casa" (si torna a
+## casa per la notte), "fortuna" (all'addiaccio, su una poltrona) o "".
+## Il modulo lo dice con "dormire": {"luoghi": {id: tipo}, "casa_in": [zone],
+## "zone_fortuna": [zone]}; senza, si puo' dormire ovunque.
+func dove_dormire(inv: Investigatore) -> String:
+	var regole: Dictionary = avventura.get("dormire", {})
+	if regole.is_empty():
+		return "letto"
+	var qui: String = luogo_di(inv)
+	var zona: String = str(luogo(qui).get("zona", ""))
+	if regole.get("luoghi", {}).has(qui):
+		return str(regole["luoghi"][qui])
+	if regole.get("casa_in", []).has(zona):
+		return "casa"
+	if regole.get("zone_fortuna", []).has(zona):
+		return "fortuna"
+	return ""
+
+
+## Fino a quando si dorme: la mattina dopo alle 7, o otto ore se e' giorno.
+func _fine_sonno(inv: Investigatore) -> int:
+	var t: int = tempo_di(inv)
+	var assoluto: int = (_assoluti() - minuti) + t
+	var ora_del_giorno: int = assoluto % 1440
+	if ora_del_giorno >= 19 * 60 or ora_del_giorno < 5 * 60:
+		var mattina: int = assoluto - ora_del_giorno + 7 * 60 + (1440 if ora_del_giorno >= 19 * 60 else 0)
+		return t + (mattina - assoluto)
+	return t + 8 * 60
+
+
+## {"dormi": tipo}: chi e' qui dorme. Nel letto (o a casa) si recupera 1 PF
+## (non con una ferita grave) e passa la follia temporanea; all'addiaccio solo
+## la stanchezza. Gli eventi della notte possono svegliarvi.
+func _dormi(tipo: String, inv: Investigatore) -> void:
+	var chi: Array = insieme_a(inv)
+	var fine: int = _fine_sonno(inv)
+	var testo: String = {"casa": "Tornate a casa per la notte.", "fortuna": "Vi sistemate alla meglio e provate a dormire, a turno."}.get(tipo, "Andate a dormire.")
+	_scrivi("narrazione", "%s Fino a %s." % [testo, _quando_testo(fine)])
+	impegna(chi, fine - _libero_da(chi), inv)
+	for membro in chi:
+		if membro.morto:
+			continue
+		sveglia[membro.nome] = tempo_di(membro)
+		if tipo == "fortuna":
+			continue
+		if not membro.ferita_grave and membro.pf < membro.pf_max and not membro.morente:
+			membro.pf += 1
+			_scrivi("cura", "%s recupera 1 Punto Ferita dormendo" % membro.nome, {"chi": membro.nome})
+		if membro.follia_temporanea:
+			Sanita.rinsavisci(membro)
+			membro.follia_fino = -1
+			_scrivi("narrazione", "Una notte di sonno restituisce %s a sé stesso." % membro.nome)
+	if chi.any(func(m): return m.ferita_grave and not m.morto):
+		_scrivi("narrazione", "Le ferite gravi non guariscono in una notte: servono settimane di riposo e cure.")
 
 
 # --- Appuntamenti -------------------------------------------------------------
@@ -744,7 +835,7 @@ func esegui(id_azione: String, inv: Investigatore, abilita_scelta: String = "") 
 		aiuto = str(inv.get_meta("dado_bonus_magia"))
 		inv.remove_meta("dado_bonus_magia")
 		bonus += 1
-	var penalita: int = int(prova.get("penalita", 0)) + inv.penalita_follia(minuti)
+	var penalita: int = int(prova.get("penalita", 0)) + inv.penalita_follia(minuti) + stanchezza(inv)
 	var r: Dictionary = Prove.tiro_abilita(dadi, inv.valore(nome_abilita), difficolta, bonus, penalita)
 	r["abilita"] = nome_abilita
 	r["chi"] = inv.nome
@@ -1139,6 +1230,8 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 			_leggi_tomo(inv, str(e["tomo"]), str(e.get("lettura", "prima")))
 		if e.has("riposo"):
 			_riposa(int(e["riposo"]))
+		if e.has("dormi"):
+			_dormi(str(e["dormi"]), inv)
 		if e.has("rifletti") and inv != null:
 			_rifletti(inv)
 		if e.has("rinvieni"):
@@ -1472,7 +1565,7 @@ func in_dizionario() -> Dictionary:
 		"documenti": documenti, "inseguimento_richiesto": inseguimento_richiesto,
 		"sviluppo": sviluppo, "incontrati": incontrati,
 		"indagine_libera": indagine_libera, "scoperte": scoperte, "suggerite": suggerite,
-		"spunte_nascoste": spunte_nascoste, "in_mano": in_mano,
+		"spunte_nascoste": spunte_nascoste, "in_mano": in_mano, "sveglia": sveglia,
 	}
 
 
@@ -1503,6 +1596,8 @@ static func da_dizionario(d: Dictionary, dati_avventura: Dictionary, amb: Ambien
 	p.suggerite = d.get("suggerite", {})
 	p.spunte_nascoste = d.get("spunte_nascoste", {})
 	p.in_mano = d.get("in_mano", {})
+	for nome in d.get("sveglia", {}):
+		p.sveglia[nome] = int(d["sveglia"][nome])
 	p.scontro_richiesto = d.get("scontro_richiesto", "")
 	for chiave in d.get("munizioni", {}):
 		p.munizioni[chiave] = int(d["munizioni"][chiave])
@@ -1650,6 +1745,8 @@ func _riposa(ore: int) -> void:
 	for membro in gruppo:
 		if membro.morto:
 			continue
+		if ore >= 6:
+			sveglia[membro.nome] = minuti
 		if giorni > 0 and not membro.ferita_grave:
 			var prima: int = membro.pf
 			membro.pf = mini(membro.pf + giorni, membro.pf_max)
@@ -1698,9 +1795,14 @@ func azioni_di_regola(inv: Investigatore) -> Array:
 			"etichetta": "Fermati a riflettere (tiro Idea)",
 			"prova": {"abilita": ["INT"], "difficolta": "normale"},
 			"esiti": {"successo": [{"rifletti": true}], "fallimento": [{"testo": "Non vi viene in mente niente. Forse bisogna guardare con altri occhi, o dire che cosa volete fare."}]}})
-	if gruppo.any(func(m): return not m.morto and (m.pf < m.pf_max or m.follia_temporanea)) and avventura.get("riposo", true):
-		elenco.append({"id": "_riposo", "luogo": "", "regola": true, "minuti": 0, "una_volta": false,
-			"etichetta": "Riposa per la notte (8 ore)", "esiti": {"sempre": [{"riposo": 8}]}})
+	# Dormire: dove si puo', la sera o quando si e' stanchi o feriti.
+	var tipo_sonno: String = dove_dormire(inv)
+	var sera: bool = _fine_sonno(inv) - tempo_di(inv) != 8 * 60
+	var serve: bool = (sera and ore_sveglio(inv) >= 12) or stanchezza(inv) > 0 or inv.pf < inv.pf_max or inv.follia_temporanea
+	if not tipo_sonno.is_empty() and serve and avventura.get("riposo", true):
+		var etichetta: String = {"casa": "Tornate a casa a dormire", "fortuna": "Dormite alla meglio, qui"}.get(tipo_sonno, "Dormite qui")
+		elenco.append({"id": "_dormi", "luogo": "", "regola": true, "minuti": 0, "una_volta": false,
+			"etichetta": "%s (fino a %s)" % [etichetta, _quando_testo(_fine_sonno(inv))], "esiti": {"sempre": [{"dormi": tipo_sonno}]}})
 	return elenco
 
 

@@ -45,6 +45,7 @@ func _init() -> void:
 	_prove_tempo_e_orari()
 	_prove_tiri_nascosti()
 	_prove_scena_privata()
+	_prove_sonno()
 	uguale(BibliotecaVista.testo_aggiornamento({"modificato": "2026-12-04 12:03"}), "Aggiornato il 4 dicembre 2026 alle 12:03", "data di aggiornamento del modulo")
 	uguale(BibliotecaVista.testo_aggiornamento({"modificato": "2026-03-01"}), "Aggiornato il 1 marzo 2026", "data senza ora")
 	uguale(BibliotecaVista.testo_aggiornamento({}), "", "modulo senza data")
@@ -409,13 +410,13 @@ func _prove_partita() -> void:
 	var p: Partita = Partita.nuova(_avventura(), _amb, [a, b], d)
 	uguale(p.ora(), "21:00", "ora di inizio")
 	uguale(p.diario[0]["testo"], "Il cortile è buio e silenzioso.", "testo iniziale nel diario")
-	uguale(p.azioni_disponibili(a).size(), 0, "nel cortile non ci sono azioni")
+	uguale(p.azioni_disponibili(a).filter(func(x): return not x.get("regola", false)).size(), 0, "nel cortile non ci sono azioni")
 	uguale(p.muovi(a, "cantina"), false, "non si salta un luogo non collegato")
 	uguale(p.muovi(a, "cucina"), true, "ci si sposta in cucina")
 	uguale(p.luogo_di(b), "cucina", "il compagno segue")
 	uguale(p.ora(), "21:02", "il movimento costa tempo")
 	uguale(p.uscite(a).size(), 1, "la botola chiusa nasconde l'uscita verso la cantina")
-	uguale(p.azioni_disponibili(a).size(), 3, "tre azioni in cucina")
+	uguale(p.azioni_disponibili(a).filter(func(x): return not x.get("regola", false)).size(), 3, "tre azioni in cucina")
 	# Individuare 25 (base): 12 e' un successo Arduo, quindi due indizi su tre.
 	d.prepara([2, 1])
 	var r: Dictionary = p.esegui("esamina_botola", a)
@@ -424,7 +425,7 @@ func _prove_partita() -> void:
 	uguale(p.indizi.has("peli"), false, "l'indizio Estremo resta nascosto")
 	uguale(p.indizi["graffi"]["chi"], "Ada", "l'indizio ricorda chi l'ha trovato")
 	uguale(a.spunte.has("Individuare"), true, "abilita' spuntata")
-	uguale(p.azioni_disponibili(a).size(), 2, "l'azione fatta sparisce")
+	uguale(p.azioni_disponibili(a).filter(func(x): return not x.get("regola", false)).size(), 2, "l'azione fatta sparisce")
 	# FOR 60, soglia Ardua 30: 45 fallisce, resta in sospeso.
 	d.prepara([5, 4])
 	r = p.esegui("apri_botola", b)
@@ -437,8 +438,8 @@ func _prove_partita() -> void:
 	uguale(p.uscite(a).size(), 2, "ora si puo' scendere in cantina")
 	p.muovi(a, "cantina", false)
 	uguale(p.luogo_di(b), "cucina", "il gruppo si puo' dividere")
-	uguale(p.azioni_disponibili(a).size(), 1, "con la torcia si puo' illuminare il fondo")
-	uguale(p.azioni_disponibili(b).size(), 1, "in cucina resta il diario")
+	uguale(p.azioni_disponibili(a).filter(func(x): return not x.get("regola", false)).size(), 1, "con la torcia si puo' illuminare il fondo")
+	uguale(p.azioni_disponibili(b).filter(func(x): return not x.get("regola", false)).size(), 1, "in cucina resta il diario")
 	# Sanita' di Ada 60: 85 fallisce; da Medico perde 1D3 invece di 1D6.
 	d.prepara([5, 8, 2])
 	p.esegui("guarda_buio", a)
@@ -467,7 +468,7 @@ func _prove_partita() -> void:
 	uguale(r["fortuna"], false, "ma non comprare con la Fortuna")
 	p.accetta_sospeso()
 	uguale(p.orologi["cosa"], 3, "il disastro fa avanzare l'orologio di due")
-	uguale(p.azioni_disponibili(a).size(), 2, "azione ritentabile di nuovo disponibile")
+	uguale(p.azioni_disponibili(a).filter(func(x): return not x.get("regola", false)).size(), 2, "azione ritentabile di nuovo disponibile")
 	var salvata: Dictionary = JSON.parse_string(JSON.stringify(p.in_dizionario()))
 	var q: Partita = Partita.da_dizionario(salvata, _avventura(), _amb, d)
 	uguale(q.orologi["cosa"], 3, "salvataggio: orologio")
@@ -1494,6 +1495,31 @@ func _prove_scena_privata() -> void:
 	p2.scontro_richiesto = "agguato"
 	p2.chiudi_scontro("sconfitta", p2.gruppo)
 	uguale(str(p2.diario.back().get("privato", "")), "", "catturati tutti: niente da nascondere")
+
+
+func _prove_sonno() -> void:
+	var av: Dictionary = {"id": "sonno", "titolo": "Sonno", "inizio": {"luogo": "piazza", "ora": "22:00"},
+		"dormire": {"luoghi": {"albergo": "letto"}, "zone_fortuna": ["bosco"]},
+		"luoghi": {"piazza": {"nome": "Piazza", "uscite": [{"verso": "albergo", "minuti": 10}, {"verso": "radura", "minuti": 30}]},
+			"albergo": {"nome": "Albergo", "uscite": [{"verso": "piazza", "minuti": 10}]},
+			"radura": {"nome": "Radura", "zona": "bosco", "uscite": [{"verso": "piazza", "minuti": 30}]}}}
+	var a: Investigatore = _inv({"nome": "Ada"})
+	var p: Partita = Partita.nuova(av, _amb, [a], Dadi.new(2))
+	var ids := func(): return p.azioni_disponibili(a).map(func(x): return x["id"])
+	uguale([p.ore_sveglio(a), p.stanchezza(a), ids.call().has("_dormi")], [15, 0, false], "in piazza non si dorme")
+	p.impegna([a], 4 * 60, a)
+	uguale(p.stanchezza(a), 1, "dopo diciotto ore si e' stanchi")
+	a.pf -= 2
+	p.muovi(a, "albergo")
+	uguale(ids.call().has("_dormi"), true, "in albergo si dorme")
+	p.esegui("_dormi", a)
+	uguale([p.ora_di(a), p.stanchezza(a), a.pf == a.pf_max - 1], ["07:00", 0, true], "si dorme fino alle 7, riposati, un PF in piu'")
+	var b: Investigatore = _inv({"nome": "Bea"})
+	var p2: Partita = Partita.nuova(av, _amb, [b], Dadi.new(2))
+	p2.muovi(b, "radura")
+	b.pf -= 2
+	p2.esegui("_dormi", b)
+	uguale([p2.stanchezza(b), b.pf == b.pf_max - 2], [0, true], "all'addiaccio si riposa ma non si guarisce")
 
 
 func _prove_tempo_e_orari() -> void:
