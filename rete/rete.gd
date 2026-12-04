@@ -738,6 +738,19 @@ func versione_stato(codice: String) -> int:
 	return int(r["dati"]) if r["ok"] and r["dati"] != null else -1
 
 
+## Dove si e' arrivati a leggere il racconto: chi sfoglia da un telefono
+## porta con se' la TV e gli altri.
+func scrivi_lettura(codice: String, lettura: Dictionary) -> void:
+	var dati: Dictionary = lettura.duplicate()
+	dati["chi"] = uid
+	await scrivi("stanze/%s/lettura" % codice, dati)
+
+
+func leggi_lettura(codice: String) -> Dictionary:
+	var r: Dictionary = await leggi("stanze/%s/lettura" % codice)
+	return r["dati"] if r["ok"] and typeof(r["dati"]) == TYPE_DICTIONARY else {}
+
+
 ## {"v", "stato", "chi"} oppure {} se la stanza non ha ancora uno stato.
 func leggi_stato(codice: String) -> Dictionary:
 	var r: Dictionary = await leggi("stanze/%s/stato" % codice)

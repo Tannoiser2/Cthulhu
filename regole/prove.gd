@@ -152,3 +152,30 @@ static func contrastato(dadi: Dadi, valore_a: int, valore_b: int, mod_a: Diction
 ## Nei confronti disastro e fallimento valgono uguale: nessuno dei due riesce.
 static func _grado_contrasto(l: int) -> int:
 	return FALLIMENTO if l == DISASTRO else l
+
+
+## La probabilita' (da 0 a 1) di un tiro riuscito: d100 sotto la soglia della
+## difficolta', con dadi bonus (le decine piu' basse) o penalita' (le piu' alte).
+static func probabilita(valore: int, difficolta: int = NORMALE, bonus: int = 0, penalita: int = 0) -> float:
+	var netto: int = clampi(bonus - penalita, -2, 2)
+	var dadi_decine: int = 1 + absi(netto)
+	var riusciti: float = 0.0
+	var totali: float = 0.0
+	for unita in range(10):
+		# Tutte le combinazioni delle decine: 10, 100 o 1000.
+		var combinazioni: int = int(pow(10, dadi_decine))
+		for c in range(combinazioni):
+			var scelta: int = -1
+			var resto: int = c
+			for _d in range(dadi_decine):
+				var decina: int = resto % 10
+				resto /= 10
+				# 00 con 0 fa 100: la decina "0" con unita' 0 vale 10 decine.
+				var peso: int = 10 if decina == 0 and unita == 0 else decina
+				if scelta < 0 or (netto > 0 and peso < scelta) or (netto < 0 and peso > scelta):
+					scelta = peso
+			var tiro: int = scelta * 10 + unita
+			totali += 1.0
+			if livello(tiro, valore, difficolta) >= difficolta:
+				riusciti += 1.0
+	return riusciti / totali if totali > 0.0 else 0.0

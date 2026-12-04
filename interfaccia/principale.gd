@@ -13,6 +13,19 @@ var scontro: Scontro
 var percorso_avventura: String = ""
 var attivo: int = 0
 var gruppo_unito: bool = true
+## Il telefono di un giocatore: mostra solo il suo investigatore (_mio).
+var _telefono: bool = false
+var _mio: String = ""
+var _vista_tel: VistaTelefono
+var _tab_telefono: String = "racconto"
+## Per le prove: il dispositivo si comporta da telefono anche se non lo e'.
+var _forza_telefono: bool = false
+## Sul telefono il giocatore puo' tirare i dadi da se'.
+var _dadi_a_mano: bool = true
+## Lo sfogliare condiviso del racconto.
+var _lettura_t: int = 0
+var _lettura_mia: Dictionary = {}
+var _lettura_vista: String = ""
 var pagine: Array = []
 var indice_pagina: int = 0
 var _riga: int = 0
@@ -122,6 +135,9 @@ func _ready() -> void:
 			zip_di_prova = argomento.trim_prefix("--biblioteca=")
 		elif argomento == "--creazione":
 			creazione_di_prova = true
+		elif argomento.begins_with("--telefono="):
+			giro_di_prova = argomento.trim_prefix("--telefono=")
+			_forza_telefono = true
 		elif argomento.begins_with("--giro="):
 			giro_di_prova = argomento.trim_prefix("--giro=")
 		elif argomento.begins_with("--volti="):
@@ -150,6 +166,8 @@ func _ready() -> void:
 		_schermate_londra(richiesta, londra_di_prova)
 	elif not volti_di_prova.is_empty():
 		_schermate_volti(richiesta, volti_di_prova)
+	elif not giro_di_prova.is_empty() and _forza_telefono:
+		_schermate_telefono(richiesta, giro_di_prova)
 	elif not giro_di_prova.is_empty():
 		_schermate_giro(richiesta, giro_di_prova)
 	elif not sviluppo_di_prova.is_empty():
@@ -212,6 +230,10 @@ const SFONDO_MENU: Texture2D = preload("res://interfaccia/immagini/menu_sfondo.j
 
 
 func _mostra_menu() -> void:
+	if _telefono:
+		_telefono = false
+		_mio = ""
+		_scala_telefono(false)
 	_pacchetto_locale = null
 	_pulisci()
 	partita = null
@@ -513,6 +535,8 @@ func _controlla_stanza() -> void:
 		await _ricarica_stanza("")
 	if codice == stanza and partita != null and not _in_attesa_ia:
 		_mostra_coda(await rete.coda(codice))
+	if codice == stanza and partita != null and not occupato:
+		_segui_lettura(await rete.leggi_lettura(codice))
 	_controllo_in_corso = false
 
 
@@ -817,6 +841,9 @@ func _esito_stanza(codice: String, avviso: String) -> void:
 
 
 func _apri_ingresso(messaggio: String, codice_dato: String = "") -> void:
+	if _schermo_piccolo() and not _telefono:
+		_telefono = true
+		_scala_telefono(true)
 	var colonna: VBoxContainer = _apri_velo("Entra in una stanza")
 	if not rete.configurata():
 		colonna.add_child(Stile.a_capo(Stile.etichetta("Il collegamento online non è ancora configurato in questa versione.", 16, Stile.TENUE, 600)))
@@ -904,6 +931,69 @@ func _entra_in_stanza(codice: String, nome: String) -> void:
 		_riprendi_da(r["partita"], r["avventura"])
 	else:
 		_avvia(r["avventura"], -1)
+	# Dal telefono si sceglie il proprio investigatore; la scelta resta per la stanza.
+	if _schermo_piccolo() and partita != null:
+		var scelto: String = str(_scelte_telefono().get(stanza, ""))
+		if partita.gruppo.any(func(x): return x.nome == scelto):
+			_diventa_telefono(scelto)
+		else:
+			_scegli_ruolo()
+
+
+## Un telefono: lo schermo e' piccolo (sul web, meno di 600 punti sul lato corto).
+func _schermo_piccolo() -> bool:
+	if _forza_telefono:
+		return true
+	if OS.has_feature("web"):
+		return float(JavaScriptBridge.eval("Math.min(window.innerWidth, window.innerHeight)", true)) < 600.0
+	return false
+
+
+## Sul telefono il gioco si disegna per uno schermo largo 450 punti.
+func _scala_telefono(acceso: bool) -> void:
+	get_window().content_scale_size = Vector2i(450, 820) if acceso else Vector2i(1180, 820)
+
+
+const SCELTE_TELEFONO := "user://telefono.json"
+
+
+func _scelte_telefono() -> Dictionary:
+	var letto: Variant = JSON.parse_string(FileAccess.get_file_as_string(SCELTE_TELEFONO)) if FileAccess.file_exists(SCELTE_TELEFONO) else null
+	return letto if typeof(letto) == TYPE_DICTIONARY else {}
+
+
+func _scegli_ruolo() -> void:
+	_telefono = true
+	_scala_telefono(true)
+	var colonna: VBoxContainer = _apri_velo("Chi sei?")
+	colonna.add_child(Stile.a_capo(Stile.etichetta("Scegli il tuo investigatore: su questo telefono vedrai la sua scheda, quello che il gruppo ha scoperto e le sue azioni. Il racconto e la mappa restano sulla TV.", 15, Stile.TENUE, 300)))
+	for inv in partita.gruppo:
+		var b: Button = Stile.bottone_azione(inv.nome, inv.professione, "normale")
+		b.custom_minimum_size = Vector2(300, 56)
+		var nome: String = inv.nome
+		b.pressed.connect(func(): _diventa_telefono(nome))
+		colonna.add_child(b)
+	var tv: Button = Stile.bottone("Questo è lo schermo del tavolo", "piatto", Vector2(300, 48))
+	tv.pressed.connect(func():
+		_telefono = false
+		_scala_telefono(false)
+		_chiudi_velo()
+		_mostra_gioco())
+	colonna.add_child(tv)
+
+
+func _diventa_telefono(nome: String) -> void:
+	_telefono = true
+	_mio = nome
+	_scala_telefono(true)
+	var scelte: Dictionary = _scelte_telefono()
+	if not stanza.is_empty():
+		scelte[stanza] = nome
+		var f := FileAccess.open(SCELTE_TELEFONO, FileAccess.WRITE)
+		if f != null:
+			f.store_string(JSON.stringify(scelte))
+	_chiudi_velo()
+	_mostra_gioco()
 
 
 # --- Costruzione della schermata ----------------------------------------
@@ -952,6 +1042,17 @@ func _mostra_gioco() -> void:
 	_scheda.add_theme_constant_override("separation", 10)
 	corpo.add_child(_scheda)
 	_disponi()
+	_vista_tel = null
+	if _telefono:
+		# Sul telefono la schermata della TV resta nascosta: la vista del
+		# telefono si prende la carta del racconto, le azioni e la mappa.
+		gruppo_unito = false
+		tutto.visible = false
+		_vista_tel = VistaTelefono.new(self)
+		add_child(_vista_tel)
+		var carta: Control = _colonna_c.get_child(0)
+		var fondo: Control = _libero.get_parent()
+		_vista_tel.costruisci(carta, _guida, _griglia, fondo, _cornice_mappa)
 	_aggiorna()
 
 
@@ -1214,6 +1315,10 @@ func _aggiorna() -> void:
 		for i in range(partita.gruppo.size()):
 			if partita.gruppo[i].nome == scontro.attesa["chi"]:
 				attivo = i
+	if _telefono and not _mio.is_empty() and (scontro == null or scontro.attesa.is_empty()) and (inseguimento == null or inseguimento.attesa.is_empty()):
+		for i in range(partita.gruppo.size()):
+			if partita.gruppo[i].nome == _mio:
+				attivo = i
 	var inv: Investigatore = _inv()
 	var qui: Dictionary = partita.luogo(partita.luogo_di(inv))
 	_luogo.text = "Luogo: %s" % qui.get("nome", "")
@@ -1229,6 +1334,8 @@ func _aggiorna() -> void:
 	_aggiorna_libero()
 	_aggiorna_scheda()
 	_mostra_pagina()
+	if _vista_tel != null and is_instance_valid(_vista_tel):
+		_vista_tel.aggiorna()
 	_salva()
 
 
@@ -1344,7 +1451,7 @@ func _aggiorna_mappa() -> void:
 		var membro: Investigatore = partita.gruppo[i]
 		if not membro.morto:
 			pedine.append({"sigla": _sigla(membro.nome), "colore": Stile.PEDINE[i % Stile.PEDINE.size()], "luogo": partita.luogo_di(membro), "volto": _volto_di(membro)})
-	_mappa.riempi = bool(scelta.get("riempi", false))
+	_mappa.riempi = bool(scelta.get("riempi", false)) or _telefono
 	_mappa.mostra(immagine, segnaposti, pedine, scelta.get("etichette", "sotto"), partita.nebbie(id_mappa))
 
 
@@ -1390,8 +1497,11 @@ func _aggiorna_azioni() -> void:
 			_guida.text += ", alle %s (gli altri alle %s)" % [partita.ora_di(inv), partita.ora()]
 		if partita.indagine_libera and partita.da_scoprire(inv) > 0:
 			_guida.text += ". Qui c'è ancora qualcosa da scoprire."
+		var migliore: int = -1
+		var migliore_p: float = 0.0
 		for a in partita.azioni_visibili(inv):
 			var sotto: String = "Nessun tiro"
+			var probabilita: float = -1.0
 			if a.has("prova"):
 				var abilita: String = partita.migliore_abilita(inv, a["prova"].get("abilita", []))
 				sotto = "%s %d" % [abilita, inv.valore(abilita)]
@@ -1400,14 +1510,33 @@ func _aggiorna_azioni() -> void:
 					sotto += ", successo Arduo"
 				elif difficolta == "estremo":
 					sotto += ", successo Estremo"
+				var bonus: int = int(a["prova"].get("bonus", 0)) + int(a["prova"].get("bonus_per", {}).get(inv.professione, 0))
 				if not partita.oggetto_utile(inv, abilita).is_empty():
 					sotto += ", dado bonus"
+					bonus += 1
+				# Quante probabilita' ha questo investigatore: la piu' alta si evidenzia.
+				probabilita = Prove.probabilita(inv.valore(abilita), partita._difficolta(difficolta), maxi(bonus, 0), maxi(-bonus, 0))
+				sotto += ", %d%%" % roundi(probabilita * 100.0)
 			var id_azione: String = a["id"]
 			var con: String = str(a.get("con", ""))
-			voci.append({"titolo": a.get("etichetta", id_azione), "sotto": sotto, "tipo": "normale", "fai": func():
+			if probabilita > migliore_p:
+				migliore_p = probabilita
+				migliore = voci.size()
+			var etichetta: String = a.get("etichetta", id_azione)
+			var con_tiro: bool = a.has("prova")
+			var dettaglio: String = sotto
+			voci.append({"titolo": etichetta, "sotto": sotto, "tipo": "normale", "fai": func():
 				_interlocutore = con
 				_con_azione = not con.is_empty()
-				_gioca(func(): partita.esegui(id_azione, _inv()))})
+				if _telefono and _dadi_a_mano and con_tiro:
+					_lancia_a_mano(etichetta, dettaglio, func(): partita.esegui(id_azione, _inv()))
+				else:
+					_gioca(func(): partita.esegui(id_azione, _inv()))})
+		if migliore >= 0 and voci.filter(func(v): return str(v["sotto"]).ends_with("%")).size() > 1:
+			voci[migliore]["tipo"] = "primario"
+			voci[migliore]["sotto"] += ", la più probabile"
+	if voci.is_empty() and _telefono and partita.finale.is_empty() and scontro == null and inseguimento == null:
+		_guida.text += ". Qui non c'è altro da fare: per spostarti apri la Mappa, oppure scrivi qui sotto che cosa fai."
 	var pagine_azioni: int = maxi(1, ceili(float(voci.size()) / AZIONI_PER_PAGINA))
 	_pagina_azioni = _pagina_azioni % pagine_azioni
 	for i in range(_pagina_azioni * AZIONI_PER_PAGINA, mini(voci.size(), (_pagina_azioni + 1) * AZIONI_PER_PAGINA)):
@@ -2140,8 +2269,9 @@ func _aspetta_il_turno(testo: String) -> String:
 ## con testo vuoto la guida torna normale.
 func _avviso(testo: String, _errore: bool = false) -> void:
 	var acceso: bool = not testo.is_empty()
-	_guida.clip_text = not acceso
-	_guida.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if acceso else TextServer.AUTOWRAP_OFF
+	# Sul telefono la guida va sempre a capo: lo schermo e' stretto.
+	_guida.clip_text = not acceso and not _telefono
+	_guida.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if acceso or _telefono else TextServer.AUTOWRAP_OFF
 	_guida.add_theme_color_override("font_color", Stile.ACCENTO if acceso else Stile.TENUE)
 	_guida.add_theme_font_size_override("font_size", 15 if acceso else 13)
 	if acceso:
@@ -2421,6 +2551,9 @@ func _corri(scelta: Dictionary) -> void:
 func _gioca(mossa: Callable) -> void:
 	var prima: int = partita.diario.size()
 	mossa.call()
+	if _vista_tel != null and is_instance_valid(_vista_tel) and partita.diario.size() > prima:
+		_tab_telefono = "racconto"
+		_vista_tel.mostra("racconto")
 	_pagina_azioni = 0
 	_nuova_pagina(prima)
 	_aggiorna()
@@ -2433,9 +2566,32 @@ func _gioca(mossa: Callable) -> void:
 			break
 
 
+## Il giocatore lancia i dadi sul telefono: al tocco il motore fa il tiro,
+## i dadi rotolano fino al risultato, poi si torna al racconto.
+func _lancia_a_mano(titolo: String, sotto: String, mossa: Callable) -> void:
+	var lancio := LancioDadi.new(titolo, sotto, 1)
+	add_child(lancio)
+	lancio.tira.connect(func():
+		var prima: int = partita.diario.size()
+		_gioca(mossa)
+		var tiro: Dictionary = {}
+		for i in range(prima, partita.diario.size()):
+			if partita.diario[i].get("tipo", "") == "tiro" and partita.diario[i].get("prova", {}).has("lancio"):
+				tiro = partita.diario[i]["prova"]
+				break
+		if tiro.is_empty():
+			lancio.queue_free()
+			return
+		var esito: String = Prove.nome_livello(int(tiro.get("livello", Prove.FALLIMENTO)))
+		lancio.lancia(int(tiro["lancio"].get("unita", 0)), tiro["lancio"].get("decine", [0]), "%s (%d su %d)" % [esito, int(tiro["tiro"]), int(tiro.get("soglia", tiro.get("valore", 0)))], bool(tiro.get("riuscito", false))))
+	lancio.chiuso.connect(func(): lancio.queue_free())
+
+
 func _combatti(scelta: Dictionary) -> void:
 	var prima: int = partita.diario.size()
 	scontro.scegli(scelta)
+	if _vista_tel != null and is_instance_valid(_vista_tel):
+		_tab_telefono = "racconto"
 	if scontro.finito:
 		scontro = null
 	_pagina_azioni = 0
@@ -2623,6 +2779,43 @@ func _sfoglia(verso: int) -> void:
 			indice_pagina -= 1
 			_riga = 0
 	_mostra_pagina()
+	_condividi_lettura()
+
+
+## Chi sfoglia il racconto lo fa sfogliare a tutti: la TV e gli altri
+## telefoni seguono. Si manda il punto del testo (in caratteri), perche'
+## ogni schermo divide le pagine a modo suo.
+func _condividi_lettura() -> void:
+	if stanza.is_empty() or not rete.configurata() or _testo == null or _inizi_pagina.is_empty():
+		return
+	_lettura_t += 1
+	_lettura_mia = {"p": indice_pagina, "c": _testo.get_line_range(_inizi_pagina[_riga]).x, "n": pagine.size(), "t": Time.get_ticks_msec()}
+	rete.scrivi_lettura(stanza, _lettura_mia)
+
+
+func _segui_lettura(d: Dictionary) -> void:
+	if d.is_empty() or str(d.get("chi", "")) == rete.uid or _testo == null:
+		return
+	var firma: String = "%s:%s:%s" % [d.get("chi", ""), d.get("t", 0), d.get("p", 0)]
+	if firma == _lettura_vista:
+		return
+	_lettura_vista = firma
+	if int(d.get("n", -1)) != pagine.size():
+		return
+	var p: int = clampi(int(d.get("p", 0)), 0, pagine.size() - 1)
+	if p != indice_pagina:
+		indice_pagina = p
+		_riga = 0
+		_mostra_pagina()
+	# La riga di questo schermo che contiene quel punto del testo.
+	var c: int = int(d.get("c", 0))
+	var r: int = 0
+	for i in range(_inizi_pagina.size()):
+		if _testo.get_line_range(_inizi_pagina[i]).x <= c:
+			r = i
+	if r != _riga:
+		_riga = r
+		_impagina()
 
 
 # --- Finestre sovrapposte -------------------------------------------------
@@ -3178,13 +3371,23 @@ func _apri_velo(titolo: String) -> VBoxContainer:
 	centro.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_velo.add_child(centro)
 	var quadro: PanelContainer = Stile.pannello_deco(Stile.PANNELLO)
-	quadro.custom_minimum_size = Vector2(760, 0)
+	quadro.custom_minimum_size = Vector2(760, 0) if not _telefono else Vector2(get_viewport_rect().size.x - 20, 0)
 	centro.add_child(quadro)
+	if _telefono:
+		# Le finestre pensate per la TV, sul telefono si rimpiccioliscono fino a entrare.
+		quadro.resized.connect(func(): _adatta_al_telefono(quadro))
 	var colonna := VBoxContainer.new()
 	colonna.add_theme_constant_override("separation", 12)
 	quadro.add_child(Stile.margine(colonna, 18))
 	colonna.add_child(Stile.titolo(titolo, 24, Stile.ACCENTO, 400))
 	return colonna
+
+
+func _adatta_al_telefono(quadro: Control) -> void:
+	var vista: Vector2 = get_viewport_rect().size - Vector2(16, 16)
+	var f: float = minf(1.0, minf(vista.x / maxf(quadro.size.x, 1.0), vista.y / maxf(quadro.size.y, 1.0)))
+	quadro.pivot_offset = quadro.size / 2.0
+	quadro.scale = Vector2(f, f)
 
 
 func _voci_indizi() -> Array:
@@ -3581,6 +3784,79 @@ func _schermate_londra(cartella: String, percorso_zip: String) -> void:
 ## Un giro di un modulo nuovo: la pagina iniziale, poi un luogo per ogni
 ## mappa, con la mappa ingrandita.
 ##   godot --path . -- --rete=URL --giro=modulo.zip --schermate=/cartella
+## Il telefono di un giocatore in una stanza: le cinque linguette, un'azione.
+##   godot --path . --resolution 450x900 -- --rete=URL --telefono=/percorso/modulo.zip --schermate=/cartella
+func _schermate_telefono(cartella: String, percorso_zip: String) -> void:
+	DirAccess.make_dir_recursive_absolute(cartella)
+	await rete.diventa_custode()
+	var p: Pacchetto = Pacchetto.leggi(FileAccess.get_file_as_bytes(percorso_zip))
+	await _crea_stanza(p.avventura, p.mappe_base64(), [], p.documenti_base64())
+	var codice: String = _mie_stanze().back()["codice"]
+	_chiudi_velo()
+	await _entra_in_stanza(codice, "Stefano")
+	for i in range(30):
+		await get_tree().process_frame
+	await _scatta(cartella, "60_chi_sei")
+	_diventa_telefono(partita.gruppo[0].nome)
+	for i in range(30):
+		await get_tree().process_frame
+	for voce in VistaTelefono.LINGUETTE:
+		_vista_tel.mostra(voce[0])
+		for i in range(20):
+			await get_tree().process_frame
+		await _scatta(cartella, "61_%s" % voce[0])
+	# Un'azione dal telefono: il racconto si apre da solo.
+	_vista_tel.mostra("azioni")
+	var azioni: Array = partita.azioni_visibili(_inv())
+	if not azioni.is_empty():
+		var id_azione: String = azioni[0]["id"]
+		_gioca(func(): partita.esegui(id_azione, _inv()))
+		for i in range(20):
+			await get_tree().process_frame
+		await _scatta(cartella, "62_dopo_azione")
+	_vista_tel.mostra("scoperte")
+	_vista_tel._sezione = "persone"
+	_vista_tel.aggiorna()
+	await _scatta(cartella, "63_persone")
+	# Il lancio dei dadi: in attesa, poi fermo sul risultato.
+	var lancio := LancioDadi.new("Biblioteconomia", "Cercare negli schedari", 1)
+	add_child(lancio)
+	for i in range(5):
+		await get_tree().process_frame
+	await _scatta(cartella, "64_dadi")
+	lancio.lancia(7, [3], "Riuscita difficile (37 su 50)", true)
+	await get_tree().create_timer(LancioDadi.DURATA + 0.6).timeout
+	await _scatta(cartella, "65_dadi_esito")
+	lancio.queue_free()
+	# Un tiro vero: si va dove c'e' un'azione con prova e la si tocca.
+	for id_luogo in partita.avventura.get("luoghi", {}).keys():
+		partita.muovi(_inv(), id_luogo)
+		if partita.azioni_visibili(_inv()).any(func(a): return a.has("prova")):
+			break
+	_aggiorna()
+	_vista_tel.mostra("azioni")
+	for i in range(10):
+		await get_tree().process_frame
+	await _scatta(cartella, "66_azioni_con_tiro")
+	var bottoni: Array = _griglia.get_children()
+	var quale: int = 0
+	for a in partita.azioni_visibili(_inv()):
+		if a.has("prova"):
+			break
+		quale += 1
+	if quale < bottoni.size():
+		bottoni[quale].pressed.emit()
+		for i in range(5):
+			await get_tree().process_frame
+		for figlio in get_children():
+			if figlio is LancioDadi:
+				figlio._chiesto = true
+				figlio.tira.emit()
+		await get_tree().create_timer(LancioDadi.DURATA + 0.6).timeout
+		await _scatta(cartella, "67_tiro_vero")
+	get_tree().quit()
+
+
 func _schermate_giro(cartella: String, percorso_zip: String) -> void:
 	DirAccess.make_dir_recursive_absolute(cartella)
 	await rete.diventa_custode()

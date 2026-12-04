@@ -1303,6 +1303,10 @@ func _prove_bestiario() -> void:
 	uguale(Bestiario.trova(indice, "Malvivente"), "", "bestiario: nessuna voce")
 	uguale(Bestiario.da_file({"modulo.json": PackedByteArray()}), {}, "uno zip di modulo non e' un bestiario")
 	uguale(TestoLibero._pulito(null), "", "testo libero: un null dell'IA non diventa <null>")
+	uguale(snappedf(Prove.probabilita(50), 0.01), 0.5, "probabilita': 50 su d100")
+	uguale(snappedf(Prove.probabilita(50, Prove.ARDUO), 0.01), 0.25, "probabilita': Arduo dimezza")
+	uguale(Prove.probabilita(50, Prove.NORMALE, 1) > 0.7, true, "probabilita': il dado bonus aiuta")
+	uguale(Prove.probabilita(50, Prove.NORMALE, 0, 1) < 0.3, true, "probabilita': il dado penalita' ostacola")
 	var cia := CustodeIA.new()
 	cia.modello = "gemini-2.5-flash"
 	uguale(cia._configurazione_gemini()["thinkingConfig"], {"thinkingBudget": 0}, "Gemini Flash: niente ragionamento pagato")

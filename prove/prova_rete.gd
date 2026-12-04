@@ -218,6 +218,10 @@ func _esegui() -> void:
 	uguale(await ipad.scrivi_stato(codice, 2, {"partita": {"minuti": 12}}), "ok", "dopo l'aggiornamento la mossa passa")
 	var stato: Dictionary = await mac.leggi_stato(codice)
 	uguale([stato.get("v", 0), int(stato.get("stato", {}).get("partita", {}).get("minuti", 0)), stato.get("chi", "")], [2, 12, ipad.uid], "tutti leggono la partita nuova")
+	# Lo sfogliare condiviso: chi sfoglia dal telefono porta con se' la TV.
+	await ipad.scrivi_lettura(codice, {"p": 2, "c": 340, "n": 4, "t": 99})
+	var lettura: Dictionary = await mac.leggi_lettura(codice)
+	uguale([int(lettura.get("p", -1)), int(lettura.get("c", -1)), str(lettura.get("chi", ""))], [2, 340, ipad.uid], "la TV legge dove e' arrivato il telefono")
 	# La coda del Custode IA: chi scrive prima parla prima.
 	var prima_voce: String = await rete.in_coda(codice, "Ada", "apro la porta")
 	var seconda_voce: String = await ipad.in_coda(codice, "Bruno", "ascolto")
