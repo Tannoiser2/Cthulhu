@@ -2353,8 +2353,8 @@ func _testo_consumo() -> String:
 	var t: Dictionary = ia.totale
 	if ia.servizio == "ollama":
 		return "Ollama gira sul tuo computer: non costa nulla. Richieste in questa sessione: %d." % int(s["richieste"])
-	return "Questa sessione: %d richieste, %s token, %s. Dal %s: %d richieste, %s token, %s. I costi sono stime dai prezzi qui sotto (con OpenRouter sono quelli veri); con la chiave gratuita di Gemini non paghi nulla." % [
-		int(s["richieste"]), _migliaia(int(s["ingresso"]) + int(s["uscita"])), CustodeIA.costo_testo(float(s["costo"])),
+	return "Modello: %s. Questa sessione: %d richieste, %s token letti e %s scritti (ragionamento compreso), %s. Dal %s: %d richieste, %s token, %s. I costi sono stime dai prezzi qui sotto (con OpenRouter sono quelli veri); con la chiave gratuita di Gemini non paghi nulla." % [
+		ia.modello, int(s["richieste"]), _migliaia(int(s["ingresso"])), _migliaia(int(s["uscita"])), CustodeIA.costo_testo(float(s["costo"])),
 		_data_breve(str(t["dal"])), int(t["richieste"]), _migliaia(int(t["ingresso"]) + int(t["uscita"])), CustodeIA.costo_testo(float(t["costo"]))]
 
 

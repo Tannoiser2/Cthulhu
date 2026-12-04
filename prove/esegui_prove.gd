@@ -1284,6 +1284,14 @@ func _prove_bestiario() -> void:
 	uguale(Bestiario.trova(indice, "Malvivente"), "", "bestiario: nessuna voce")
 	uguale(Bestiario.da_file({"modulo.json": PackedByteArray()}), {}, "uno zip di modulo non e' un bestiario")
 	uguale(TestoLibero._pulito(null), "", "testo libero: un null dell'IA non diventa <null>")
+	var cia := CustodeIA.new()
+	cia.modello = "gemini-2.5-flash"
+	uguale(cia._configurazione_gemini()["thinkingConfig"], {"thinkingBudget": 0}, "Gemini Flash: niente ragionamento pagato")
+	cia.modello = "gemini-2.5-pro"
+	uguale(cia._configurazione_gemini()["thinkingConfig"], {"thinkingBudget": 128}, "Gemini Pro: ragionamento al minimo")
+	cia.modello = "gemini-2.0-flash"
+	uguale(cia._configurazione_gemini().has("thinkingConfig"), false, "Gemini 2.0: nessuna impostazione di ragionamento")
+	cia.free()
 	uguale(TestoLibero._pulito("  Ecco.  "), "Ecco.", "testo libero: spazi tolti")
 
 

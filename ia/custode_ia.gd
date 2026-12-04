@@ -283,6 +283,20 @@ static func messaggi(partita: Partita, inv: Investigatore, testo: String) -> Arr
 	return [{"role": "system", "content": ISTRUZIONI}, {"role": "user", "content": "\n".join(righe)}]
 
 
+## Il Custode risponde con un JSON breve: niente "ragionamento" nascosto, che
+## Gemini fa pagare come testo scritto e che puo' costare dieci volte la risposta.
+func _configurazione_gemini() -> Dictionary:
+	var c := {"temperature": 0.5, "responseMimeType": "application/json", "maxOutputTokens": 1500}
+	var nome: String = modello.to_lower()
+	if nome.contains("gemini-3") or nome.contains("gemini-4"):
+		c["thinkingConfig"] = {"thinkingLevel": "low"}
+	elif nome.contains("2.5") and nome.contains("pro"):
+		c["thinkingConfig"] = {"thinkingBudget": 128}
+	elif nome.contains("2.5"):
+		c["thinkingConfig"] = {"thinkingBudget": 0}
+	return c
+
+
 ## Chiede al modello e restituisce l'oggetto JSON della risposta, o {}.
 func chiedi(msg: Array) -> Dictionary:
 	if not pronta():
@@ -298,7 +312,7 @@ func chiedi(msg: Array) -> Dictionary:
 					sistema += str(m["content"])
 				else:
 					contenuti.append({"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": str(m["content"])}]})
-			var corpo_g := {"contents": contenuti, "generationConfig": {"temperature": 0.5, "responseMimeType": "application/json"}}
+			var corpo_g := {"contents": contenuti, "generationConfig": _configurazione_gemini()}
 			if not sistema.is_empty():
 				corpo_g["systemInstruction"] = {"parts": [{"text": sistema}]}
 			r = await _richiesta("%s/models/%s:generateContent" % [_base(), modello], HTTPClient.METHOD_POST, corpo_g, 90.0)
