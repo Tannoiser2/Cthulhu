@@ -3569,11 +3569,25 @@ func _schermate_volti(cartella: String, percorso_zip: String) -> void:
 	await _entra_in_stanza(codice, "Stefano")
 	_chiudi_velo()
 	_aggiorna()
-	var lettere: bool = p.avventura.get("scontri", {}).has("gangster")
-	var parla: String = "parla_court" if lettere else "ascolta_sceriffo"
-	_interlocutore = "court" if lettere else "jenkins"
-	_con_azione = true
-	_gioca(func(): partita.esegui(parla, _inv()))
+	# Il primo colloquio del modulo con un personaggio che ha il ritratto,
+	# e il primo scontro con una creatura che ce l'ha.
+	var parla: Dictionary = {}
+	for a in p.avventura.get("azioni", []):
+		var png_con: Dictionary = p.avventura.get("png", {}).get(str(a.get("con", "")), {})
+		if not png_con.get("ritratto", "").is_empty():
+			parla = a
+			break
+	var scontro_id: String = ""
+	for id_s in p.avventura.get("scontri", {}):
+		for voce in p.avventura["scontri"][id_s].get("creature", []):
+			if not str(p.avventura.get("creature", {}).get(voce.get("tipo", ""), {}).get("ritratto", "")).is_empty() and scontro_id.is_empty():
+				scontro_id = id_s
+	if scontro_id.is_empty() and not p.avventura.get("scontri", {}).is_empty():
+		scontro_id = p.avventura["scontri"].keys()[0]
+	if not parla.is_empty():
+		_interlocutore = str(parla["con"])
+		_con_azione = true
+		_gioca(func(): partita.applica([{"incontra": str(parla["con"])}, {"testo": str(parla["etichetta"])}], _inv()))
 	_chiudi_visore()
 	await _scatta(cartella, "80_colloquio")
 	_ingrandisci_volto_titolo()
@@ -3583,7 +3597,7 @@ func _schermate_volti(cartella: String, percorso_zip: String) -> void:
 	for membro in partita.gruppo:
 		membro.incantesimi = ["Incapacitare", "Terrificante Maledizione di Azathoth", "Segno Rosso"]
 		membro.pm = 20
-	_gioca(func(): partita.applica([{"scontro": "gangster" if lettere else "guardiani"}], _inv()))
+	_gioca(func(): partita.applica([{"scontro": scontro_id}], _inv()))
 	_chiudi_visore()
 	for i in range(10):
 		await get_tree().process_frame
