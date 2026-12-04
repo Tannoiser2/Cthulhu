@@ -98,9 +98,15 @@ func entra(codice: String, nome: String) -> Dictionary:
 		ultimo_errore = "La stanza non contiene un'avventura."
 		return {"ok": false}
 	var partita: Variant = JSON.parse_string(str(dati["partita"])) if dati.has("partita") else null
+	var versione: int = 0
+	if typeof(dati.get("stato")) == TYPE_DICTIONARY:
+		# Le stanze nuove tengono lo stato con il numero di versione.
+		versione = int(dati["stato"].get("v", 0))
+		partita = JSON.parse_string(str(dati["stato"].get("dati", "")))
 	return {"ok": true, "codice": codice, "titolo": dati.get("titolo", ""), "avventura": avventura,
 		"mappe": dati.get("mappe", {}), "documenti": dati.get("documenti", {}),
-		"partita": partita if typeof(partita) == TYPE_DICTIONARY else {}}
+		"partita": partita if typeof(partita) == TYPE_DICTIONARY else {}, "versione": versione,
+		"modulo_v": int(dati.get("modulo_v", 0))}
 
 
 # --- Custode: il dispositivo che apre le stanze ---------------------------
@@ -116,7 +122,15 @@ func ruolo_custode() -> String:
 		return "errore"
 	if r["dati"] == null:
 		return "nessuno"
-	if str(r["dati"]) == uid:
+	var principale: String = str(r["dati"])
+	var mio: String = await archivio()
+	if principale == uid:
+		# Il Custode era questo dispositivo: diventa tutto il suo archivio,
+		# cosi' ogni dispositivo collegato e' Custode anche lui.
+		if not mio.is_empty() and mio != uid:
+			await scrivi("custode_principale", mio)
+		return "io"
+	if not mio.is_empty() and principale == mio:
 		return "io"
 	var altro: Dictionary = await leggi("custodi/%s" % uid)
 	return "io" if altro["ok"] and altro["dati"] != null else "altro"
@@ -154,11 +168,13 @@ func elenco_stanze() -> Array:
 	return elenco
 
 
-## Il primo dispositivo che lo chiede diventa il Custode, una volta per tutte.
+## Il primo che lo chiede diventa il Custode, una volta per tutte: il suo
+## archivio, cioe' tutti i suoi dispositivi collegati.
 func diventa_custode() -> bool:
 	if not await accedi():
 		return false
-	var r: Dictionary = await scrivi("custode_principale", uid)
+	var mio: String = await archivio()
+	var r: Dictionary = await scrivi("custode_principale", mio if not mio.is_empty() else uid)
 	return r["ok"]
 
 
@@ -309,25 +325,32 @@ func archivio() -> String:
 	return _archivio
 
 
+const MINUTI_INVITO := 15
+
 ## Codice per collegare un altro dispositivo allo stesso archivio.
 func invita_archivio() -> String:
 	var a: String = await archivio()
 	if a.is_empty():
 		return ""
-	var codice: String = nuovo_codice() + nuovo_codice()
-	var r: Dictionary = await scrivi("inviti_archivio/%s" % codice, {"da": a, "quando": Time.get_unix_time_from_system()})
+	# Sei caratteri bastano: il codice vale un quarto d'ora e una volta sola.
+	var codice: String = nuovo_codice().left(6)
+	var adesso: int = int(Time.get_unix_time_from_system() * 1000)
+	var r: Dictionary = await scrivi("inviti_archivio/%s" % codice, {"da": a, "quando": adesso, "scade": adesso + MINUTI_INVITO * 60000})
 	return codice if r["ok"] else ""
 
 
 ## Questo dispositivo usa l'archivio di un altro (codice dato da quello).
 func collega_archivio(codice: String) -> bool:
 	ultimo_errore = ""
-	codice = codice.strip_edges().to_upper().replace(" ", "")
+	codice = codice.strip_edges().to_upper().replace(" ", "").replace("-", "")
 	if not await accedi():
 		return false
 	var invito: Dictionary = await leggi("inviti_archivio/%s" % codice)
 	if not invito["ok"] or typeof(invito["dati"]) != TYPE_DICTIONARY:
 		ultimo_errore = "Codice non valido o già usato."
+		return false
+	if float(invito["dati"].get("scade", 0)) < Time.get_unix_time_from_system() * 1000:
+		ultimo_errore = "Il codice è scaduto: fanne mostrare uno nuovo."
 		return false
 	var da: String = str(invito["dati"].get("da", ""))
 	var r: Dictionary = await scrivi("legami/%s" % uid, {"archivio": da, "codice": codice})
@@ -337,6 +360,34 @@ func collega_archivio(codice: String) -> bool:
 	await _dati("inviti_archivio/%s" % codice, HTTPClient.METHOD_DELETE, null)
 	_archivio = da
 	return true
+
+
+## Questo dispositivo si segna nell'archivio, con un nome riconoscibile.
+func segna_dispositivo(nome: String) -> void:
+	var a: String = await archivio()
+	if not a.is_empty():
+		await scrivi("archivi/%s/dispositivi/%s" % [a, uid], {"nome": nome.left(60), "visto": int(Time.get_unix_time_from_system())})
+
+
+## I dispositivi collegati all'archivio: [{uid, nome, visto, questo}].
+func dispositivi() -> Array:
+	var a: String = await archivio()
+	var elenco: Array = []
+	if a.is_empty():
+		return elenco
+	var r: Dictionary = await leggi("archivi/%s/dispositivi" % a)
+	if r["ok"] and typeof(r["dati"]) == TYPE_DICTIONARY:
+		for chi in r["dati"]:
+			var d: Dictionary = r["dati"][chi]
+			elenco.append({"uid": chi, "nome": str(d.get("nome", "")), "visto": int(d.get("visto", 0)), "questo": chi == uid})
+	elenco.sort_custom(func(x, y): return x["visto"] > y["visto"])
+	return elenco
+
+
+func togli_dispositivo(chi: String) -> void:
+	var a: String = await archivio()
+	if not a.is_empty() and chi != uid:
+		await _dati("archivi/%s/dispositivi/%s" % [a, chi], HTTPClient.METHOD_DELETE, null)
 
 
 ## Le schede degli investigatori dell'archivio.
@@ -417,6 +468,76 @@ static func nuovo_codice() -> String:
 	for b in casuali:
 		codice += alfabeto[b % alfabeto.length()]
 	return codice
+
+
+# --- Partita condivisa: lo stato con il numero di versione ---------------------
+#
+# Ogni mossa scrive la versione successiva. Se due giocatori agiscono nello
+# stesso istante, il database accetta solo il primo: il secondo riceve un
+# rifiuto, si aggiorna e rifa' la mossa sulla partita nuova.
+
+## Scrive lo stato come versione "v". Restituisce "ok", "superato" (qualcuno
+## e' arrivato prima) o "errore".
+func scrivi_stato(codice: String, v: int, stato: Dictionary) -> String:
+	var r: Dictionary = await scrivi("stanze/%s/stato" % codice, {"v": v, "dati": JSON.stringify(stato), "chi": uid})
+	if r["ok"]:
+		return "ok"
+	return "superato" if r["codice"] == 401 or r["codice"] == 403 else "errore"
+
+
+## Solo il numero di versione: si chiede spesso, e' piccolissimo.
+func versione_stato(codice: String) -> int:
+	var r: Dictionary = await leggi("stanze/%s/stato/v" % codice)
+	return int(r["dati"]) if r["ok"] and r["dati"] != null else -1
+
+
+## {"v", "stato", "chi"} oppure {} se la stanza non ha ancora uno stato.
+func leggi_stato(codice: String) -> Dictionary:
+	var r: Dictionary = await leggi("stanze/%s/stato" % codice)
+	if not r["ok"] or typeof(r["dati"]) != TYPE_DICTIONARY:
+		return {}
+	var stato: Variant = JSON.parse_string(str(r["dati"].get("dati", "")))
+	return {"v": int(r["dati"].get("v", 0)), "stato": stato if typeof(stato) == TYPE_DICTIONARY else {}, "chi": str(r["dati"].get("chi", ""))}
+
+
+# --- Coda del testo libero: chi scrive per primo parla per primo ---------------
+
+func in_coda(codice: String, nome: String, testo: String) -> String:
+	var r: Dictionary = await _dati("stanze/%s/coda" % codice, HTTPClient.METHOD_POST,
+		{"chi": uid, "nome": nome.left(60), "testo": testo.left(200), "quando": {".sv": "timestamp"}})
+	return str(r["dati"].get("name", "")) if r["ok"] and typeof(r["dati"]) == TYPE_DICTIONARY else ""
+
+
+## La coda in ordine d'arrivo: [{id, chi, nome, testo, quando}].
+func coda(codice: String) -> Array:
+	var r: Dictionary = await leggi("stanze/%s/coda" % codice)
+	var elenco: Array = []
+	if r["ok"] and typeof(r["dati"]) == TYPE_DICTIONARY:
+		var chiavi: Array = r["dati"].keys()
+		chiavi.sort()
+		for k in chiavi:
+			var d: Dictionary = r["dati"][k]
+			elenco.append({"id": k, "chi": str(d.get("chi", "")), "nome": str(d.get("nome", "")), "testo": str(d.get("testo", "")), "quando": float(d.get("quando", 0))})
+	return elenco
+
+
+func esci_dalla_coda(codice: String, id: String) -> void:
+	await _dati("stanze/%s/coda/%s" % [codice, id], HTTPClient.METHOD_DELETE, null)
+
+
+# --- Modulo aggiornato in una stanza gia' aperta --------------------------------
+
+## Il Custode sostituisce avventura, mappe e documenti: la partita resta.
+func aggiorna_modulo_stanza(codice: String, avventura: Dictionary, mappe: Dictionary, documenti: Dictionary) -> bool:
+	var r: Dictionary = await _dati("stanze/%s" % codice, HTTPClient.METHOD_PATCH, {
+		"avventura": JSON.stringify(avventura), "mappe": mappe, "documenti": documenti,
+		"titolo": avventura.get("titolo", ""), "modulo_v": int(Time.get_unix_time_from_system())})
+	return r["ok"]
+
+
+func versione_modulo(codice: String) -> int:
+	var r: Dictionary = await leggi("stanze/%s/modulo_v" % codice)
+	return int(r["dati"]) if r["ok"] and r["dati"] != null else 0
 
 
 ## Salva la partita nella stanza, come testo.

@@ -30,6 +30,18 @@ var _libero: LineEdit
 var _invia: Button
 var _in_attesa_ia: bool = false
 var _salvataggio_in_corso: bool = false
+# Stanza condivisa: la versione dello stato che questo dispositivo ha visto,
+# la versione del modulo, il nome del giocatore e il controllo periodico.
+var _versione_stanza: int = 0
+var _modulo_v: int = 0
+var _nome_in_stanza: String = ""
+var _sorveglianza: Timer
+var _giri_sorveglianza: int = 0
+var _controllo_in_corso: bool = false
+var _scontro_altrui: bool = false
+# Mostrando una partita arrivata da un altro dispositivo non si salva:
+# altrimenti i dispositivi si rimbalzerebbero lo stesso stato all'infinito.
+var _senza_salvare: bool = false
 var _da_salvare: bool = false
 
 var _luogo: Label
@@ -124,8 +136,19 @@ func _ready() -> void:
 	elif OS.has_feature("web"):
 		# Per le prove sul browser: ?modulo=file.zip apre un modulo in solitaria.
 		var modulo: String = str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('modulo') ? new URL(new URLSearchParams(location.search).get('modulo'), location.href).href : ''", true))
+		# Link dai QR: ?collega=CODICE collega il dispositivo, ?stanza=CODICE
+		# porta all'ingresso della stanza. Poi il link sparisce dalla barra,
+		# cosi' ricaricando la pagina non si ripete.
+		var collega: String = str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('collega') || ''", true)).strip_edges()
+		var entra: String = str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('stanza') || ''", true)).strip_edges()
+		if not collega.is_empty() or not entra.is_empty():
+			JavaScriptBridge.eval("(function(){var u=new URL(location.href);u.searchParams.delete('collega');u.searchParams.delete('stanza');history.replaceState(null,'',u.href);})()", true)
 		if not modulo.is_empty():
 			_modulo_da_indirizzo(modulo)
+		elif not collega.is_empty():
+			_pannello_collegamento(_chiudi_velo, collega.to_upper().left(8))
+		elif not entra.is_empty():
+			_apri_ingresso("", entra.to_upper().left(8))
 
 
 # --- Menu iniziale -------------------------------------------------------
@@ -149,7 +172,7 @@ func _leggi_json(percorso: String) -> Dictionary:
 
 func _pulisci() -> void:
 	for figlio in get_children():
-		if (figlio is ColorRect and figlio.get_index() == 0) or figlio == rete or figlio == ia or figlio == _tastiera:
+		if (figlio is ColorRect and figlio.get_index() == 0) or figlio is Rete or figlio == ia or figlio == _tastiera or figlio == _sorveglianza:
 			continue
 		remove_child(figlio)
 		figlio.queue_free()
@@ -297,7 +320,7 @@ func _mostra_riassunto() -> void:
 
 
 func _salva() -> void:
-	if partita == null:
+	if partita == null or _senza_salvare:
 		return
 	_salva_veterani()
 	if not stanza.is_empty():
@@ -334,6 +357,7 @@ func _sincronizza(aggiorna_vista: bool) -> void:
 	_archivio = await rete.archivio()
 	if _archivio.is_empty():
 		return
+	rete.segna_dispositivo(_nome_dispositivo())
 	if not await Archivio.sincronizza(rete, SALVATAGGIO):
 		return
 	_sincronizzato = true
@@ -364,8 +388,139 @@ func _salva_in_stanza() -> void:
 	_da_salvare = true
 	while _da_salvare and partita != null and not stanza.is_empty():
 		_da_salvare = false
-		await rete.salva_partita(stanza, {"partita": partita.in_dizionario(), "attivo": attivo, "pagine": pagine.slice(maxi(0, pagine.size() - 40))})
+		var esito: String = await rete.scrivi_stato(stanza, _versione_stanza + 1, _stato_stanza())
+		if esito == "ok":
+			_versione_stanza += 1
+		elif esito == "superato":
+			# Un altro giocatore ha mosso nello stesso istante: vale la sua mossa.
+			_da_salvare = false
+			_salvataggio_in_corso = false
+			await _ricarica_stanza("Un altro giocatore ha agito nello stesso momento: vale la sua mossa. Se serve, ripeti la tua.")
+			return
 	_salvataggio_in_corso = false
+
+
+func _stato_stanza() -> Dictionary:
+	return {"partita": partita.in_dizionario(), "pagine": pagine.slice(maxi(0, pagine.size() - 40))}
+
+
+# --- Stanza condivisa: tutti vedono la stessa partita ----------------------
+
+func _avvia_sorveglianza() -> void:
+	if _sorveglianza == null:
+		_sorveglianza = Timer.new()
+		_sorveglianza.wait_time = 2.0
+		_sorveglianza.timeout.connect(_controlla_stanza)
+		add_child(_sorveglianza)
+	_sorveglianza.start()
+
+
+## Ogni due secondi: e' cambiato qualcosa? Una mossa di un altro giocatore,
+## la coda del Custode IA, un modulo aggiornato.
+func _controlla_stanza() -> void:
+	if stanza.is_empty() or partita == null:
+		_sorveglianza.stop()
+		return
+	if _controllo_in_corso:
+		return
+	_controllo_in_corso = true
+	_giri_sorveglianza += 1
+	var codice: String = stanza
+	if _giri_sorveglianza % 5 == 0:
+		var mv: int = await rete.versione_modulo(codice)
+		if codice == stanza and mv > _modulo_v:
+			await _ricarica_modulo()
+	var v: int = await rete.versione_stato(codice)
+	var occupato: bool = _salvataggio_in_corso or _in_attesa_ia or _visore_aperto() or (_velo != null and not _velo.has_meta("attesa_scontro"))
+	if codice == stanza and v > _versione_stanza and not occupato:
+		await _ricarica_stanza("")
+	if codice == stanza and partita != null and not _in_attesa_ia:
+		_mostra_coda(await rete.coda(codice))
+	_controllo_in_corso = false
+
+
+func _visore_aperto() -> bool:
+	for figlio in get_children():
+		if figlio is VisoreDocumento and not figlio.is_queued_for_deletion():
+			return true
+	return false
+
+
+## Chi sta parlando con il Custode IA, visto dagli altri giocatori.
+func _mostra_coda(elenco: Array) -> void:
+	if _guida == null or not is_instance_valid(_guida):
+		return
+	var altri: Array = elenco.filter(func(x): return x["chi"] != rete.uid)
+	if altri.is_empty():
+		if _guida.has_meta("coda"):
+			_guida.remove_meta("coda")
+			_avviso("")
+			_aggiorna()
+		return
+	_guida.set_meta("coda", true)
+	_avviso("Il Custode sta ascoltando %s%s" % [altri[0]["nome"], ": aspetta il tuo turno" if altri.size() == 1 else " (altri %d in coda)" % (altri.size() - 1)])
+
+
+## Prende lo stato piu' recente della stanza e lo mostra.
+func _ricarica_stanza(messaggio: String) -> void:
+	var r: Dictionary = await rete.leggi_stato(stanza)
+	if r.is_empty() or partita == null or not r["stato"].has("partita"):
+		return
+	_versione_stanza = int(r["v"])
+	var nome_attivo: String = _inv().nome
+	partita = Partita.da_dizionario(r["stato"]["partita"], partita.avventura, amb)
+	attivo = 0
+	for i in range(partita.gruppo.size()):
+		if partita.gruppo[i].nome == nome_attivo:
+			attivo = i
+	pagine = r["stato"].get("pagine", [])
+	if pagine.is_empty():
+		pagine = [_testo_voci(0)]
+	indice_pagina = pagine.size() - 1
+	_riga = 0
+	# Uno scontro o un inseguimento li guida il dispositivo che li ha
+	# cominciati: gli altri aspettano che finiscano.
+	var in_corso: bool = not partita.scontro_richiesto.is_empty() or not partita.inseguimento_richiesto.is_empty()
+	_scontro_altrui = in_corso and scontro == null and inseguimento == null and r["chi"] != rete.uid
+	if not in_corso:
+		scontro = null
+		inseguimento = null
+	if _velo != null and _velo.has_meta("attesa_scontro"):
+		_chiudi_velo()
+	_senza_salvare = true
+	_mostra_gioco()
+	_senza_salvare = false
+	if _scontro_altrui:
+		var colonna: VBoxContainer = _apri_velo("Scontro in corso")
+		_velo.set_meta("attesa_scontro", true)
+		colonna.add_child(Stile.a_capo(Stile.etichetta("Lo guida il dispositivo di chi l'ha cominciato. Quando finisce, la partita qui si aggiorna da sola.", 16, Stile.TESTO, 560)))
+	elif not messaggio.is_empty():
+		_avviso(messaggio, true)
+
+
+## Il Custode ha messo nella stanza una versione nuova del modulo.
+func _ricarica_modulo() -> void:
+	var r: Dictionary = await rete.entra(stanza, _nome_in_stanza)
+	if not r["ok"] or partita == null:
+		return
+	_modulo_v = int(r.get("modulo_v", 0))
+	_mappe_remote = r["mappe"]
+	_documenti_remoti = r.get("documenti", {})
+	_immagini = {}
+	var stato: Dictionary = r["partita"].get("partita", partita.in_dizionario()) if r["partita"].has("partita") else partita.in_dizionario()
+	_versione_stanza = int(r.get("versione", _versione_stanza))
+	partita = Partita.da_dizionario(stato, r["avventura"], amb)
+	attivo = clampi(attivo, 0, partita.gruppo.size() - 1)
+	if _velo != null:
+		_chiudi_velo()
+	_senza_salvare = true
+	_mostra_gioco()
+	_senza_salvare = false
+	var colonna: VBoxContainer = _apri_velo("Modulo aggiornato")
+	colonna.add_child(Stile.a_capo(Stile.etichetta("Il Custode ha messo nella stanza una versione nuova dell'avventura. La partita continua da dove era.", 16, Stile.TESTO, 560)))
+	var continua: Button = Stile.bottone("Continua", "primario", Vector2(200, 52))
+	continua.pressed.connect(_chiudi_velo)
+	colonna.add_child(continua)
 
 
 # --- Custode: aprire le stanze dal gioco ---------------------------------
@@ -398,27 +553,13 @@ func _apri_custode() -> void:
 		"errore":
 			colonna.add_child(Stile.a_capo(Stile.etichetta(rete.ultimo_errore if not rete.ultimo_errore.is_empty() else "Collegamento non riuscito.", 16, Stile.ACCENTO, 600)))
 		"altro":
-			colonna.add_child(Stile.a_capo(Stile.etichetta("Il Custode è un altro dispositivo. Per usare la biblioteca anche da qui, sull'altro dispositivo apri Biblioteca, tocca Altri dispositivi e scrivi qui il codice che ti mostra.", 16, Stile.TESTO, 600)))
-			var campo := LineEdit.new()
-			campo.placeholder_text = "Codice del dispositivo"
-			campo.custom_minimum_size = Vector2(520, 52)
-			campo.alignment = HORIZONTAL_ALIGNMENT_CENTER
-			campo.add_theme_font_size_override("font_size", 22)
-			colonna.add_child(campo)
-			var errore: Label = Stile.a_capo(Stile.etichetta("", 15, Stile.ACCENTO, 520))
-			colonna.add_child(errore)
-			var collega: Button = Stile.bottone("Collega questo dispositivo", "primario", Vector2(520, 56))
-			collega.pressed.connect(func():
-				collega.disabled = true
-				if await rete.collega_dispositivo(campo.text):
-					_apri_custode()
-				else:
-					errore.text = rete.ultimo_errore
-					collega.disabled = false)
+			colonna.add_child(Stile.a_capo(Stile.etichetta("La biblioteca è del Custode, e il Custode sono i dispositivi di un'altra persona, oppure tuoi ma non ancora collegati a questo. Se sono tuoi, collega questo dispositivo: da quel momento è Custode anche lui.", 16, Stile.TESTO, 600)))
+			var collega: Button = Stile.bottone("Collega questo dispositivo", "primario", Vector2(420, 56))
+			collega.pressed.connect(func(): _pannello_collegamento(_apri_custode))
 			colonna.add_child(collega)
 		"nessuno":
-			colonna.add_child(Stile.a_capo(Stile.etichetta("Nessun dispositivo è ancora il Custode. Il Custode è l'unico che può aprire stanze e caricare avventure. Si sceglie una volta sola: fallo dal dispositivo dove tieni i file delle avventure.", 16, Stile.TESTO, 600)))
-			var divento: Button = Stile.bottone("Questo dispositivo diventa il Custode", "primario", Vector2(520, 56))
+			colonna.add_child(Stile.a_capo(Stile.etichetta("Nessuno è ancora il Custode. Il Custode apre le stanze e carica le avventure. Non è un dispositivo solo: diventano Custode tutti i tuoi dispositivi collegati, il Mac, l'iPad, il telefono.", 16, Stile.TESTO, 600)))
+			var divento: Button = Stile.bottone("I miei dispositivi diventano il Custode", "primario", Vector2(520, 56))
 			divento.pressed.connect(func():
 				divento.disabled = true
 				await rete.diventa_custode()
@@ -438,21 +579,7 @@ func _tasto_chiudi(colonna: VBoxContainer) -> void:
 
 
 func _pannello_dispositivi() -> void:
-	var colonna: VBoxContainer = _apri_velo("Altri dispositivi")
-	colonna.add_child(Stile.etichetta("Creazione del codice", 16, Stile.TENUE, 400))
-	var questo: Control = _velo
-	var codice: String = await rete.invita_dispositivo()
-	if _velo != questo:
-		return
-	colonna = _apri_velo("Altri dispositivi")
-	if codice.is_empty():
-		colonna.add_child(Stile.a_capo(Stile.etichetta("Non riesco a creare il codice. Hai incollato le regole nuove in Firebase?", 16, Stile.ACCENTO, 600)))
-	else:
-		colonna.add_child(Stile.a_capo(Stile.etichetta("Sull'altro dispositivo (per esempio il Mac) apri il gioco, tocca Biblioteca (Custode) e scrivi questo codice. Vale una volta sola.", 16, Stile.TESTO, 600)))
-		var grande: Label = Stile.titolo("%s %s" % [codice.left(8), codice.right(8)], 40, Stile.ACCENTO, 520)
-		colonna.add_child(grande)
-		colonna.add_child(Stile.a_capo(Stile.etichetta("Poi anche quel dispositivo vede la biblioteca, apre stanze e può fare da postazione per l'IA.", 15, Stile.TENUE, 600)))
-	_tasto_chiudi(colonna)
+	_pannello_collegamento(_chiudi_velo)
 
 
 func _pannello_stanze() -> void:
@@ -497,13 +624,62 @@ func _mostra_editor(p: Pacchetto) -> void:
 func _mostra_biblioteca() -> void:
 	_pulisci()
 	var vista := BibliotecaVista.new(rete)
-	vista.gioca.connect(func(p: Pacchetto): _scegli_gruppo(p.avventura, func(d): _crea_stanza(d, p.mappe_base64(), [], p.documenti_base64())))
+	vista.gioca.connect(_gioca_modulo)
 	vista.modifica.connect(_mostra_editor)
 	vista.indietro.connect(_mostra_menu)
 	vista.stanze.connect(_pannello_stanze)
 	vista.impostazioni_ia.connect(_pannello_ia)
 	vista.dispositivi.connect(_pannello_dispositivi)
 	add_child(vista)
+
+
+## Un modulo dalla biblioteca: stanza nuova, oppure versione nuova del modulo
+## in una stanza gia' aperta con la stessa avventura, senza perdere la partita.
+func _gioca_modulo(p: Pacchetto) -> void:
+	var nuova := func():
+		_chiudi_velo()
+		_scegli_gruppo(p.avventura, func(d): _crea_stanza(d, p.mappe_base64(), [], p.documenti_base64()))
+	var titolo: String = str(p.avventura.get("titolo", ""))
+	var colonna: VBoxContainer = _apri_velo(titolo)
+	colonna.add_child(Stile.etichetta("Controllo delle stanze aperte", 16, Stile.TENUE, 400))
+	var questo: Control = _velo
+	var uguali: Array = (await rete.elenco_stanze()).filter(func(x): return x["titolo"] == titolo)
+	if _velo != questo:
+		return
+	if uguali.is_empty():
+		nuova.call()
+		return
+	colonna = _apri_velo(titolo)
+	colonna.add_child(Stile.a_capo(Stile.etichetta("Questa avventura è già in una stanza aperta. Puoi mettere lì il modulo nuovo: la partita continua da dove era e i giocatori lo ricevono da soli, senza uscire.", 16, Stile.TESTO, 620)))
+	var esito: Label = Stile.a_capo(Stile.etichetta("", 15, Stile.ACCENTO, 600))
+	for i in range(mini(3, uguali.size())):
+		var codice: String = uguali[i]["codice"]
+		var riga := HBoxContainer.new()
+		riga.add_theme_constant_override("separation", 8)
+		colonna.add_child(riga)
+		var nome: Label = Stile.etichetta("Stanza %s" % codice, 17, Stile.TESTO, 220)
+		nome.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		riga.add_child(nome)
+		var aggiorna: Button = Stile.bottone("Aggiorna il modulo qui", "primario", Vector2(260, 48))
+		aggiorna.pressed.connect(func():
+			aggiorna.disabled = true
+			esito.text = "Caricamento in corso"
+			if await rete.aggiorna_modulo_stanza(codice, p.avventura, p.mappe_base64(), p.documenti_base64()):
+				esito.text = "Fatto: la stanza %s ha il modulo nuovo. La partita è rimasta com'era." % codice
+			else:
+				esito.text = "Non è andata: %s" % rete.ultimo_errore
+				aggiorna.disabled = false)
+		riga.add_child(aggiorna)
+	colonna.add_child(esito)
+	var tasti := HBoxContainer.new()
+	tasti.add_theme_constant_override("separation", 8)
+	colonna.add_child(tasti)
+	var apri: Button = Stile.bottone("Apri una stanza nuova", "normale", Vector2(260, 48))
+	apri.pressed.connect(nuova)
+	tasti.add_child(apri)
+	var chiudi: Button = Stile.bottone("Chiudi", "piatto", Vector2(160, 48))
+	chiudi.pressed.connect(_chiudi_velo)
+	tasti.add_child(chiudi)
 
 
 func _crea_stanza(dati: Dictionary, mappe: Dictionary, mancanti: Array = [], documenti: Dictionary = {}) -> void:
@@ -522,8 +698,8 @@ func _crea_stanza(dati: Dictionary, mappe: Dictionary, mancanti: Array = [], doc
 func _esito_stanza(codice: String, avviso: String) -> void:
 	var colonna: VBoxContainer = _apri_velo("Stanza aperta" if not codice.is_empty() else "Stanza non aperta")
 	if not codice.is_empty():
-		colonna.add_child(Stile.etichetta("Codice da dare ai giocatori:", 15, Stile.TENUE, 400))
-		colonna.add_child(Stile.etichetta(codice, 52, Stile.ACCENTO, 400))
+		_mostra_codice(colonna, codice, "%s?stanza=%s" % [_indirizzo_gioco(), codice],
+			"I giocatori inquadrano il QR con la fotocamera, oppure aprono il gioco, toccano Entra in una stanza e scrivono il codice.")
 		var entra: Button = Stile.bottone("Entra nella stanza", "primario", Vector2(400, 56))
 		entra.pressed.connect(func(): _entra_in_stanza(codice, "Custode"))
 		colonna.add_child(entra)
@@ -532,18 +708,19 @@ func _esito_stanza(codice: String, avviso: String) -> void:
 	_tasto_chiudi(colonna)
 
 
-func _apri_ingresso(messaggio: String) -> void:
+func _apri_ingresso(messaggio: String, codice_dato: String = "") -> void:
 	var colonna: VBoxContainer = _apri_velo("Entra in una stanza")
 	if not rete.configurata():
 		colonna.add_child(Stile.a_capo(Stile.etichetta("Il collegamento online non è ancora configurato in questa versione.", 16, Stile.TENUE, 600)))
 	else:
-		colonna.add_child(Stile.a_capo(Stile.etichetta("Scrivi il codice di otto caratteri che il Custode ha mostrato sul Mac.", 15, Stile.TENUE, 600)))
+		colonna.add_child(Stile.a_capo(Stile.etichetta("Scrivi il codice della stanza che ti ha dato il Custode, oppure inquadra il suo QR con la fotocamera.", 15, Stile.TENUE, 600)))
 	var codice := LineEdit.new()
 	codice.placeholder_text = "Codice della stanza"
 	codice.max_length = 8
 	codice.custom_minimum_size = Vector2(400, 52)
 	codice.add_theme_font_size_override("font_size", 22)
 	codice.editable = rete.configurata()
+	codice.text = codice_dato
 	colonna.add_child(codice)
 	var nome := LineEdit.new()
 	nome.placeholder_text = "Il tuo nome"
@@ -604,6 +781,11 @@ func _entra_in_stanza(codice: String, nome: String) -> void:
 		_apri_ingresso(rete.ultimo_errore)
 		return
 	stanza = r["codice"]
+	_versione_stanza = int(r.get("versione", 0))
+	_modulo_v = int(r.get("modulo_v", 0))
+	_nome_in_stanza = nome
+	_scontro_altrui = false
+	_avvia_sorveglianza()
 	if rete.configurata():
 		rete.ricorda_stanza(stanza, str(r.get("titolo", r["avventura"].get("titolo", ""))))
 	percorso_avventura = ""
@@ -835,14 +1017,14 @@ func _aggiorna() -> void:
 	if partita == null:
 		return
 	# Uno scontro richiesto dall'avventura parte da solo.
-	while scontro == null and not partita.scontro_richiesto.is_empty() and partita.finale.is_empty():
+	while not _scontro_altrui and scontro == null and not partita.scontro_richiesto.is_empty() and partita.finale.is_empty():
 		var prima: int = partita.diario.size()
 		scontro = Scontro.avvia(partita, partita.scontro_richiesto)
 		_bersaglio = ""
 		_nuova_pagina(prima)
 		if scontro.finito:
 			scontro = null
-	while scontro == null and inseguimento == null and not partita.inseguimento_richiesto.is_empty() and partita.finale.is_empty():
+	while not _scontro_altrui and scontro == null and inseguimento == null and not partita.inseguimento_richiesto.is_empty() and partita.finale.is_empty():
 		var prima_corsa: int = partita.diario.size()
 		inseguimento = Inseguimento.avvia(partita, partita.inseguimento_richiesto)
 		_nuova_pagina(prima_corsa)
@@ -1513,6 +1695,18 @@ func _testo_libero() -> void:
 	_tastiera.chiudi()
 	_in_attesa_ia = true
 	_aggiorna_libero()
+	var mia_voce: String = ""
+	if not stanza.is_empty():
+		# In una stanza il Custode ascolta un giocatore alla volta, nell'ordine
+		# in cui hanno scritto; poi risponde sulla partita aggiornata.
+		mia_voce = await _aspetta_il_turno(testo)
+		if mia_voce.is_empty() or partita == null:
+			_in_attesa_ia = false
+			if partita != null:
+				_aggiorna_libero()
+			return
+		if await rete.versione_stato(stanza) > _versione_stanza:
+			await _ricarica_stanza("")
 	var inv: Investigatore = _inv()
 	var messaggi: Array = CustodeIA.messaggi(partita, inv, testo)
 	var risposta: Dictionary = {}
@@ -1534,12 +1728,57 @@ func _testo_libero() -> void:
 	if partita == null:
 		return
 	if risposta.is_empty() or risposta.get("tipo", "") == "errore":
+		if not mia_voce.is_empty():
+			rete.esci_dalla_coda(stanza, mia_voce)
 		_avviso(str(risposta.get("testo", errore)), true)
 		_aggiorna_libero()
 		return
 	_avviso("")
 	_libero.text = ""
 	_gioca(func(): TestoLibero.applica(partita, inv, testo, risposta, gruppo_unito))
+	if not mia_voce.is_empty():
+		# Il turno passa al prossimo solo quando la mossa e' salvata.
+		while _salvataggio_in_corso:
+			await get_tree().create_timer(0.2).timeout
+		await rete.esci_dalla_coda(stanza, mia_voce)
+
+
+const ATTESA_MASSIMA_CODA := 180.0
+const VOCE_SCADUTA_MS := 120000.0
+
+## Mette la domanda in coda e aspetta che tocchi a lei. Restituisce l'id della
+## voce in coda, oppure "" se non si e' riusciti (l'avviso spiega perche').
+func _aspetta_il_turno(testo: String) -> String:
+	var codice: String = stanza
+	var mia: String = await rete.in_coda(codice, _nome_in_stanza if not _nome_in_stanza.is_empty() else _inv().nome, testo)
+	if mia.is_empty():
+		_avviso("Non riesco a mettere la domanda in coda (%s)." % rete.ultimo_errore, true)
+		return ""
+	var inizio: int = Time.get_ticks_msec()
+	while codice == stanza and partita != null:
+		var elenco: Array = await rete.coda(codice)
+		var io: Array = elenco.filter(func(x): return x["id"] == mia)
+		if io.is_empty():
+			_avviso("La tua domanda è uscita dalla coda: riscrivila.", true)
+			return ""
+		var prima: Array = []
+		for voce in elenco:
+			if voce["id"] == mia:
+				break
+			if voce["quando"] < io[0]["quando"] - VOCE_SCADUTA_MS:
+				# Una domanda rimasta li' da troppo: chi l'ha scritta se n'e' andato.
+				rete.esci_dalla_coda(codice, voce["id"])
+			else:
+				prima.append(voce)
+		if prima.is_empty():
+			return mia
+		_avviso("In coda: il Custode sta ascoltando %s. Poi tocca a te%s." % [prima[0]["nome"], "" if prima.size() == 1 else " (prima di te altri %d)" % (prima.size() - 1)])
+		if (Time.get_ticks_msec() - inizio) / 1000.0 > ATTESA_MASSIMA_CODA:
+			await rete.esci_dalla_coda(codice, mia)
+			_avviso("Il Custode è rimasto occupato troppo a lungo: riprova tra poco.", true)
+			return ""
+		await get_tree().create_timer(1.5).timeout
+	return ""
 
 
 ## Messaggio ben visibile sopra le azioni (attesa o errore dell'IA);
@@ -2013,7 +2252,7 @@ func _mostra_investigatori(pagina: int) -> void:
 		dopo.pressed.connect(func(): _mostra_investigatori(pagina + 1))
 		tasti.add_child(dopo)
 	if rete.configurata():
-		var altri: Button = Stile.bottone("Altri dispositivi", "normale", Vector2(170, 48))
+		var altri: Button = Stile.bottone("I tuoi dispositivi", "normale", Vector2(190, 48))
 		altri.pressed.connect(_collega_archivio)
 		tasti.add_child(altri)
 	var chiudi: Button = Stile.bottone("Chiudi", "piatto", Vector2(110, 48))
@@ -2040,44 +2279,172 @@ func _descrivi_investigatore(dati: Dictionary) -> String:
 ## Collegare iPad e Mac allo stesso archivio: uno mostra il codice,
 ## l'altro lo scrive.
 func _collega_archivio() -> void:
-	var colonna: VBoxContainer = _apri_velo("Altri dispositivi")
-	colonna.add_child(Stile.etichetta("Creazione del codice", 16, Stile.TENUE, 400))
+	await _pannello_collegamento(func(): _mostra_investigatori(0))
+
+
+const INDIRIZZO_GIOCO := "https://tannoiser2.github.io/GURPS/"
+
+## L'indirizzo del gioco, per i link e i QR: quello aperto ora, se sul web.
+func _indirizzo_gioco() -> String:
+	if OS.has_feature("web"):
+		var qui: String = str(JavaScriptBridge.eval("location.origin + location.pathname", true))
+		if qui.begins_with("http"):
+			return qui
+	return INDIRIZZO_GIOCO
+
+
+## Un nome che si riconosce: "Safari su iPad", "Chrome su Mac".
+func _nome_dispositivo() -> String:
+	if not OS.has_feature("web"):
+		return "App su %s" % OS.get_name()
+	var ua: String = str(JavaScriptBridge.eval("navigator.userAgent + ' tocco=' + (navigator.maxTouchPoints || 0)", true))
+	var cosa: String = "computer"
+	if ua.contains("iPad") or (ua.contains("Macintosh") and not ua.ends_with("tocco=0")):
+		cosa = "iPad"
+	elif ua.contains("iPhone"):
+		cosa = "iPhone"
+	elif ua.contains("Android"):
+		cosa = "Android"
+	elif ua.contains("Macintosh"):
+		cosa = "Mac"
+	elif ua.contains("Windows"):
+		cosa = "PC Windows"
+	elif ua.contains("Linux"):
+		cosa = "Linux"
+	var browser: String = "Browser"
+	if ua.contains("Edg/"):
+		browser = "Edge"
+	elif ua.contains("Firefox") or ua.contains("FxiOS"):
+		browser = "Firefox"
+	elif ua.contains("CriOS") or ua.contains("Chrome"):
+		browser = "Chrome"
+	elif ua.contains("Safari"):
+		browser = "Safari"
+	return "%s su %s" % [browser, cosa]
+
+
+static func _tempo_fa(quando: int) -> String:
+	var secondi: int = int(Time.get_unix_time_from_system()) - quando
+	if secondi < 120:
+		return "adesso"
+	if secondi < 7200:
+		return "%d minuti fa" % (secondi / 60)
+	if secondi < 172800:
+		return "%d ore fa" % (secondi / 3600)
+	return "%d giorni fa" % (secondi / 86400)
+
+
+## Codice grande, QR da inquadrare con la fotocamera e il link in chiaro.
+func _mostra_codice(colonna: VBoxContainer, codice: String, link: String, nota: String) -> void:
+	var riga := HBoxContainer.new()
+	riga.add_theme_constant_override("separation", 20)
+	colonna.add_child(riga)
+	var qr := CodiceQR.new(link)
+	qr.custom_minimum_size = Vector2(190, 190)
+	riga.add_child(qr)
+	var testo := VBoxContainer.new()
+	testo.add_theme_constant_override("separation", 6)
+	testo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	riga.add_child(testo)
+	var spaziato: String = codice.left(3) + " " + codice.substr(3) if codice.length() == 6 else codice
+	testo.add_child(Stile.titolo(spaziato, 44, Stile.ACCENTO, 300))
+	testo.add_child(Stile.a_capo(Stile.etichetta(nota, 15, Stile.TESTO, 380)))
+	var indirizzo: Label = Stile.etichetta(link, 13, Stile.TENUE, 380)
+	indirizzo.clip_text = true
+	testo.add_child(indirizzo)
+
+
+## I tuoi dispositivi: chi e' collegato, chi e' il Custode, e come collegarne
+## un altro con un codice corto, un link o il QR.
+func _pannello_collegamento(ritorno: Callable, codice_dato: String = "") -> void:
+	var colonna: VBoxContainer = _apri_velo("I tuoi dispositivi")
+	if not rete.configurata():
+		colonna.add_child(Stile.a_capo(Stile.etichetta("Il collegamento online non è configurato in questa versione.", 16, Stile.TENUE, 600)))
+		_tasto_chiudi(colonna)
+		return
+	colonna.add_child(Stile.etichetta("Lettura dei dispositivi", 16, Stile.TENUE, 400))
 	var questo: Control = _velo
-	var codice: String = await rete.invita_archivio()
+	await rete.segna_dispositivo(_nome_dispositivo())
+	var elenco: Array = await rete.dispositivi()
+	var ruolo: String = await rete.ruolo_custode()
 	if _velo != questo:
 		return
-	colonna = _apri_velo("Altri dispositivi")
-	if codice.is_empty():
-		colonna.add_child(Stile.a_capo(Stile.etichetta("Non riesco a creare il codice. Hai incollato in Firebase le regole nuove?", 16, Stile.ACCENTO, 600)))
-	else:
-		colonna.add_child(Stile.a_capo(Stile.etichetta("Per avere gli stessi investigatori e la stessa partita su un altro dispositivo, aprilo, vai in Investigatori, tocca Altri dispositivi e scrivi lì questo codice. Vale una volta sola.", 16, Stile.TESTO, 600)))
-		colonna.add_child(Stile.titolo("%s %s" % [codice.left(8), codice.right(8)], 40, Stile.ACCENTO, 520))
-	colonna.add_child(Stile.a_capo(Stile.etichetta("Oppure, se il codice l'ha mostrato l'altro dispositivo, scrivilo qui: questo dispositivo userà il suo archivio, e gli investigatori creati qui vi si aggiungono.", 15, Stile.TENUE, 600)))
+	colonna = _apri_velo("I tuoi dispositivi")
+	var stato: String = {"io": "Il Custode sei tu: tutti questi dispositivi aprono stanze e usano la biblioteca.",
+		"altro": "Il Custode è un'altra persona: qui giochi da investigatore.",
+		"nessuno": "Nessuno è ancora il Custode: puoi diventarlo da Biblioteca (Custode)."}.get(ruolo, "Non riesco a sapere chi è il Custode.")
+	colonna.add_child(Stile.a_capo(Stile.etichetta(stato, 16, Stile.ACCENTO, 640)))
+	colonna.add_child(Stile.a_capo(Stile.etichetta("Tutti i dispositivi collegati hanno gli stessi investigatori, la stessa partita in solitaria e lo stesso ruolo.", 15, Stile.TENUE, 640)))
+	for i in range(mini(4, elenco.size())):
+		var d: Dictionary = elenco[i]
+		var riga := HBoxContainer.new()
+		riga.add_theme_constant_override("separation", 8)
+		colonna.add_child(riga)
+		var nome: Label = Stile.etichetta("%s%s" % [d["nome"], "   (questo)" if d["questo"] else ""], 16, Stile.TESTO, 300)
+		nome.clip_text = true
+		nome.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		riga.add_child(nome)
+		riga.add_child(Stile.etichetta(_tempo_fa(d["visto"]), 14, Stile.TENUE, 130))
+		if not d["questo"]:
+			var chi: String = d["uid"]
+			var togli: Button = Stile.bottone("Togli dall'elenco", "piatto", Vector2(170, 40))
+			togli.pressed.connect(func():
+				togli.disabled = true
+				await rete.togli_dispositivo(chi)
+				_pannello_collegamento(ritorno))
+			riga.add_child(togli)
+	if elenco.size() > 4:
+		colonna.add_child(Stile.etichetta("e altri %d" % (elenco.size() - 4), 14, Stile.TENUE, 200))
+	# Il codice per un dispositivo nuovo nasce solo quando serve.
+	var spazio_codice := VBoxContainer.new()
+	colonna.add_child(spazio_codice)
+	var nuovo: Button = Stile.bottone("Collega un altro dispositivo", "primario", Vector2(360, 52))
+	nuovo.pressed.connect(func():
+		nuovo.disabled = true
+		var codice: String = await rete.invita_archivio()
+		if not is_instance_valid(spazio_codice):
+			return
+		nuovo.visible = false
+		if codice.is_empty():
+			spazio_codice.add_child(Stile.a_capo(Stile.etichetta("Non riesco a creare il codice. Hai incollato in Firebase le regole nuove?", 16, Stile.ACCENTO, 600)))
+		else:
+			_mostra_codice(spazio_codice, codice, "%s?collega=%s" % [_indirizzo_gioco(), codice],
+				"Inquadra il QR con la fotocamera dell'altro dispositivo, oppure scrivi il codice lì, in I tuoi dispositivi. Vale %d minuti e una volta sola." % Rete.MINUTI_INVITO))
+	spazio_codice.add_child(nuovo)
+	var riga_codice := HBoxContainer.new()
+	riga_codice.add_theme_constant_override("separation", 8)
+	colonna.add_child(riga_codice)
 	var campo := LineEdit.new()
-	campo.placeholder_text = "Codice dell'altro dispositivo"
-	campo.custom_minimum_size = Vector2(520, 52)
+	campo.placeholder_text = "Hai un codice? Scrivilo qui"
+	campo.max_length = 8
+	campo.text = codice_dato
+	campo.custom_minimum_size = Vector2(320, 52)
 	campo.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	campo.add_theme_font_size_override("font_size", 22)
-	colonna.add_child(campo)
-	var errore: Label = Stile.a_capo(Stile.etichetta("", 15, Stile.ACCENTO, 520))
+	campo.add_theme_font_size_override("font_size", 20)
+	riga_codice.add_child(campo)
+	var collega: Button = Stile.bottone("Collega questo", "normale", Vector2(180, 52))
+	riga_codice.add_child(collega)
+	var errore: Label = Stile.a_capo(Stile.etichetta("", 15, Stile.ACCENTO, 560))
 	colonna.add_child(errore)
-	var tasti := HBoxContainer.new()
-	tasti.add_theme_constant_override("separation", 8)
-	colonna.add_child(tasti)
-	var collega: Button = Stile.bottone("Collega questo dispositivo", "primario", Vector2(300, 52))
-	collega.pressed.connect(func():
+	var esegui := func():
 		collega.disabled = true
+		errore.text = "Collegamento in corso"
 		if await rete.collega_archivio(campo.text):
 			_archivio = await rete.archivio()
 			_sincronizzato = false
-			_mostra_investigatori(0)
-		else:
+			await rete.segna_dispositivo(_nome_dispositivo())
+			_sincronizza(false)
+			_avvia_postazione()
+			_pannello_collegamento(ritorno)
+		elif is_instance_valid(errore):
 			errore.text = rete.ultimo_errore
-			collega.disabled = false)
-	tasti.add_child(collega)
-	var indietro: Button = Stile.bottone("Indietro", "piatto", Vector2(140, 52))
-	indietro.pressed.connect(func(): _mostra_investigatori(0))
-	tasti.add_child(indietro)
+			collega.disabled = false
+	collega.pressed.connect(esegui)
+	var chiudi: Button = Stile.bottone("Chiudi", "piatto", Vector2(160, 48))
+	chiudi.pressed.connect(ritorno)
+	colonna.add_child(chiudi)
+	if not codice_dato.is_empty():
+		esegui.call()
 
 
 ## Prima di giocare: chi forma il gruppo? Pregenerati del modulo e
@@ -2293,6 +2660,16 @@ func _schermate_stanza(cartella: String, codice: String) -> void:
 	for i in range(40):
 		await get_tree().process_frame
 	await _scatta(cartella, "09b_custode")
+	await rete.segna_dispositivo("Safari su iPad")
+	_pannello_collegamento(_chiudi_velo)
+	for i in range(60):
+		await get_tree().process_frame
+	for b in _velo.find_children("*", "Button", true, false):
+		if b.text == "Collega un altro dispositivo":
+			b.pressed.emit()
+	for i in range(60):
+		await get_tree().process_frame
+	await _scatta(cartella, "09a_dispositivi")
 	_esito_stanza("K7MPQ2XD", "")
 	await _scatta(cartella, "09c_codice")
 	_apri_ingresso("")
@@ -2303,6 +2680,22 @@ func _schermate_stanza(cartella: String, codice: String) -> void:
 	for i in range(30):
 		await get_tree().process_frame
 	await _scatta(cartella, "12_stanza_dopo_una_mossa")
+	# Un altro giocatore muove da un altro dispositivo e poi parla al Custode IA.
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Rete.RICORDO))
+	var altro := Rete.new(rete.configurazione)
+	add_child(altro)
+	await altro.entra(codice, "Bruno")
+	var copia: Partita = Partita.da_dizionario(partita.in_dizionario(), partita.avventura, amb)
+	copia.esegui("relitto_individuare", copia.gruppo[mini(1, copia.gruppo.size() - 1)])
+	await altro.scrivi_stato(codice, _versione_stanza + 1, {"partita": copia.in_dizionario(), "pagine": pagine + ["[b]Mercante di Antichità[/b] fruga tra i rottami."]})
+	await altro.in_coda(codice, "Bruno", "frugo tra le reti")
+	for i in range(300):
+		await get_tree().process_frame
+	await get_tree().create_timer(3.0).timeout
+	await _scatta(cartella, "13_mossa_di_un_altro")
+	await rete.aggiorna_modulo_stanza(codice, partita.avventura, _mappe_remote, _documenti_remoti)
+	await get_tree().create_timer(12.0).timeout
+	await _scatta(cartella, "14_modulo_aggiornato")
 	get_tree().quit()
 
 
@@ -2355,6 +2748,10 @@ func _schermate_biblioteca(cartella: String, percorso_zip: String, base: String)
 	await _scatta(cartella, "30_testo_libero_prova")
 	_gioca(func(): partita.applica([{"documento": "senza_luce_2"}], _inv()))
 	await _scatta(cartella, "31_documento")
+	_mostra_biblioteca()
+	_gioca_modulo(faro)
+	await get_tree().create_timer(2.0).timeout
+	await _scatta(cartella, "32_aggiorna_stanza")
 	get_tree().quit()
 
 
