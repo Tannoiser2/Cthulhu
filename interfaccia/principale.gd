@@ -156,7 +156,7 @@ func _ready() -> void:
 		if not modulo.is_empty():
 			_modulo_da_indirizzo(modulo)
 		elif not collega.is_empty():
-			_pannello_collegamento(_chiudi_velo, collega.to_upper().left(8))
+			_pannello_codici(_chiudi_velo, collega.to_upper().left(8))
 		elif not entra.is_empty():
 			_apri_ingresso("", entra.to_upper().left(8))
 
@@ -252,6 +252,11 @@ func _mostra_menu() -> void:
 	var squadra: Button = Stile.bottone("Investigatori", "normale", Vector2(520, 56))
 	squadra.pressed.connect(func(): _mostra_investigatori(0))
 	colonna.add_child(squadra)
+	if rete.configurata():
+		var conto: Button = Stile.bottone("Account: %s" % rete.email if not rete.email.is_empty() else "Il tuo account (stesso su tutti i dispositivi)", "piatto", Vector2(520, 48))
+		conto.add_theme_font_size_override("font_size", 14)
+		conto.pressed.connect(func(): _pannello_collegamento(_chiudi_velo))
+		colonna.add_child(conto)
 
 
 func _nuova_partita(percorso: String, seme: int, dati: Dictionary = {}) -> void:
@@ -583,8 +588,8 @@ func _apri_custode() -> void:
 		"errore":
 			colonna.add_child(Stile.a_capo(Stile.etichetta(rete.ultimo_errore if not rete.ultimo_errore.is_empty() else "Collegamento non riuscito.", 16, Stile.ACCENTO, 600)))
 		"altro":
-			colonna.add_child(Stile.a_capo(Stile.etichetta("Questo dispositivo non è collegato al Custode. Apri il gioco sul dispositivo dove la Biblioteca si apre (per esempio il Mac), tocca I tuoi dispositivi, poi Collega un altro dispositivo, e inquadra il QR con questo. Oppure scrivi qui il codice che ti mostra.", 16, Stile.TESTO, 620)))
-			var collega: Button = Stile.bottone("Ho un codice", "primario", Vector2(420, 56))
+			colonna.add_child(Stile.a_capo(Stile.etichetta("Questo dispositivo non è il Custode. Se il Custode sei tu, entra nel tuo account: su ogni dispositivo con lo stesso account la Biblioteca si apre.", 16, Stile.TESTO, 620)))
+			var collega: Button = Stile.bottone("Il tuo account", "primario", Vector2(420, 56))
 			collega.pressed.connect(func(): _pannello_collegamento(_apri_custode))
 			colonna.add_child(collega)
 			var perso: Button = Stile.bottone("La Biblioteca non si apre su nessuno dei miei dispositivi", "normale", Vector2(620, 52))
@@ -2518,7 +2523,7 @@ func _mostra_investigatori(pagina: int) -> void:
 		dopo.pressed.connect(func(): _mostra_investigatori(pagina + 1))
 		tasti.add_child(dopo)
 	if rete.configurata():
-		var altri: Button = Stile.bottone("I tuoi dispositivi", "normale", Vector2(190, 48))
+		var altri: Button = Stile.bottone("Il tuo account", "normale", Vector2(190, 48))
 		altri.pressed.connect(_collega_archivio)
 		tasti.add_child(altri)
 	var chiudi: Button = Stile.bottone("Chiudi", "piatto", Vector2(110, 48))
@@ -2622,8 +2627,8 @@ func _mostra_codice(colonna: VBoxContainer, codice: String, link: String, nota: 
 
 ## I tuoi dispositivi: chi e' collegato, chi e' il Custode, e come collegarne
 ## un altro con un codice corto, un link o il QR.
-func _pannello_collegamento(ritorno: Callable, codice_dato: String = "") -> void:
-	var colonna: VBoxContainer = _apri_velo("I tuoi dispositivi")
+func _pannello_codici(ritorno: Callable, codice_dato: String = "") -> void:
+	var colonna: VBoxContainer = _apri_velo("Collegare con un codice")
 	if not rete.configurata():
 		colonna.add_child(Stile.a_capo(Stile.etichetta("Il collegamento online non è configurato in questa versione.", 16, Stile.TENUE, 600)))
 		_tasto_chiudi(colonna)
@@ -2635,7 +2640,7 @@ func _pannello_collegamento(ritorno: Callable, codice_dato: String = "") -> void
 	var ruolo: String = await rete.ruolo_custode()
 	if _velo != questo:
 		return
-	colonna = _apri_velo("I tuoi dispositivi")
+	colonna = _apri_velo("Collegare con un codice")
 	var stato: String = {"io": "Il Custode sei tu: tutti questi dispositivi aprono stanze e usano la biblioteca.",
 		"altro": "Il Custode è un'altra persona: qui giochi da investigatore.",
 		"nessuno": "Nessuno è ancora il Custode: puoi diventarlo da Biblioteca (Custode)."}.get(ruolo, "Non riesco a sapere chi è il Custode.")
@@ -2657,7 +2662,7 @@ func _pannello_collegamento(ritorno: Callable, codice_dato: String = "") -> void
 			togli.pressed.connect(func():
 				togli.disabled = true
 				await rete.togli_dispositivo(chi)
-				_pannello_collegamento(ritorno))
+				_pannello_codici(ritorno))
 			riga.add_child(togli)
 	if elenco.size() > 4:
 		colonna.add_child(Stile.etichetta("e altri %d" % (elenco.size() - 4), 14, Stile.TENUE, 200))
@@ -2701,7 +2706,7 @@ func _pannello_collegamento(ritorno: Callable, codice_dato: String = "") -> void
 			await rete.segna_dispositivo(_nome_dispositivo())
 			_sincronizza(false)
 			_avvia_postazione()
-			_pannello_collegamento(ritorno)
+			_pannello_codici(ritorno)
 		elif is_instance_valid(errore):
 			errore.text = rete.ultimo_errore
 			collega.disabled = false
@@ -2711,6 +2716,154 @@ func _pannello_collegamento(ritorno: Callable, codice_dato: String = "") -> void
 	colonna.add_child(chiudi)
 	if not codice_dato.is_empty():
 		esegui.call()
+
+
+## Il tuo account: una email e una password, le stesse su ogni dispositivo.
+## Niente codici: entri e ritrovi investigatori, partita, stanze e ruolo.
+func _pannello_collegamento(ritorno: Callable) -> void:
+	var colonna: VBoxContainer = _apri_velo("Il tuo account")
+	if not rete.configurata():
+		colonna.add_child(Stile.a_capo(Stile.etichetta("Il collegamento online non è configurato in questa versione.", 16, Stile.TENUE, 600)))
+		_tasto_chiudi(colonna)
+		return
+	colonna.add_child(Stile.etichetta("Collegamento in corso", 16, Stile.TENUE, 400))
+	var questo: Control = _velo
+	await rete.accedi()
+	var ruolo: String = await rete.ruolo_custode()
+	if _velo != questo:
+		return
+	colonna = _apri_velo("Il tuo account")
+	var errore: Label = Stile.a_capo(Stile.etichetta("", 15, Stile.ACCENTO, 600))
+	if not rete.email.is_empty():
+		colonna.add_child(Stile.a_capo(Stile.etichetta("Sei entrato come %s." % rete.email, 18, Stile.ACCENTO, 620)))
+		colonna.add_child(Stile.a_capo(Stile.etichetta("Su qualsiasi dispositivo, Mac, iPad, telefono o un altro browser, entra con la stessa email e la stessa password: ritrovi gli stessi investigatori, la stessa partita in solitaria, le tue stanze e il tuo ruolo.", 15, Stile.TESTO, 620)))
+	else:
+		colonna.add_child(Stile.a_capo(Stile.etichetta("Crea un account una volta sola, poi su ogni dispositivo entra con la stessa email e password: niente codici, e tutto quello che hai fatto su questo dispositivo passa nell'account.", 15, Stile.TESTO, 620)))
+		var posta := LineEdit.new()
+		posta.placeholder_text = "Email"
+		posta.custom_minimum_size = Vector2(420, 48)
+		posta.add_theme_font_size_override("font_size", 18)
+		colonna.add_child(posta)
+		var parola := LineEdit.new()
+		parola.placeholder_text = "Password (almeno 6 caratteri)"
+		parola.secret = true
+		parola.custom_minimum_size = Vector2(420, 48)
+		parola.add_theme_font_size_override("font_size", 18)
+		colonna.add_child(parola)
+		var tasti_conto := HBoxContainer.new()
+		tasti_conto.add_theme_constant_override("separation", 8)
+		colonna.add_child(tasti_conto)
+		var entra: Button = Stile.bottone("Accedi", "primario", Vector2(200, 50))
+		var crea: Button = Stile.bottone("Crea l'account", "normale", Vector2(200, 50))
+		var fatto := func(ok: bool):
+			if ok:
+				_archivio = await rete.archivio()
+				_sincronizzato = false
+				await rete.segna_dispositivo(_nome_dispositivo())
+				_sincronizza(false)
+				_avvia_postazione()
+				_pannello_collegamento(ritorno)
+			elif is_instance_valid(errore):
+				errore.text = rete.ultimo_errore
+				entra.disabled = false
+				crea.disabled = false
+		entra.pressed.connect(func():
+			entra.disabled = true
+			crea.disabled = true
+			errore.text = "Accesso in corso"
+			fatto.call(await rete.entra_account(posta.text, parola.text)))
+		crea.pressed.connect(func():
+			entra.disabled = true
+			crea.disabled = true
+			errore.text = "Creazione in corso"
+			fatto.call(await rete.crea_account(posta.text, parola.text)))
+		tasti_conto.add_child(entra)
+		tasti_conto.add_child(crea)
+	colonna.add_child(errore)
+	var stato: String = {"io": "Sei il Custode: la Biblioteca si apre su ogni dispositivo dove entri con questo account.",
+		"altro": "Il Custode è un'altra persona: qui giochi da investigatore.",
+		"nessuno": "Nessuno è ancora il Custode: puoi diventarlo da Biblioteca (Custode)."}.get(ruolo, "")
+	colonna.add_child(Stile.a_capo(Stile.etichetta(stato, 15, Stile.TENUE, 620)))
+	var tasti := HBoxContainer.new()
+	tasti.add_theme_constant_override("separation", 8)
+	colonna.add_child(tasti)
+	if ruolo == "io":
+		var ritrova: Button = Stile.bottone("Ritrova investigatori", "normale", Vector2(220, 48))
+		ritrova.pressed.connect(func(): _pannello_ritrova(0, ritorno))
+		tasti.add_child(ritrova)
+	if rete.email.is_empty():
+		var codici: Button = Stile.bottone("Usa un codice", "piatto", Vector2(160, 48))
+		codici.pressed.connect(func(): _pannello_codici(func(): _pannello_collegamento(ritorno)))
+		tasti.add_child(codici)
+	else:
+		var esci: Button = Stile.bottone("Esci dall'account", "piatto", Vector2(190, 48))
+		esci.pressed.connect(func():
+			if esci.text == "Conferma: esci":
+				rete.esci_account()
+				_archivio = ""
+				_pannello_collegamento(ritorno)
+			else:
+				esci.text = "Conferma: esci")
+		tasti.add_child(esci)
+	var chiudi: Button = Stile.bottone("Chiudi", "piatto", Vector2(120, 48))
+	chiudi.pressed.connect(ritorno)
+	tasti.add_child(chiudi)
+
+
+## Per il Custode: gli investigatori di tutti gli archivi, anche di
+## dispositivi dimenticati. "Prendi" ne mette una copia nel tuo.
+func _pannello_ritrova(pagina: int, ritorno: Callable) -> void:
+	var colonna: VBoxContainer = _apri_velo("Ritrova investigatori")
+	colonna.add_child(Stile.etichetta("Lettura di tutti gli archivi", 16, Stile.TENUE, 400))
+	var questo: Control = _velo
+	var tutti: Array = await rete.investigatori_di_tutti()
+	var miei: Dictionary = {}
+	for s in (await rete.investigatori_archivio())["schede"]:
+		miei[str(s.get("id", ""))] = true
+	if _velo != questo:
+		return
+	colonna = _apri_velo("Ritrova investigatori")
+	if tutti.is_empty():
+		colonna.add_child(Stile.a_capo(Stile.etichetta(rete.ultimo_errore if not rete.ultimo_errore.is_empty() else "Nessun investigatore negli archivi.", 15, Stile.TENUE, 600)))
+	var per_pagina: int = 6
+	var pagine: int = maxi(1, ceili(float(tutti.size()) / per_pagina))
+	pagina = clampi(pagina, 0, pagine - 1)
+	for i in range(pagina * per_pagina, mini(tutti.size(), (pagina + 1) * per_pagina)):
+		var voce: Dictionary = tutti[i]
+		var scheda: Dictionary = voce["scheda"]
+		var riga := HBoxContainer.new()
+		riga.add_theme_constant_override("separation", 8)
+		colonna.add_child(riga)
+		var origine: String = voce["dispositivi"] if not str(voce["dispositivi"]).is_empty() else "archivio %s" % str(voce["archivio"]).left(6)
+		var testo: Label = Stile.etichetta("%s, %s   (%s)" % [scheda.get("nome", ""), scheda.get("professione", ""), origine], 15, Stile.TESTO, 380)
+		testo.clip_text = true
+		testo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		riga.add_child(testo)
+		if miei.has(str(scheda.get("id", ""))):
+			riga.add_child(Stile.etichetta("già tuo", 14, Stile.TENUE, 110))
+		else:
+			var prendi: Button = Stile.bottone("Prendi", "normale", Vector2(110, 42))
+			prendi.pressed.connect(func():
+				prendi.disabled = true
+				var copia: Dictionary = Schedario.salva(scheda)
+				await rete.salva_investigatore_archivio(copia)
+				prendi.text = "Preso")
+			riga.add_child(prendi)
+	var tasti := HBoxContainer.new()
+	tasti.add_theme_constant_override("separation", 8)
+	colonna.add_child(tasti)
+	if pagine > 1:
+		var prima: Button = Stile.bottone("Pagina prima", "piatto", Vector2(140, 48))
+		prima.disabled = pagina == 0
+		prima.pressed.connect(func(): _pannello_ritrova(pagina - 1, ritorno))
+		tasti.add_child(prima)
+		var dopo: Button = Stile.bottone("Pagina dopo", "piatto", Vector2(140, 48))
+		dopo.disabled = pagina >= pagine - 1
+		dopo.pressed.connect(func(): _pannello_ritrova(pagina + 1, ritorno))
+		tasti.add_child(dopo)
+	var indietro: Button = Stile.bottone("Indietro", "piatto", Vector2(120, 48))
+	indietro.pressed.connect(func(): _pannello_collegamento(ritorno))
+	tasti.add_child(indietro)
 
 
 ## Prima di giocare: chi forma il gruppo? Pregenerati del modulo e
@@ -2938,6 +3091,10 @@ func _schermate_stanza(cartella: String, codice: String) -> void:
 	await _scatta(cartella, "09b_custode")
 	await rete.segna_dispositivo("Safari su iPad")
 	_pannello_collegamento(_chiudi_velo)
+	for i in range(60):
+		await get_tree().process_frame
+	await _scatta(cartella, "09_account")
+	_pannello_codici(_chiudi_velo)
 	for i in range(60):
 		await get_tree().process_frame
 	for b in _velo.find_children("*", "Button", true, false):

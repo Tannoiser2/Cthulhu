@@ -205,6 +205,30 @@ func _esegui() -> void:
 	uguale(await ipad.versione_modulo(codice) > 0, true, "i giocatori vedono che e' cambiato")
 	var dentro: Dictionary = await ipad.entra(codice, "Ospite")
 	uguale([dentro["avventura"].get("id", ""), dentro["versione"], int(dentro["partita"].get("partita", {}).get("minuti", 0))], ["prova2", 2, 12], "avventura nuova, partita com'era")
+	# Account con email: la stessa identita' su tutti i dispositivi.
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Rete.RICORDO))
+	var tablet := Rete.new(config)
+	root.add_child(tablet)
+	await tablet.accedi()
+	uguale(await tablet.salva_investigatore_archivio({"id": "TAB00001", "nome": "Olga", "aggiornato": 9.0}), true, "il tablet crea un investigatore")
+	uguale(await tablet.crea_account("stefano@esempio.it", "corta"), false, "password troppo corta rifiutata")
+	uguale(tablet.ultimo_errore.contains("6 caratteri"), true, "e lo dice")
+	var uid_tablet: String = tablet.uid
+	uguale(await tablet.crea_account("stefano@esempio.it", "segreta1"), true, "il tablet diventa un account")
+	uguale(tablet.uid, uid_tablet, "l'identita' resta la stessa")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Rete.RICORDO))
+	var fisso := Rete.new(config)
+	root.add_child(fisso)
+	await fisso.accedi()
+	uguale(await fisso.salva_investigatore_archivio({"id": "FIS00001", "nome": "Ugo", "aggiornato": 3.0}), true, "il computer ha un suo investigatore")
+	uguale(await fisso.entra_account("stefano@esempio.it", "sbagliata"), false, "password sbagliata rifiutata")
+	uguale(await fisso.entra_account("stefano@esempio.it", "segreta1"), true, "il computer entra nell'account")
+	uguale(fisso.uid, uid_tablet, "stessa identita' del tablet")
+	var nomi: Array = (await fisso.investigatori_archivio())["schede"].map(func(x): return x["nome"])
+	nomi.sort()
+	uguale(nomi, ["Olga", "Ugo"], "gli investigatori dei due dispositivi stanno insieme")
+	var tutti: Array = await rete.investigatori_di_tutti()
+	uguale(tutti.map(func(x): return x["scheda"]["nome"]).has("Ugo"), true, "il Custode ritrova gli investigatori di tutti gli archivi")
 	var codici: Dictionary = {}
 	for i in range(200):
 		codici[Rete.nuovo_codice()] = true

@@ -65,7 +65,7 @@ func _ready() -> void:
 	var ia: Button = Stile.bottone("Custode IA", "normale", Vector2(160, 48))
 	ia.pressed.connect(func(): impostazioni_ia.emit())
 	piede.add_child(ia)
-	var altri: Button = Stile.bottone("I tuoi dispositivi", "normale", Vector2(190, 48))
+	var altri: Button = Stile.bottone("Il tuo account", "normale", Vector2(190, 48))
 	altri.pressed.connect(func(): dispositivi.emit())
 	piede.add_child(altri)
 	var spazio := Control.new()

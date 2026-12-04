@@ -15,6 +15,9 @@ var uid: String = ""
 var _gettone: String = ""
 var _rinnovo: String = ""
 var ultimo_errore: String = ""
+## L'account con email e password, se questo dispositivo ci e' entrato:
+## la stessa identita' su tutti i dispositivi, senza codici.
+var email: String = ""
 
 
 func _init(config: Dictionary = {}) -> void:
@@ -23,6 +26,9 @@ func _init(config: Dictionary = {}) -> void:
 		var letto: Variant = JSON.parse_string(FileAccess.get_file_as_string(CONFIGURAZIONE))
 		if typeof(letto) == TYPE_DICTIONARY:
 			configurazione = letto
+	var ricordo: Variant = JSON.parse_string(FileAccess.get_file_as_string(RICORDO)) if FileAccess.file_exists(RICORDO) else null
+	if typeof(ricordo) == TYPE_DICTIONARY:
+		email = str(ricordo.get("email", ""))
 
 
 func configurata() -> bool:
@@ -38,6 +44,7 @@ func accedi() -> bool:
 	if typeof(ricordo) == TYPE_DICTIONARY and ricordo.get("database_url", "") == configurazione.get("database_url", ""):
 		_rinnovo = ricordo.get("rinnovo", "")
 		uid = ricordo.get("uid", "")
+		email = ricordo.get("email", "")
 		if not _rinnovo.is_empty() and await _rinnova():
 			return true
 	var r: Dictionary = await _richiesta("%s/accounts:signUp?key=%s" % [configurazione["auth_url"], configurazione["api_key"]], HTTPClient.METHOD_POST, {"returnSecureToken": true})
@@ -66,7 +73,152 @@ func _rinnova() -> bool:
 func _ricorda() -> void:
 	var file := FileAccess.open(RICORDO, FileAccess.WRITE)
 	if file != null:
-		file.store_string(JSON.stringify({"database_url": configurazione.get("database_url", ""), "uid": uid, "rinnovo": _rinnovo}))
+		file.store_string(JSON.stringify({"database_url": configurazione.get("database_url", ""), "uid": uid, "rinnovo": _rinnovo, "email": email}))
+
+
+# --- Account con email e password -------------------------------------------------
+
+const ERRORI_ACCOUNT := {
+	"EMAIL_EXISTS": "Esiste già un account con questa email: usa Accedi.",
+	"WEAK_PASSWORD": "La password deve avere almeno 6 caratteri.",
+	"INVALID_EMAIL": "L'indirizzo email non è valido.",
+	"MISSING_PASSWORD": "Scrivi una password.",
+	"EMAIL_NOT_FOUND": "Email o password sbagliate.",
+	"INVALID_PASSWORD": "Email o password sbagliate.",
+	"INVALID_LOGIN_CREDENTIALS": "Email o password sbagliate.",
+	"USER_DISABLED": "Questo account è stato disattivato.",
+	"OPERATION_NOT_ALLOWED": "In Firebase non è attivo l'accesso con email e password (Authentication, Metodo di accesso, Email/password).",
+	"TOO_MANY_ATTEMPTS_TRY_LATER": "Troppi tentativi: riprova tra qualche minuto.",
+}
+
+
+func _errore_account(r: Dictionary) -> String:
+	var messaggio: String = ""
+	if typeof(r.get("dati")) == TYPE_DICTIONARY:
+		messaggio = str(r["dati"].get("error", {}).get("message", ""))
+	for chiave in ERRORI_ACCOUNT:
+		if messaggio.begins_with(chiave):
+			return ERRORI_ACCOUNT[chiave]
+	return "Non è andata (%s)." % (messaggio if not messaggio.is_empty() else str(r.get("codice", 0)))
+
+
+## Trasforma l'identita' di questo dispositivo in un account: tutto quello
+## che c'e' (investigatori, ruolo di Custode, stanze) resta com'e'.
+func crea_account(indirizzo: String, password: String) -> bool:
+	ultimo_errore = ""
+	if not await accedi():
+		return false
+	var r: Dictionary = await _richiesta("%s/accounts:update?key=%s" % [configurazione["auth_url"], configurazione["api_key"]], HTTPClient.METHOD_POST,
+		{"idToken": _gettone, "email": indirizzo.strip_edges(), "password": password, "returnSecureToken": true})
+	if not r["ok"] or typeof(r["dati"]) != TYPE_DICTIONARY:
+		ultimo_errore = _errore_account(r)
+		return false
+	_gettone = str(r["dati"].get("idToken", _gettone))
+	_rinnovo = str(r["dati"].get("refreshToken", _rinnovo))
+	email = indirizzo.strip_edges()
+	_ricorda()
+	return true
+
+
+## Entra in un account esistente. Quello che questo dispositivo aveva prima
+## (investigatori, partita in solitaria, stanze, ruolo di Custode) passa
+## all'account, cosi' non si perde niente.
+func entra_account(indirizzo: String, password: String) -> bool:
+	ultimo_errore = ""
+	if not await accedi():
+		return false
+	var vecchio := {"gettone": _gettone, "uid": uid, "rinnovo": _rinnovo, "archivio": await archivio()}
+	var r: Dictionary = await _richiesta("%s/accounts:signInWithPassword?key=%s" % [configurazione["auth_url"], configurazione["api_key"]], HTTPClient.METHOD_POST,
+		{"email": indirizzo.strip_edges(), "password": password, "returnSecureToken": true})
+	if not r["ok"] or typeof(r["dati"]) != TYPE_DICTIONARY:
+		ultimo_errore = _errore_account(r)
+		return false
+	var nuovo := {"gettone": str(r["dati"].get("idToken", "")), "uid": str(r["dati"].get("localId", "")), "rinnovo": str(r["dati"].get("refreshToken", ""))}
+	email = indirizzo.strip_edges()
+	if nuovo["uid"] == vecchio["uid"]:
+		_ricorda()
+		return true
+	# Il nuovo archivio: quello dell'account.
+	_gettone = nuovo["gettone"]
+	uid = nuovo["uid"]
+	_rinnovo = nuovo["rinnovo"]
+	_archivio = ""
+	var arrivo: String = await archivio()
+	# Con la vecchia identita': che cosa c'era, e chi era il Custode.
+	_gettone = vecchio["gettone"]
+	uid = vecchio["uid"]
+	_archivio = vecchio["archivio"]
+	var schede: Dictionary = {}
+	var letto: Dictionary = await leggi("archivi/%s/investigatori" % vecchio["archivio"])
+	if letto["ok"] and typeof(letto["dati"]) == TYPE_DICTIONARY:
+		schede = letto["dati"]
+	var solitaria: Dictionary = await leggi("archivi/%s/solitaria" % vecchio["archivio"])
+	var stanze: Dictionary = await leggi("archivi/%s/stanze" % vecchio["archivio"])
+	var principale: Dictionary = await leggi("custode_principale")
+	if principale["ok"] and str(principale["dati"]) in [vecchio["uid"], vecchio["archivio"]]:
+		await scrivi("custode_principale", arrivo)
+	await _dati("archivi/%s/dispositivi/%s" % [vecchio["archivio"], vecchio["uid"]], HTTPClient.METHOD_DELETE, null)
+	# Con l'account: si porta dentro tutto, senza cancellare niente.
+	_gettone = nuovo["gettone"]
+	uid = nuovo["uid"]
+	_rinnovo = nuovo["rinnovo"]
+	_archivio = arrivo
+	_ricorda()
+	var presenti: Dictionary = await leggi("archivi/%s/investigatori" % arrivo)
+	var gia: Dictionary = presenti["dati"] if presenti["ok"] and typeof(presenti["dati"]) == TYPE_DICTIONARY else {}
+	for id in schede:
+		var mia: Variant = JSON.parse_string(str(gia.get(id, "")))
+		var sua: Variant = JSON.parse_string(str(schede[id]))
+		if typeof(sua) != TYPE_DICTIONARY:
+			continue
+		if typeof(mia) != TYPE_DICTIONARY or float(sua.get("aggiornato", 0)) > float(mia.get("aggiornato", 0)):
+			await scrivi("archivi/%s/investigatori/%s" % [arrivo, id], schede[id])
+	if solitaria["ok"]:
+		var mia_partita: Dictionary = await leggi("archivi/%s/solitaria" % arrivo)
+		var a: Variant = JSON.parse_string(str(solitaria["dati"]))
+		var b: Variant = JSON.parse_string(str(mia_partita["dati"])) if mia_partita["ok"] else null
+		if typeof(a) == TYPE_DICTIONARY and (typeof(b) != TYPE_DICTIONARY or float(a.get("aggiornato", 0)) > float(b.get("aggiornato", 0))):
+			await scrivi("archivi/%s/solitaria" % arrivo, solitaria["dati"])
+	if stanze["ok"] and typeof(stanze["dati"]) == TYPE_DICTIONARY:
+		for codice in stanze["dati"]:
+			await scrivi("archivi/%s/stanze/%s" % [arrivo, codice], stanze["dati"][codice])
+	return true
+
+
+## Esce dall'account: il dispositivo torna anonimo (e vuoto online).
+func esci_account() -> void:
+	_gettone = ""
+	_rinnovo = ""
+	uid = ""
+	email = ""
+	_archivio = ""
+	if FileAccess.file_exists(RICORDO):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(RICORDO))
+
+
+## Per il Custode: gli investigatori di tutti gli archivi, per ritrovare
+## quelli rimasti su un dispositivo dimenticato. [{scheda, archivio, dispositivi}]
+func investigatori_di_tutti() -> Array:
+	var elenco: Array = []
+	var r: Dictionary = await _dati("archivi", HTTPClient.METHOD_GET, null, "&shallow=true")
+	if not r["ok"] or typeof(r["dati"]) != TYPE_DICTIONARY:
+		ultimo_errore = "Non riesco a leggere gli archivi (%d). Hai incollato le regole nuove?" % r["codice"]
+		return elenco
+	for a in r["dati"]:
+		var schede: Dictionary = await leggi("archivi/%s/investigatori" % a)
+		if not schede["ok"] or typeof(schede["dati"]) != TYPE_DICTIONARY:
+			continue
+		var nomi: Array = []
+		var disp: Dictionary = await leggi("archivi/%s/dispositivi" % a)
+		if disp["ok"] and typeof(disp["dati"]) == TYPE_DICTIONARY:
+			for d in disp["dati"].values():
+				nomi.append(str(d.get("nome", "")))
+		for id in schede["dati"]:
+			var s: Variant = JSON.parse_string(str(schede["dati"][id]))
+			if typeof(s) == TYPE_DICTIONARY and not s.get("eliminato", false):
+				elenco.append({"scheda": s, "archivio": a, "dispositivi": ", ".join(nomi)})
+	elenco.sort_custom(func(x, y): return float(x["scheda"].get("aggiornato", 0)) > float(y["scheda"].get("aggiornato", 0)))
+	return elenco
 
 
 ## Entra in una stanza. Restituisce {"ok", "avventura", "mappe", "partita", "titolo"}.
