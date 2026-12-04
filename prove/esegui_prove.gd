@@ -41,6 +41,7 @@ func _init() -> void:
 	_prove_equipaggiamento()
 	_prove_bestiario()
 	_prove_incantesimi_in_scontro()
+	_prove_effetti_tenebre()
 	uguale(BibliotecaVista.testo_aggiornamento({"modificato": "2026-12-04 12:03"}), "Aggiornato il 4 dicembre 2026 alle 12:03", "data di aggiornamento del modulo")
 	uguale(BibliotecaVista.testo_aggiornamento({"modificato": "2026-03-01"}), "Aggiornato il 1 marzo 2026", "data senza ora")
 	uguale(BibliotecaVista.testo_aggiornamento({}), "", "modulo senza data")
@@ -1351,3 +1352,28 @@ func _prove_incantesimi_in_scontro() -> void:
 	uguale(dora.armatura > 0, true, "testo libero: effetto applicato")
 	uguale(TestoLibero.applica(p4, dora, "domino la guardia", {"tipo": "incantesimo", "nome": "Dominare"}).get("tipo", ""), "solo_testo", "incantesimo da scontro fuori dagli scontri")
 	uguale(TestoLibero.applica(p4, dora, "lancio Avvizzire", {"tipo": "incantesimo", "nome": "Avvizzire"}).get("tipo", ""), "impossibile", "incantesimo sconosciuto")
+
+
+func _prove_effetti_tenebre() -> void:
+	var eva: Investigatore = _inv({"nome": "Eva"})
+	eva.pm = 1
+	var pf: int = eva.pf
+	var p: Partita = Partita.nuova(_avventura(), _amb, [eva], Dadi.new(3))
+	p.applica([{"miti_cthulhu": 2, "chi": "attivo"}], eva)
+	uguale(eva.valore("Miti di Cthulhu"), 2, "effetto miti_cthulhu")
+	p.applica([{"pm": -2, "chi": "attivo"}], eva)
+	uguale([eva.pm, eva.pf], [0, pf - 1], "Punti Magia che mancano pagati in Punti Ferita")
+	# Chi vuole prigionieri tramortisce invece di uccidere.
+	var av: Dictionary = _avventura()
+	av["creature"]["bruto"] = {"nome": "Bruto", "caratteristiche": {"FOR": 99, "COS": 99, "TAG": 99, "DES": 99, "POT": 50}, "pf_max": 40,
+		"abilita": {"Combattere (Rissa)": 99}, "danno": "10D10", "speciali": {"cattura": true}}
+	av["scontri"]["botte"] = {"creature": [{"tipo": "bruto", "numero": 1}]}
+	var ugo: Investigatore = _inv({"nome": "Ugo"})
+	var p2: Partita = Partita.nuova(av, _amb, [ugo], Dadi.new(5))
+	var s2: Scontro = Scontro.avvia(p2, "botte")
+	var k: int = 0
+	while not s2.finito and k < 50:
+		k += 1
+		var op: Array = s2.opzioni()
+		s2.scegli(op.filter(func(o): return o.get("azione", "") == "passa" or o.has("risposta"))[0] if not op.is_empty() else {})
+	uguale(ugo.morto, false, "la cattura non uccide")

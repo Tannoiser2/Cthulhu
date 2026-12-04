@@ -541,7 +541,8 @@ func _concludi(azione: Dictionary, inv: Investigatore, prova: Dictionary, grado:
 ## {"rinvieni": true} (chi e' a terra si riprende con almeno 1 PF),
 ## {"svela": zona_di_nebbia}, {"copri": zona_di_nebbia},
 ## {"aspetta_fino": [giorno, "hh:mm"]} (il tempo passa fino a quel momento),
-## {"incontra": id_png o [id...]} (il personaggio entra nell'elenco dei Personaggi).
+## {"incontra": id_png o [id...]} (il personaggio entra nell'elenco dei Personaggi),
+## {"miti_cthulhu": n, "chi": ...} (+n Miti di Cthulhu), {"pm": -n, "chi": ...} (Punti Magia).
 ## Ogni effetto puo' avere "se": condizione.
 func applica(effetti: Array, inv: Investigatore = null) -> void:
 	for e in effetti:
@@ -629,6 +630,18 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 			if not inv.incantesimi.has(str(e["impara"])):
 				inv.incantesimi.append(str(e["impara"]))
 			_scrivi("narrazione", "%s ha imparato l'incantesimo %s." % [inv.nome, e["impara"]], {"chi": inv.nome})
+		if e.has("miti_cthulhu"):
+			# Una rivelazione dei Miti: punti nell'abilita' Miti di Cthulhu.
+			for bersaglio in _bersagli(e.get("chi", "attivo"), inv):
+				bersaglio.abilita["Miti di Cthulhu"] = bersaglio.valore("Miti di Cthulhu") + int(e["miti_cthulhu"])
+				_scrivi("narrazione", "%s: +%d Miti di Cthulhu." % [bersaglio.nome, int(e["miti_cthulhu"])], {"chi": bersaglio.nome})
+		if e.has("pm"):
+			# Punti Magia spesi (negativi) o recuperati; quelli che mancano si pagano in Punti Ferita.
+			for bersaglio in _bersagli(e.get("chi", "attivo"), inv):
+				var delta: int = int(e["pm"])
+				if delta < 0 and bersaglio.pm < -delta:
+					bersaglio.pf = maxi(bersaglio.pf - (-delta - bersaglio.pm), 0)
+				bersaglio.pm = clampi(bersaglio.pm + delta, 0, bersaglio.pm_max)
 		if e.has("letto") and inv != null:
 			# Un tomo letto da un'azione dell'avventura: si puo' poi studiarlo a fondo.
 			if not inv.letture.has(str(e["letto"])):
@@ -807,6 +820,11 @@ func _fase_di_sviluppo() -> void:
 			if typeof(r.get("se")) == TYPE_DICTIONARY and valuta(r["se"]) and r.has("san"):
 				var premio: int = Sviluppo.aggiungi_san(inv, dadi.tira(str(r["san"]))["totale"])
 				righe.append("ricompensa %s: +%d Sanità" % [str(r["san"]), premio])
+			if typeof(r.get("se")) == TYPE_DICTIONARY and valuta(r["se"]) and r.has("perdita"):
+				# Il rimorso: Sanita' persa per un esito vergognoso (un amico abbandonato).
+				var persa: int = mini(dadi.tira(str(r["perdita"]))["totale"], inv.san)
+				inv.san -= persa
+				righe.append("%s: -%d Sanità" % [str(r.get("nota", "rimorso")), persa])
 		righe.append_array(Sviluppo.esegui(inv, dadi)["righe"])
 		if libero:
 			Sviluppo.riposa(inv)

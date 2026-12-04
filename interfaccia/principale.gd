@@ -110,6 +110,7 @@ func _ready() -> void:
 	var sviluppo_di_prova: String = ""
 	var londra_di_prova: String = ""
 	var volti_di_prova: String = ""
+	var giro_di_prova: String = ""
 	for argomento in OS.get_cmdline_user_args():
 		if argomento.begins_with("--schermate="):
 			richiesta = argomento.trim_prefix("--schermate=")
@@ -121,6 +122,8 @@ func _ready() -> void:
 			zip_di_prova = argomento.trim_prefix("--biblioteca=")
 		elif argomento == "--creazione":
 			creazione_di_prova = true
+		elif argomento.begins_with("--giro="):
+			giro_di_prova = argomento.trim_prefix("--giro=")
 		elif argomento.begins_with("--volti="):
 			volti_di_prova = argomento.trim_prefix("--volti=")
 		elif argomento.begins_with("--londra="):
@@ -147,6 +150,8 @@ func _ready() -> void:
 		_schermate_londra(richiesta, londra_di_prova)
 	elif not volti_di_prova.is_empty():
 		_schermate_volti(richiesta, volti_di_prova)
+	elif not giro_di_prova.is_empty():
+		_schermate_giro(richiesta, giro_di_prova)
 	elif not sviluppo_di_prova.is_empty():
 		_schermate_sviluppo(richiesta, sviluppo_di_prova)
 	elif not zip_di_prova.is_empty():
@@ -3514,6 +3519,40 @@ func _schermate_londra(cartella: String, percorso_zip: String) -> void:
 	_riga = 0
 	_mostra_pagina()
 	await _scatta(cartella, "79_pagina")
+	get_tree().quit()
+
+
+## Un giro di un modulo nuovo: la pagina iniziale, poi un luogo per ogni
+## mappa, con la mappa ingrandita.
+##   godot --path . -- --rete=URL --giro=modulo.zip --schermate=/cartella
+func _schermate_giro(cartella: String, percorso_zip: String) -> void:
+	DirAccess.make_dir_recursive_absolute(cartella)
+	await rete.diventa_custode()
+	var p: Pacchetto = Pacchetto.leggi(FileAccess.get_file_as_bytes(percorso_zip))
+	await _crea_stanza(p.avventura, p.mappe_base64(), [], p.documenti_base64())
+	var codice: String = _mie_stanze().back()["codice"]
+	_chiudi_velo()
+	await _entra_in_stanza(codice, "Stefano")
+	_chiudi_velo()
+	_aggiorna()
+	await _scatta(cartella, "90_inizio")
+	var n: int = 91
+	var viste: Dictionary = {}
+	for id_luogo in p.avventura["luoghi"]:
+		var mappe: Dictionary = p.avventura["luoghi"][id_luogo].get("mappa", {})
+		if mappe.is_empty() or viste.has(mappe.keys()[0]):
+			continue
+		viste[mappe.keys()[0]] = true
+		for inv in partita.gruppo:
+			partita.posizioni[inv.nome] = id_luogo
+		partita.visitati[id_luogo] = true
+		_gioca(func(): partita.applica([{"testo": partita.luogo(id_luogo)["descrizione"]}]))
+		_chiudi_visore()
+		await _scatta(cartella, "%d_%s" % [n, id_luogo])
+		_alterna_mappa()
+		await _scatta(cartella, "%d_%s_mappa" % [n, id_luogo])
+		_alterna_mappa()
+		n += 1
 	get_tree().quit()
 
 

@@ -417,6 +417,14 @@ func _morso(c: Investigatore, bersaglio: Investigatore, scelta: Dictionary) -> v
 	match r["esito"]:
 		"colpito":
 			_racconta("colpisce", c, bersaglio, "%d danni a %s" % [r["danno"], bersaglio.nome], r)
+			if tipo.get("speciali", {}).has("cattura") and (bersaglio.morto or bersaglio.morente):
+				# Chi vuole prigionieri tramortisce invece di uccidere.
+				bersaglio.morto = false
+				bersaglio.morente = false
+				bersaglio.svenuto = true
+				bersaglio.pf = 1
+				_nota("%s crolla tramortito: %s lo vuole vivo." % [bersaglio.nome, c.nome])
+				return
 			if r["estremo"] and tipo.get("speciali", {}).has("avvinghiare") and bersaglio.puo_agire():
 				avvinghiati[c.nome] = bersaglio.nome
 				_racconta("avvinghia", c, bersaglio, "si stacca con FOR, successo Arduo")
