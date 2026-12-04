@@ -59,6 +59,12 @@ var _ora: Label
 var _mappa: MappaVista
 var _uscite: VBoxContainer
 var _titolo: Label
+## Il volto accanto al titolo: il personaggio con cui si parla o la creatura affrontata.
+var _volto_titolo: Volto
+## Il personaggio del colloquio in corso (id nei png del modulo), "" se nessuno.
+var _interlocutore: String = ""
+## Vero quando l'interlocutore l'ha scelto l'azione appena fatta ("con").
+var _con_azione: bool = false
 var _testo: RichTextLabel
 var _finestra: Control
 var _inizi_pagina: Array = [0]
@@ -103,6 +109,7 @@ func _ready() -> void:
 	var creazione_di_prova: bool = false
 	var sviluppo_di_prova: String = ""
 	var londra_di_prova: String = ""
+	var volti_di_prova: String = ""
 	for argomento in OS.get_cmdline_user_args():
 		if argomento.begins_with("--schermate="):
 			richiesta = argomento.trim_prefix("--schermate=")
@@ -114,6 +121,8 @@ func _ready() -> void:
 			zip_di_prova = argomento.trim_prefix("--biblioteca=")
 		elif argomento == "--creazione":
 			creazione_di_prova = true
+		elif argomento.begins_with("--volti="):
+			volti_di_prova = argomento.trim_prefix("--volti=")
 		elif argomento.begins_with("--londra="):
 			londra_di_prova = argomento.trim_prefix("--londra=")
 		elif argomento.begins_with("--sviluppo="):
@@ -136,6 +145,8 @@ func _ready() -> void:
 		_schermate_creazione(richiesta)
 	elif not londra_di_prova.is_empty():
 		_schermate_londra(richiesta, londra_di_prova)
+	elif not volti_di_prova.is_empty():
+		_schermate_volti(richiesta, volti_di_prova)
 	elif not sviluppo_di_prova.is_empty():
 		_schermate_sviluppo(richiesta, sviluppo_di_prova)
 	elif not zip_di_prova.is_empty():
@@ -998,9 +1009,23 @@ func _colonna_centro() -> Control:
 	var dentro := VBoxContainer.new()
 	dentro.add_theme_constant_override("separation", 10)
 	cornice.add_child(Stile.margine(dentro, 16))
+	var testata := HBoxContainer.new()
+	testata.add_theme_constant_override("separation", 12)
+	dentro.add_child(testata)
+	_volto_titolo = Volto.new()
+	_volto_titolo.custom_minimum_size = Vector2(52, 64)
+	_volto_titolo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_volto_titolo.visible = false
+	_volto_titolo.mouse_filter = Control.MOUSE_FILTER_STOP
+	_volto_titolo.gui_input.connect(func(e):
+		if (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed) or (e is InputEventScreenTouch and not e.pressed):
+			_ingrandisci_volto_titolo())
+	testata.add_child(_volto_titolo)
 	_titolo = Stile.dattilo("", 24, Stile.INCHIOSTRO, 300)
 	_titolo.clip_text = true
-	dentro.add_child(_titolo)
+	_titolo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_titolo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	testata.add_child(_titolo)
 	var filetto := ColorRect.new()
 	filetto.color = Color(Stile.PERGAMENA_BORDO, 0.8)
 	filetto.custom_minimum_size = Vector2(0, 1)
@@ -1133,6 +1158,8 @@ func _aggiorna() -> void:
 		_nuova_pagina(prima)
 		if scontro.finito:
 			scontro = null
+		else:
+			_presenta_creature.call_deferred()
 	while not _scontro_altrui and scontro == null and inseguimento == null and not partita.inseguimento_richiesto.is_empty() and partita.finale.is_empty():
 		var prima_corsa: int = partita.diario.size()
 		inseguimento = Inseguimento.avvia(partita, partita.inseguimento_richiesto)
@@ -1161,6 +1188,7 @@ func _aggiorna() -> void:
 	var data: String = partita.data_testo()
 	_ora.text = "%s, ore %s" % [data.left(1).to_upper() + data.substr(1), partita.ora()] if not data.is_empty() else "Ore %s" % partita.ora()
 	_titolo.text = "Scontro, round %d" % scontro.numero_round if scontro != null else qui.get("nome", "")
+	_aggiorna_volto_titolo()
 	_unito.text = "Il gruppo insieme" if gruppo_unito else "Solo chi agisce"
 	_unito.visible = partita.gruppo.size() > 1
 	_aggiorna_mappa()
@@ -1341,7 +1369,11 @@ func _aggiorna_azioni() -> void:
 				if not partita.oggetto_utile(inv, abilita).is_empty():
 					sotto += ", dado bonus"
 			var id_azione: String = a["id"]
-			voci.append({"titolo": a.get("etichetta", id_azione), "sotto": sotto, "tipo": "normale", "fai": func(): _gioca(func(): partita.esegui(id_azione, _inv()))})
+			var con: String = str(a.get("con", ""))
+			voci.append({"titolo": a.get("etichetta", id_azione), "sotto": sotto, "tipo": "normale", "fai": func():
+				_interlocutore = con
+				_con_azione = not con.is_empty()
+				_gioca(func(): partita.esegui(id_azione, _inv()))})
 	var pagine_azioni: int = maxi(1, ceili(float(voci.size()) / AZIONI_PER_PAGINA))
 	_pagina_azioni = _pagina_azioni % pagine_azioni
 	for i in range(_pagina_azioni * AZIONI_PER_PAGINA, mini(voci.size(), (_pagina_azioni + 1) * AZIONI_PER_PAGINA)):
@@ -1529,6 +1561,18 @@ func _scheda_combattente(chi: Investigatore, avversario: bool) -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	p.add_child(v)
+	var fila := HBoxContainer.new()
+	fila.add_theme_constant_override("separation", 8)
+	p.remove_child(v)
+	p.add_child(fila)
+	var faccia := Volto.new(_volto_creatura(chi) if avversario else _volto_di(chi), chi.nome)
+	faccia.creatura = avversario
+	faccia.custom_minimum_size = Vector2(44, 54)
+	faccia.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	faccia.modulate = Color(1, 1, 1, 1.0 if chi.puo_agire() else 0.45)
+	fila.add_child(faccia)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fila.add_child(v)
 	var riga := HBoxContainer.new()
 	v.add_child(riga)
 	var nome: Label = Stile.etichetta(chi.nome, 15, Stile.TESTO if chi.puo_agire() else Stile.TENUE, 150)
@@ -1723,6 +1767,113 @@ func _striscia_ritratti() -> void:
 		b.add_theme_font_size_override("font_size", 13)
 		b.pressed.connect(voce[1])
 		_scheda.add_child(b)
+
+
+## L'illustrazione di una creatura dello scontro (per nome), o null.
+func _volto_creatura(chi: Investigatore) -> Texture2D:
+	if scontro == null:
+		return null
+	var tipo: Dictionary = partita.avventura.get("creature", {}).get(str(scontro._id_tipi.get(chi.nome, "")), {})
+	var ritratto: String = str(tipo.get("ritratto", ""))
+	return _immagine(ritratto) if not ritratto.is_empty() else null
+
+
+## Il volto accanto al titolo: in uno scontro la creatura presa di mira (o la
+## prima in piedi), altrimenti il personaggio con cui si sta parlando.
+func _aggiorna_volto_titolo() -> void:
+	if _volto_titolo == null:
+		return
+	var nome: String = ""
+	var immagine: Texture2D = null
+	var creatura: bool = false
+	if scontro != null:
+		var in_piedi: Array = scontro.creature_in_piedi()
+		var mira: Investigatore = null
+		for c in in_piedi:
+			if c.nome == _bersaglio:
+				mira = c
+		if mira == null and not in_piedi.is_empty():
+			mira = in_piedi[0]
+		if mira != null:
+			nome = mira.nome
+			immagine = _volto_creatura(mira)
+			creatura = true
+	elif not _interlocutore.is_empty():
+		var p: Dictionary = partita.avventura.get("png", {}).get(_interlocutore, {})
+		if not p.is_empty():
+			nome = str(p.get("nome", _interlocutore))
+			var ritratto: String = str(p.get("ritratto", ""))
+			immagine = _immagine(ritratto) if not ritratto.is_empty() else null
+	_volto_titolo.visible = not nome.is_empty()
+	_volto_titolo.immagine = immagine
+	_volto_titolo.nome = nome
+	_volto_titolo.creatura = creatura
+	_volto_titolo.queue_redraw()
+
+
+func _ingrandisci_volto_titolo() -> void:
+	if _volto_titolo == null or not _volto_titolo.visible:
+		return
+	_mostra_illustrazione(_volto_titolo.nome, _volto_titolo.immagine, _volto_titolo.creatura, "")
+
+
+## Un'illustrazione grande in un velo: la creatura vista per la prima volta o
+## il volto di chi si ha davanti. Senza immagine, la sagoma di riserva.
+func _mostra_illustrazione(titolo: String, immagine: Texture2D, creatura: bool, testo: String, dopo: Callable = Callable()) -> void:
+	var colonna: VBoxContainer = _apri_velo(titolo)
+	var altezza: float = clampf(get_viewport_rect().size.y - 300.0, 220.0, 520.0)
+	if immagine != null:
+		var quadro := TextureRect.new()
+		quadro.texture = immagine
+		quadro.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		quadro.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		quadro.custom_minimum_size = Vector2(700, altezza)
+		colonna.add_child(quadro)
+	else:
+		var sagoma := Volto.new(null, titolo)
+		sagoma.creatura = creatura
+		sagoma.custom_minimum_size = Vector2(altezza * 0.8, altezza)
+		sagoma.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		colonna.add_child(sagoma)
+	if not testo.is_empty():
+		var riga: Label = Stile.a_capo(Stile.etichetta(testo, 16, Stile.TESTO, 600))
+		riga.add_theme_font_override("font", Stile.NARRAZIONE)
+		riga.max_lines_visible = 4
+		riga.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
+		colonna.add_child(riga)
+	var chiudi: Button = Stile.bottone("Continua", "primario", Vector2(160, 48))
+	chiudi.size_flags_horizontal = Control.SIZE_SHRINK_END
+	chiudi.pressed.connect(func():
+		_chiudi_velo()
+		if dopo.is_valid():
+			dopo.call())
+	colonna.add_child(chiudi)
+
+
+## Al primo avvistamento di un tipo di creatura la sua illustrazione riempie
+## lo schermo, una volta sola per partita (il fatto "mostro_visto:<tipo>").
+func _presenta_creature(da_mostrare: Array = []) -> void:
+	if scontro == null:
+		return
+	if da_mostrare.is_empty():
+		var visti: Dictionary = {}
+		for nome in scontro._id_tipi:
+			var id_tipo: String = str(scontro._id_tipi[nome])
+			if id_tipo.is_empty() or visti.has(id_tipo) or partita.fatti.has("mostro_visto:" + id_tipo):
+				continue
+			var tipo: Dictionary = partita.avventura.get("creature", {}).get(id_tipo, {})
+			if str(tipo.get("ritratto", "")).is_empty():
+				continue
+			visti[id_tipo] = true
+			partita.fatti["mostro_visto:" + id_tipo] = true
+			da_mostrare.append(id_tipo)
+	if da_mostrare.is_empty():
+		return
+	var id_tipo: String = da_mostrare.pop_front()
+	var tipo: Dictionary = partita.avventura["creature"][id_tipo]
+	var resto: Array = da_mostrare
+	_mostra_illustrazione(str(tipo.get("nome", id_tipo)), _immagine(str(tipo["ritratto"])), true, str(tipo.get("descrizione", "")),
+		func(): if not resto.is_empty(): _presenta_creature(resto))
 
 
 ## Il volto di un investigatore: la sua foto, il ritratto del modulo, o niente.
@@ -2195,6 +2346,7 @@ static func _data_breve(iso: String) -> String:
 # --- Gioco ---------------------------------------------------------------
 
 func _vai(id: String) -> void:
+	_interlocutore = ""
 	_gioca(func(): partita.muovi(_inv(), id, gruppo_unito))
 	# Arrivati in un luogo, si torna al racconto.
 	if _mappa_grande:
@@ -2267,6 +2419,15 @@ func _fine_partita() -> void:
 
 
 func _nuova_pagina(da: int) -> void:
+	# Un personaggio appena incontrato diventa l'interlocutore della pagina.
+	# Se l'azione nomina con chi si parla, vince lei.
+	for i in range(da, partita.diario.size()):
+		if _con_azione:
+			break
+		if partita.diario[i].get("tipo", "") == "incontro" and not str(partita.diario[i].get("png", "")).is_empty():
+			_interlocutore = str(partita.diario[i]["png"])
+			break
+	_con_azione = false
 	var testo: String = _testo_voci(da)
 	if testo.is_empty():
 		return
@@ -3351,6 +3512,40 @@ func _schermate_londra(cartella: String, percorso_zip: String) -> void:
 	_riga = 0
 	_mostra_pagina()
 	await _scatta(cartella, "79_pagina")
+	get_tree().quit()
+
+
+## Ritratti nei colloqui, illustrazione al primo avvistamento e volti nello
+## scontro, con Lettere Scarlatte o Tra gli Alberi Secolari:
+##   godot --path . -- --rete=URL --volti=modulo.zip --schermate=/cartella
+func _schermate_volti(cartella: String, percorso_zip: String) -> void:
+	DirAccess.make_dir_recursive_absolute(cartella)
+	await rete.diventa_custode()
+	var p: Pacchetto = Pacchetto.leggi(FileAccess.get_file_as_bytes(percorso_zip))
+	await _crea_stanza(p.avventura, p.mappe_base64(), [], p.documenti_base64())
+	var codice: String = _mie_stanze().back()["codice"]
+	_chiudi_velo()
+	await _entra_in_stanza(codice, "Stefano")
+	_chiudi_velo()
+	_aggiorna()
+	var lettere: bool = p.avventura.get("scontri", {}).has("gangster")
+	var parla: String = "parla_court" if lettere else "ascolta_sceriffo"
+	_interlocutore = "court" if lettere else "jenkins"
+	_con_azione = true
+	_gioca(func(): partita.esegui(parla, _inv()))
+	_chiudi_visore()
+	await _scatta(cartella, "80_colloquio")
+	_ingrandisci_volto_titolo()
+	await _scatta(cartella, "81_ritratto")
+	_chiudi_velo()
+	_gioca(func(): partita.applica([{"scontro": "gangster" if lettere else "guardiani"}], _inv()))
+	_chiudi_visore()
+	for i in range(10):
+		await get_tree().process_frame
+	await _scatta(cartella, "82_primo_avvistamento")
+	_chiudi_velo()
+	_aggiorna()
+	await _scatta(cartella, "83_scontro")
 	get_tree().quit()
 
 

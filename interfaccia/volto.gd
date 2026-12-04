@@ -9,6 +9,8 @@ var immagine: Texture2D
 var nome: String = ""
 var colore: Color = Color("5a4a33")
 var tondo: bool = false
+## Senza immagine, una creatura mostra un occhio art deco' invece delle iniziali.
+var creatura: bool = false
 
 static var _ritagli: Dictionary = {}
 
@@ -41,6 +43,8 @@ func _draw() -> void:
 	if immagine != null:
 		var ritaglio: Texture2D = Volto.ritaglia(immagine, raggi * 2.0)
 		draw_texture_rect(ritaglio, Rect2(centro - raggi, raggi * 2.0), false)
+	elif creatura:
+		_disegna_occhio(contorno, centro, raggi)
 	else:
 		draw_colored_polygon(contorno, colore)
 		var carattere: Font = Stile.TITOLI
@@ -50,6 +54,35 @@ func _draw() -> void:
 		draw_string(carattere, centro + Vector2(-misura.x * 0.5, misura.y * 0.32), scritta, HORIZONTAL_ALIGNMENT_LEFT, -1, corpo, Stile.TESTO)
 	contorno.append(contorno[0])
 	draw_polyline(contorno, Stile.OTTONE, 2.5 if minf(lato.x, lato.y) > 50 else 1.8, true)
+
+
+## La sagoma di riserva per i mostri senza illustrazione: fondo scuro, raggi
+## d'ottone a ventaglio e un occhio a mandorla con la pupilla verticale.
+func _disegna_occhio(contorno: PackedVector2Array, centro: Vector2, raggi: Vector2) -> void:
+	draw_colored_polygon(contorno, Color("1d1a14"))
+	var ottone: Color = Color(Stile.OTTONE, 0.55)
+	for i in range(13):
+		var a: float = PI + PI * (i + 0.5) / 13.0
+		draw_line(centro + Vector2(cos(a) * raggi.x * 0.42, sin(a) * raggi.y * 0.30), centro + Vector2(cos(a) * raggi.x * 0.92, sin(a) * raggi.y * 0.92), ottone, 1.2, true)
+	var larghezza: float = raggi.x * 0.78
+	var altezza: float = raggi.y * 0.30
+	var mandorla := PackedVector2Array()
+	for i in range(25):
+		var t: float = -1.0 + 2.0 * i / 24.0
+		mandorla.append(centro + Vector2(t * larghezza, -altezza * (1.0 - t * t)))
+	for i in range(1, 24):
+		var t: float = 1.0 - 2.0 * i / 24.0
+		mandorla.append(centro + Vector2(t * larghezza, altezza * (1.0 - t * t)))
+	draw_colored_polygon(mandorla, Color("c9a45c"))
+	var iride: float = altezza * 0.95
+	draw_circle(centro, iride, Color("6b2a1a"))
+	draw_colored_polygon(_ellisse(centro, Vector2(iride * 0.22, iride * 0.9), 16), Color("0d0b08"))
+	mandorla.append(mandorla[0])
+	draw_polyline(mandorla, Stile.OTTONE, 1.6, true)
+	for k in range(3):
+		var y: float = centro.y + raggi.y * (0.52 + 0.12 * k)
+		var mezzo: float = raggi.x * (0.5 - 0.12 * k)
+		draw_line(Vector2(centro.x - mezzo, y), Vector2(centro.x + mezzo, y), ottone, 1.2, true)
 
 
 static func _ellisse(centro: Vector2, raggi: Vector2, punti: int) -> PackedVector2Array:
