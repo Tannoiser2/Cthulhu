@@ -820,10 +820,62 @@ func _concludi(azione: Dictionary, inv: Investigatore, prova: Dictionary, grado:
 		applica(esiti.get("fallimento", []), inv)
 		if grado == Prove.DISASTRO or prova.get("conseguenze", false):
 			applica(esiti.get("disastro", []), inv)
-		# Un'azione fallita si puo' ritentare solo se l'avventura lo dice.
-		if azione.get("ritentabile", false):
+		# Un'azione fallita si puo' ritentare solo se l'avventura lo dice, o se
+		# il successo porta un indizio o un documento: quelli non si perdono,
+		# costano solo altro tempo.
+		if azione.get("ritentabile", false) or _porta_scoperte(azione):
 			azioni_fatte.erase(azione["id"])
 	impegna(insieme_a(inv), int(azione.get("minuti", 5)), inv)
+
+
+## Il successo porta (anche per strada) a un indizio o a un documento? Vale
+## anche il fatto che apre l'azione che li da' (il cassetto forzato che
+## contiene il diario).
+func _porta_scoperte(azione: Dictionary) -> bool:
+	var chiave_fatti: Dictionary = _fatti_chiave()
+	for chiave in ["successo", "arduo", "estremo"]:
+		for e in azione.get("esiti", {}).get(chiave, []):
+			if typeof(e) == TYPE_DICTIONARY and (e.has("indizio") or e.has("documento") or chiave_fatti.has(str(e.get("fatto", "")))):
+				return true
+	return false
+
+
+var _cache_fatti_chiave: Variant = null
+
+
+## I fatti che aprono la strada a indizi e documenti (fino in fondo alla catena).
+func _fatti_chiave() -> Dictionary:
+	if _cache_fatti_chiave != null:
+		return _cache_fatti_chiave
+	var chiave: Dictionary = {}
+	var cambiato: bool = true
+	while cambiato:
+		cambiato = false
+		for az in avventura.get("azioni", []):
+			var porta: bool = false
+			for lista in az.get("esiti", {}).values():
+				for e in lista:
+					if typeof(e) == TYPE_DICTIONARY and (e.has("indizio") or e.has("documento") or chiave.has(str(e.get("fatto", "")))):
+						porta = true
+			if not porta:
+				continue
+			for f in _fatti_in(az.get("condizione", {})):
+				if not chiave.has(f):
+					chiave[f] = true
+					cambiato = true
+	_cache_fatti_chiave = chiave
+	return chiave
+
+
+static func _fatti_in(c: Variant) -> Array:
+	var trovati: Array = []
+	if typeof(c) == TYPE_DICTIONARY:
+		if c.has("fatto"):
+			trovati.append(str(c["fatto"]))
+		for k in ["tutti", "uno"]:
+			for sotto in c.get(k, []):
+				trovati.append_array(_fatti_in(sotto))
+	return trovati
 
 
 # --- Tiri nascosti -------------------------------------------------------------
@@ -848,7 +900,7 @@ func tiro_nascosto(azione: Dictionary, abilita: String) -> bool:
 	var prova: Dictionary = azione.get("prova", {})
 	if prova.has("nascosto"):
 		return bool(prova["nascosto"])
-	if regole_nascosto(abilita).is_empty():
+	if regole_nascosto(abilita).is_empty() or _porta_scoperte(azione):
 		return false
 	for chiave in ["successo", "arduo", "estremo"]:
 		for e in azione.get("esiti", {}).get(chiave, []):

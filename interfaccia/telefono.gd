@@ -240,8 +240,8 @@ func _disegna_scoperte() -> void:
 			for p in m.partita.personaggi():
 				voci.append(p)
 		"documenti":
-			for id in m._documenti_trovati():
-				voci.append({"id": id, "titolo": m.partita.avventura.get("documenti", {}).get(id, {}).get("titolo", id)})
+			for d in m._documenti_trovati():
+				voci.append({"id": d["id"], "titolo": d["titolo"]})
 		"impressioni":
 			var mio: Investigatore = m.partita._trova(m._mio)
 			if mio != null:

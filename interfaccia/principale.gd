@@ -588,7 +588,13 @@ func _ricarica_stanza(messaggio: String) -> void:
 		return
 	_versione_stanza = int(r["v"])
 	var nome_attivo: String = _inv().nome
+	var diario_prima: int = partita.diario.size()
 	partita = Partita.da_dizionario(r["stato"]["partita"], partita.avventura, amb)
+	# Un documento trovato da un altro dispositivo si legge anche qui.
+	for i in range(diario_prima, partita.diario.size()):
+		if partita.diario[i]["tipo"] == "documento":
+			_documento_da_leggere = str(partita.diario[i].get("documento", ""))
+			break
 	attivo = 0
 	for i in range(partita.gruppo.size()):
 		if partita.gruppo[i].nome == nome_attivo:
@@ -1434,7 +1440,12 @@ func _immagine(nome: String) -> Texture2D:
 			var percorso: String = percorso_avventura.get_base_dir().path_join(nome)
 			if FileAccess.file_exists(percorso) and immagine.load(ProjectSettings.globalize_path(percorso)) == OK:
 				_immagini[nome] = ImageTexture.create_from_image(immagine)
-	return _immagini[nome]
+	# Un'immagine non ancora arrivata (i documenti della stanza arrivano dopo)
+	# non resta "mancante" per sempre: si riprova la volta dopo.
+	var trovata: Texture2D = _immagini[nome]
+	if trovata == null:
+		_immagini.erase(nome)
+	return trovata
 
 
 ## PNG, JPG o WEBP: si prova finche' uno funziona.
@@ -2033,7 +2044,7 @@ func _striscia_ritratti() -> void:
 	spazio.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scheda.add_child(spazio)
 	for voce in [["Scheda", func(): _alterna_scheda()],
-			["Indizi %d" % partita.indizi.size(), func(): _apri_elenco("Indizi", _voci_indizi(), 0)],
+			["Indizi %d" % (partita.indizi.size() + partita.documenti.size()), func(): _apri_elenco("Indizi", _voci_indizi(), 0)],
 			["Oggetti %d" % _inv().oggetti.size(), func(): _apri_elenco("Oggetti di %s" % _inv().nome, _voci_oggetti(), 0)],
 			["Persone %d" % partita.incontrati.size(), func(): _mostra_personaggi(0)]]:
 		var b: Button = Stile.bottone(voce[0], "normale", Vector2(96, 44))
@@ -2766,8 +2777,10 @@ func _testo_voci(da: int) -> String:
 				var per: String = str(v.get("privato", ""))
 				if per.is_empty():
 					righe.append(testo)
-				elif _vede_privato(per):
-					righe.append("[i][color=#8a2c1c]%s[/color] %s[/i]" % ["Solo per te:" if _telefono else "Solo per %s:" % _sicuro(per), testo])
+				else:
+					# Le pagine viaggiano fra i dispositivi: la parte privata e'
+					# marcata, e ogni schermo decide se mostrarla (_filtra_privati).
+					righe.append(PRIVATO_APRI + per + PRIVATO_SEP + testo + PRIVATO_CHIUDI)
 			"spostamento":
 				righe.append("[font_size=15][color=#6e5b45]%s[/color][/font_size]" % testo.to_upper())
 			"scena":
@@ -2819,6 +2832,35 @@ func _testo_voci(da: int) -> String:
 	return "\n".join(righe)
 
 
+const PRIVATO_APRI := "\u0001P"
+const PRIVATO_SEP := "\u0002"
+const PRIVATO_CHIUDI := "\u0001/P\u0002"
+
+
+## Una pagina con le parti private: ognuna resta solo dove la si puo' vedere.
+func _filtra_privati(pagina: String) -> String:
+	if not pagina.contains(PRIVATO_APRI):
+		return pagina
+	var fuori: String = ""
+	var resto: String = pagina
+	while resto.contains(PRIVATO_APRI):
+		var i: int = resto.find(PRIVATO_APRI)
+		var j: int = resto.find(PRIVATO_SEP, i)
+		var k: int = resto.find(PRIVATO_CHIUDI, j)
+		if j < 0 or k < 0:
+			break
+		fuori += resto.left(i)
+		var per: String = resto.substr(i + PRIVATO_APRI.length(), j - i - PRIVATO_APRI.length())
+		var testo: String = resto.substr(j + 1, k - j - 1)
+		if _vede_privato(per):
+			fuori += "[i][color=#8a2c1c]%s[/color] %s[/i]" % ["Solo per te:" if _telefono else "Solo per %s:" % _sicuro(per), testo]
+		resto = resto.substr(k + PRIVATO_CHIUDI.length())
+		# Una riga privata nascosta non lascia una riga vuota.
+		if not _vede_privato(per) and resto.begins_with("\n"):
+			resto = resto.substr(1)
+	return fuori + resto
+
+
 ## Chi vede una cosa privata: il telefono del suo investigatore; la TV solo
 ## se quell'investigatore non ha un telefono (si gioca tutti sullo schermo).
 func _vede_privato(per: String) -> bool:
@@ -2846,7 +2888,7 @@ func _mostra_pagina() -> void:
 	if pagine.is_empty():
 		return
 	indice_pagina = clampi(indice_pagina, 0, pagine.size() - 1)
-	_testo.text = pagine[indice_pagina]
+	_testo.text = _filtra_privati(pagine[indice_pagina])
 	var ultima: bool = indice_pagina == pagine.size() - 1
 	_dado.visible = ultima and not _ultimo_tiro.is_empty() and _ultimo_tiro.get("prova", {}).has("tiro")
 	_leggi_ad_alta_voce.call_deferred()
@@ -4102,6 +4144,20 @@ func _schermate_telefono(cartella: String, percorso_zip: String) -> void:
 				await get_tree().process_frame
 			await _scatta(cartella, "71_solo_tu")
 			break
+	# I documenti trovati: nel Taccuino, e si aprono.
+	for id_doc in partita.avventura.get("documenti", {}):
+		partita.applica([{"documento": id_doc}], _inv())
+	_vista_tel.mostra("scoperte")
+	_vista_tel._sezione = "documenti"
+	_vista_tel.aggiorna()
+	for i in range(5):
+		await get_tree().process_frame
+	await _scatta(cartella, "72_carte")
+	_apri_documento()
+	for i in range(5):
+		await get_tree().process_frame
+	await _scatta(cartella, "73_documento")
+	_chiudi_visore()
 	_apri_menu()
 	for i in range(5):
 		await get_tree().process_frame

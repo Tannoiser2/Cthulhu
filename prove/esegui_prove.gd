@@ -1458,6 +1458,17 @@ func _prove_tiri_nascosti() -> void:
 			visti["racconta"] = p.diario.back()["testo"].begins_with("Ada racconta: ") and str(p.diario.back().get("privato", "")).is_empty()
 	uguale([visti.get("riuscito"), visti.get("fallito"), visti.get("grave"), visti.get("senza_numeri"), visti.get("altri_no"), visti.get("racconta")],
 		[true, true, true, true, true, true], "tiro nascosto: vero se riesce, vago se fallisce, falso se fallisce di molto")
+	# Un indizio o un documento non si perdono per un tiro fallito: si riprova.
+	var riprovato: bool = false
+	for seme in range(1, 40):
+		var pp: Partita = Partita.nuova(av, _amb, [_inv({"nome": "Dino"})], Dadi.new(seme))
+		var esito: Dictionary = pp.esegui("cerca", pp.gruppo[0])
+		if esito.get("in_sospeso", false):
+			pp.accetta_sospeso()
+		if not esito["prova"]["riuscito"]:
+			riprovato = pp.azioni_disponibili(pp.gruppo[0]).any(func(x): return x["id"] == "cerca")
+			break
+	uguale(riprovato, true, "fallito l'indizio, l'azione si puo' ritentare")
 	var p2: Partita = Partita.nuova(av, _amb, [_inv({"nome": "Cleo"})], Dadi.new(3))
 	var cerca: Dictionary = av["azioni"][1]
 	uguale([p2.tiro_nascosto(av["azioni"][0], "Psicologia"), p2.tiro_nascosto(cerca, "Individuare"), p2.tiro_nascosto(av["azioni"][0], "Persuadere")],

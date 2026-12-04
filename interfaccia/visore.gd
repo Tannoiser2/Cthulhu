@@ -35,28 +35,37 @@ func _ready() -> void:
 	add_child(scuro)
 	var colonna := VBoxContainer.new()
 	colonna.add_theme_constant_override("separation", 10)
-	var bordo: MarginContainer = Stile.margine(colonna, 16)
-	bordo.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var bordo: MarginContainer = Stile.margine(colonna, 10 if get_viewport_rect().size.x < 700 else 16)
+	bordo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bordo)
+	# Sul telefono il titolo sta sopra e i tasti sotto, piu' stretti.
+	var stretto: bool = get_viewport_rect().size.x < 700
 	var testa := HBoxContainer.new()
 	testa.add_theme_constant_override("separation", 8)
-	colonna.add_child(testa)
-	_titolo = Stile.titolo("", 24, Stile.ACCENTO, 200)
+	_titolo = Stile.titolo("", 20 if stretto else 24, Stile.ACCENTO, 200)
 	_titolo.clip_text = true
 	_titolo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	testa.add_child(_titolo)
-	var adatta: Button = Stile.bottone("Adatta", "piatto", Vector2(100, 44))
+	var tasti: HBoxContainer = testa
+	if stretto:
+		colonna.add_child(_titolo)
+		tasti = HBoxContainer.new()
+		tasti.add_theme_constant_override("separation", 6)
+		colonna.add_child(tasti)
+	else:
+		colonna.add_child(testa)
+		testa.add_child(_titolo)
+	var adatta: Button = Stile.bottone("Adatta", "piatto", Vector2(80 if stretto else 100, 44))
 	adatta.pressed.connect(_adatta)
-	testa.add_child(adatta)
-	_prima = Stile.bottone("Precedente", "normale", Vector2(120, 44))
+	tasti.add_child(adatta)
+	_prima = Stile.bottone("Prima" if stretto else "Precedente", "normale", Vector2(80 if stretto else 120, 44))
 	_prima.pressed.connect(func(): _vai(indice - 1))
-	testa.add_child(_prima)
-	_dopo = Stile.bottone("Successivo", "normale", Vector2(120, 44))
+	tasti.add_child(_prima)
+	_dopo = Stile.bottone("Dopo" if stretto else "Successivo", "normale", Vector2(80 if stretto else 120, 44))
 	_dopo.pressed.connect(func(): _vai(indice + 1))
-	testa.add_child(_dopo)
-	var chiudi: Button = Stile.bottone("Chiudi", "primario", Vector2(110, 44))
+	tasti.add_child(_dopo)
+	var chiudi: Button = Stile.bottone("Chiudi", "primario", Vector2(90 if stretto else 110, 44))
 	chiudi.pressed.connect(func(): chiuso.emit(); queue_free())
-	testa.add_child(chiudi)
+	tasti.add_child(chiudi)
 	_area = Control.new()
 	_area.clip_contents = true
 	_area.size_flags_vertical = Control.SIZE_EXPAND_FILL
