@@ -48,6 +48,12 @@ static func nuova(dati_avventura: Dictionary, amb: Ambientazione, investigatori:
 	for id in dati_avventura.get("orologi", {}):
 		p.orologi[id] = int(dati_avventura["orologi"][id].get("valore", 0))
 		p._resto_orologi[id] = 0
+	# Sorteggi a inizio partita, per esempio il colpevole di un giallo:
+	# [{"id": "colpevole", "tra": ["a", "b"]}] accende il fatto "colpevole_b".
+	for sorteggio in dati_avventura.get("sorteggi", []):
+		var tra: Array = sorteggio.get("tra", [])
+		if not tra.is_empty():
+			p.fatti["%s_%s" % [sorteggio.get("id", "sorteggio"), tra[p.dadi.d(tra.size()) - 1]]] = true
 	if inizio.has("testo"):
 		p._scrivi("narrazione", inizio["testo"])
 	p._ricorda_campagna()
@@ -184,6 +190,7 @@ func azioni_disponibili(inv: Investigatore) -> Array:
 ## {"qualcuno_in": [luoghi]}, {"tutti_in": [luoghi]}, {"qualcuno_attivo": [luoghi]},
 ## {"giorno": n}, {"giorno_almeno": n} (il primo giorno e' 1), {"dopo": [giorno, "hh:mm"]},
 ## {"prima": [giorno, "hh:mm"]}, {"giorno_settimana": ["domenica", ...]},
+## {"ora_tra": ["hh:mm", "hh:mm"]} (ogni giorno),
 ## {"non": c}, {"tutti": [c...]}, {"uno": [c...]}. Vuota = sempre vera.
 func valuta(c: Dictionary, inv: Investigatore = null) -> bool:
 	if c.is_empty():
@@ -218,6 +225,13 @@ func valuta(c: Dictionary, inv: Investigatore = null) -> bool:
 		return _assoluti() < _momento(c["prima"])
 	if c.has("giorno_settimana"):
 		return Calendario.GIORNI[giorno_settimana()] in c["giorno_settimana"]
+	if c.has("ora_tra"):
+		# Un'ora del giorno, qualunque giorno: ["19:00", "23:59"]; se la
+		# prima e' dopo la seconda l'intervallo scavalca la mezzanotte.
+		var adesso: int = _assoluti() % 1440
+		var da: int = _momento([1, c["ora_tra"][0]])
+		var a: int = _momento([1, c["ora_tra"][1]])
+		return (adesso >= da and adesso <= a) if da <= a else (adesso >= da or adesso <= a)
 	if c.has("orologio"):
 		return orologi.get(c["orologio"][0], 0) >= int(c["orologio"][1])
 	if c.has("luogo"):

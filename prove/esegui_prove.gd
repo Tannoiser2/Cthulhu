@@ -36,6 +36,7 @@ func _init() -> void:
 	_prove_riassunto()
 	_prove_calendario_e_campagna()
 	_prove_personaggi()
+	_prove_sorteggi()
 	print("\nProve eseguite: %d, fallite: %d" % [_fatte, _fallite])
 	quit(1 if _fallite > 0 else 0)
 
@@ -1190,3 +1191,30 @@ func _prove_personaggi() -> void:
 	# Pagine del racconto: l'algoritmo non lascia righe sole nella pagina dopo
 	# (provato nelle schermate); qui si controlla la chiave dei ritratti della stanza.
 	uguale(Pacchetto.chiave_volto("immagini/png/smith.jpg"), "volto_smith", "chiave del ritratto nella stanza")
+
+
+## Sorteggio del colpevole a inizio partita, condizioni sull'ora del giorno,
+## chi viene rimesso in piedi dopo una cattura.
+func _prove_sorteggi() -> void:
+	var visti: Dictionary = {}
+	for seme in range(1, 40):
+		var av: Dictionary = _avventura()
+		av["sorteggi"] = [{"id": "colpevole", "tra": ["a", "b", "c"]}]
+		var p: Partita = Partita.nuova(av, _amb, [_inv({"nome": "Ada"})], Dadi.new(seme))
+		var accesi: Array = ["a", "b", "c"].filter(func(x): return p.fatti.has("colpevole_" + x))
+		uguale(accesi.size(), 1, "un solo colpevole per partita")
+		visti[accesi[0]] = true
+	uguale(visti.size(), 3, "tutti i sospettati possono essere il colpevole")
+	var av2: Dictionary = _avventura()
+	av2["inizio"]["ora"] = "22:00"
+	var ada: Investigatore = _inv({"nome": "Ada"})
+	var q: Partita = Partita.nuova(av2, _amb, [ada], Dadi.new(1))
+	uguale(q.valuta({"ora_tra": ["21:00", "23:00"]}), true, "ora del giorno dentro l'intervallo")
+	uguale(q.valuta({"ora_tra": ["08:00", "12:00"]}), false, "fuori dall'intervallo")
+	uguale(q.valuta({"ora_tra": ["21:30", "02:00"]}), true, "intervallo che scavalca la mezzanotte")
+	q.avanza_tempo(24 * 60)
+	uguale(q.valuta({"ora_tra": ["21:00", "23:00"]}), true, "vale ogni giorno")
+	ada.pf = 0
+	ada.svenuto = true
+	q.applica([{"rinvieni": true}], ada)
+	uguale([ada.svenuto, ada.pf], [false, 1], "rinvieni rimette in piedi con un punto ferita")
