@@ -370,10 +370,38 @@ func carica_modulo(id: String) -> PackedByteArray:
 	if not await accedi():
 		return PackedByteArray()
 	var r: Dictionary = await _dati("biblioteca/file/%s" % id, HTTPClient.METHOD_GET, null)
-	if not r["ok"] or typeof(r["dati"]) != TYPE_STRING:
+	var testo: String = Rete.unisci_parti(r["dati"]) if r["ok"] else ""
+	if testo.is_empty():
 		ultimo_errore = "Modulo non trovato nella biblioteca."
 		return PackedByteArray()
-	return Marshalls.base64_to_raw(r["dati"])
+	return Marshalls.base64_to_raw(testo)
+
+
+## Firebase non accetta stringhe oltre i 10 MB: i moduli grandi si salvano a
+## pezzi {"p00": ..., "p01": ...}. Un modulo vecchio e' una stringa sola.
+const PEZZO := 4 * 1024 * 1024
+
+
+static func dividi_in_parti(testo: String) -> Dictionary:
+	var parti: Dictionary = {}
+	var k: int = 0
+	while k * PEZZO < testo.length():
+		parti["p%02d" % k] = testo.substr(k * PEZZO, PEZZO)
+		k += 1
+	return parti
+
+
+static func unisci_parti(dati: Variant) -> String:
+	if typeof(dati) == TYPE_STRING:
+		return dati
+	if typeof(dati) != TYPE_DICTIONARY:
+		return ""
+	var chiavi: Array = dati.keys()
+	chiavi.sort()
+	var testo: String = ""
+	for c in chiavi:
+		testo += str(dati[c])
+	return testo
 
 
 ## Salva lo zip e la sua scheda. L'id diventa una chiave valida per Firebase.
@@ -383,7 +411,18 @@ func salva_modulo(byte: PackedByteArray, scheda: Dictionary) -> String:
 	var id: String = chiave_valida(str(scheda.get("id", "")))
 	if id.is_empty():
 		id = "modulo_%d" % Time.get_unix_time_from_system()
-	var r: Dictionary = await scrivi("biblioteca/file/%s" % id, Marshalls.raw_to_base64(byte))
+	var testo: String = Marshalls.raw_to_base64(byte)
+	var r: Dictionary
+	if testo.length() <= PEZZO:
+		r = await scrivi("biblioteca/file/%s" % id, testo)
+	else:
+		# A pezzi, una richiesta per pezzo: si toglie prima la versione vecchia.
+		await _dati("biblioteca/file/%s" % id, HTTPClient.METHOD_DELETE, null)
+		var parti: Dictionary = Rete.dividi_in_parti(testo)
+		for chiave in parti:
+			r = await scrivi("biblioteca/file/%s/%s" % [id, chiave], parti[chiave])
+			if not r["ok"]:
+				break
 	if not r["ok"]:
 		ultimo_errore = "Il modulo non si è salvato (%d)." % r["codice"]
 		return ""

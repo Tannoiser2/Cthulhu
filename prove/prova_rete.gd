@@ -91,6 +91,20 @@ func _esegui() -> void:
 	uguale(indice.get(id_modulo, {}).has("avventura"), false, "l'elenco non contiene l'avventura")
 	var ricaricato: Pacchetto = Pacchetto.leggi(await rete.carica_modulo(id_modulo))
 	uguale(ricaricato.titolo(), "La cantina (avventura di prova, originale)", "il modulo si ricarica intero")
+	# Un modulo grande (oltre i 10 MB di Firebase in base64) si salva a pezzi.
+	var grande: Pacchetto = Pacchetto.da_avventura(prova, {}, {"id": "grande", "titolo": "Grande", "descrizione": "Prova"})
+	var rumore := PackedByteArray()
+	var caso := RandomNumberGenerator.new()
+	caso.seed = 7
+	rumore.resize(8 * 1024 * 1024)
+	for k in range(0, rumore.size(), 4):
+		rumore.encode_u32(k, caso.randi())
+	grande.file["immagini/mappa.jpg"] = rumore
+	var zip_grande: PackedByteArray = grande.scrivi()
+	var id_grande: String = await rete.salva_modulo(zip_grande, Pacchetto.leggi(zip_grande).scheda())
+	uguale(id_grande, "grande", "un modulo di 8 MB si salva")
+	uguale((await rete.carica_modulo(id_grande)).size(), zip_grande.size(), "e si ricarica intero dai suoi pezzi")
+	uguale(await rete.elimina_modulo(id_grande), true, "e si elimina con tutti i pezzi")
 	# Bestiario: uno zip con bestiario.json, poi un modulo che lo usa.
 	var finta := Image.create(8, 8, false, Image.FORMAT_RGB8)
 	finta.fill(Color.DARK_GREEN)
