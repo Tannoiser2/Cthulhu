@@ -1530,10 +1530,23 @@ func _aggiorna_mappa() -> void:
 		if stato == "uscita":
 			nome_luogo += ", " + Partita.durata(raggiungibili[id])
 		segnaposti.append({"id": id, "nome": nome_luogo, "pos": Vector2(dove[id_mappa][0], dove[id_mappa][1]), "stato": stato})
+	# Le uscite verso luoghi che su questa mappa non ci sono (la casa di fronte
+	# sta sulla mappa del quartiere, non su quella della citta'): segnaposti
+	# attorno al luogo dove si e', perche' si possano sempre toccare.
+	var centro := Vector2(0.5, 0.5)
+	var qui_mappa: Dictionary = partita.luogo(qui).get("mappa", {})
+	if qui_mappa.has(id_mappa):
+		centro = Vector2(qui_mappa[id_mappa][0], qui_mappa[id_mappa][1])
+	var fuori_mappa: Array = raggiungibili.keys().filter(func(id): return not partita.luogo(id).get("mappa", {}).has(id_mappa) and partita.appare(id))
+	for k in range(fuori_mappa.size()):
+		var angolo: float = k * TAU / maxi(fuori_mappa.size(), 6)
+		var pos: Vector2 = (centro + Vector2(cos(angolo), sin(angolo)) * 0.16).clamp(Vector2(0.06, 0.06), Vector2(0.94, 0.94))
+		var id_f: String = fuori_mappa[k]
+		segnaposti.append({"id": id_f, "nome": "%s, %s" % [partita.luogo(id_f).get("nome", id_f), Partita.durata(raggiungibili[id_f])], "pos": pos, "stato": "uscita"})
 	var pedine: Array = []
 	for i in range(partita.gruppo.size()):
 		var membro: Investigatore = partita.gruppo[i]
-		if not membro.morto:
+		if not membro.morto and not _nascosto_qui(membro):
 			pedine.append({"sigla": _sigla(membro.nome), "colore": Stile.PEDINE[i % Stile.PEDINE.size()], "luogo": partita.luogo_di(membro), "volto": _volto_di(membro)})
 	_mappa.riempi = bool(scelta.get("riempi", false)) or _telefono
 	_mappa.mostra(immagine, segnaposti, pedine, scelta.get("etichette", "sotto"), partita.nebbie(id_mappa))
@@ -1580,8 +1593,8 @@ func _aggiorna_azioni() -> void:
 		var tocca: Investigatore = partita.prossimo_di_turno()
 		if tocca != null:
 			_guida.text = "Tocca %s (%s, %s). %s è già alle %s." % [_a_chi(tocca.nome),
-				partita.luogo(partita.luogo_di(tocca)).get("nome", ""), partita.ora_di(tocca), inv.nome, partita.ora_di(inv)]
-			if not _telefono:
+				"dal suo telefono" if _nascosto_qui(tocca) or (_telefono and partita.luogo(partita.luogo_di(tocca)).get("segreto", false)) else partita.luogo(partita.luogo_di(tocca)).get("nome", ""), partita.ora_di(tocca), inv.nome, partita.ora_di(inv)]
+			if not _telefono and not _nascosto_qui(tocca):
 				var quale: int = partita.gruppo.find(tocca)
 				voci.append({"titolo": "Passa %s" % _a_chi(tocca.nome), "sotto": "%s, ore %s" % [partita.luogo(partita.luogo_di(tocca)).get("nome", ""), partita.ora_di(tocca)], "tipo": "primario", "fai": func():
 					attivo = quale
@@ -1923,7 +1936,11 @@ func _aggiorna_scheda() -> void:
 		linguetta.add_theme_font_size_override("font_size", 13)
 		linguetta.disabled = scontro != null
 		var quale: int = i
-		linguetta.pressed.connect(func(): attivo = quale; _pagina_azioni = 0; _aggiorna())
+		linguetta.pressed.connect(func():
+			if _nascosto_qui(partita.gruppo[quale]):
+				_avviso("%s è altrove: gioca dal suo telefono." % partita.gruppo[quale].nome, true)
+				return
+			attivo = quale; _pagina_azioni = 0; _aggiorna())
 		schede.add_child(linguetta)
 	var numeri := HBoxContainer.new()
 	numeri.add_theme_constant_override("separation", 6)
@@ -2689,8 +2706,14 @@ func _gioca(mossa: Callable) -> void:
 	# Sulla TV, a gruppo diviso, si passa da soli a chi tocca adesso.
 	if not _telefono and partita.gruppo.size() > 1 and scontro == null and inseguimento == null and not partita.di_turno(_inv()):
 		var prossimo: Investigatore = partita.prossimo_di_turno()
-		if prossimo != null:
+		if prossimo != null and not _nascosto_qui(prossimo):
 			attivo = partita.gruppo.find(prossimo)
+	# Sulla TV non si resta su chi e' in una scena segreta.
+	if not _telefono and _nascosto_qui(_inv()):
+		for i in range(partita.gruppo.size()):
+			if not partita.gruppo[i].morto and not _nascosto_qui(partita.gruppo[i]):
+				attivo = i
+				break
 	_aggiorna()
 	# Un documento appena trovato non si apre subito: prima si legge il
 	# racconto, poi in fondo alla pagina "Avanti" diventa "Leggi il documento".
@@ -2772,15 +2795,12 @@ func _testo_voci(da: int) -> String:
 	for i in range(da, partita.diario.size()):
 		var v: Dictionary = partita.diario[i]
 		var testo: String = _sicuro(str(v["testo"]))
+		var per: String = str(v.get("privato", ""))
+		var righe_prima: int = righe.size()
+		var trovati_prima: int = trovati.size()
 		match v["tipo"]:
 			"narrazione", "finale":
-				var per: String = str(v.get("privato", ""))
-				if per.is_empty():
-					righe.append(testo)
-				else:
-					# Le pagine viaggiano fra i dispositivi: la parte privata e'
-					# marcata, e ogni schermo decide se mostrarla (_filtra_privati).
-					righe.append(PRIVATO_APRI + per + PRIVATO_SEP + testo + PRIVATO_CHIUDI)
+				righe.append(testo)
 			"spostamento":
 				righe.append("[font_size=15][color=#6e5b45]%s[/color][/font_size]" % testo.to_upper())
 			"scena":
@@ -2826,6 +2846,13 @@ func _testo_voci(da: int) -> String:
 						righe.append(testo)
 			_:
 				righe.append(testo)
+		# Le pagine viaggiano fra i dispositivi: la parte privata e' marcata, e
+		# ogni schermo decide se mostrarla (_filtra_privati).
+		if not per.is_empty():
+			for j in range(righe_prima, righe.size()):
+				righe[j] = PRIVATO_APRI + per + PRIVATO_SEP + righe[j] + PRIVATO_CHIUDI
+			for j in range(trovati_prima, trovati.size()):
+				trovati[j] = PRIVATO_APRI + per + PRIVATO_SEP + trovati[j] + PRIVATO_CHIUDI
 	if not trovati.is_empty():
 		righe.append("[font_size=15][color=#6e5b45]TROVATO[/color][/font_size]")
 		righe.append_array(trovati)
@@ -2853,20 +2880,54 @@ func _filtra_privati(pagina: String) -> String:
 		var per: String = resto.substr(i + PRIVATO_APRI.length(), j - i - PRIVATO_APRI.length())
 		var testo: String = resto.substr(j + 1, k - j - 1)
 		if _vede_privato(per):
-			fuori += "[i][color=#8a2c1c]%s[/color] %s[/i]" % ["Solo per te:" if _telefono else "Solo per %s:" % _sicuro(per), testo]
+			if per.begins_with("S:"):
+				fuori += testo
+			else:
+				fuori += "[i][color=#8a2c1c]%s[/color] %s[/i]" % ["Solo per te:" if _telefono else "Solo per %s:" % _sicuro(per), testo]
+		elif per.begins_with("S:"):
+			# Una scena privata: gli altri sanno solo che non sanno.
+			var segnaposto: String = "[i][color=#6e5b45]Intanto, %s: quello che succede lo sa solo chi c'è.[/color][/i]" % _sicuro(" e ".join(Partita.destinatari(per)))
+			if not fuori.ends_with(segnaposto + "\n") and not fuori.ends_with(segnaposto):
+				fuori += segnaposto
+			else:
+				resto = resto.substr(k + PRIVATO_CHIUDI.length())
+				if resto.begins_with("\n"):
+					resto = resto.substr(1)
+				continue
 		resto = resto.substr(k + PRIVATO_CHIUDI.length())
 		# Una riga privata nascosta non lascia una riga vuota.
-		if not _vede_privato(per) and resto.begins_with("\n"):
+		if not _vede_privato(per) and not per.begins_with("S:") and resto.begins_with("\n"):
 			resto = resto.substr(1)
 	return fuori + resto
+
+
+## Sulla TV un investigatore e' "altrove" se e' in un luogo segreto (una
+## prigione, un nascondiglio) dove tutti quelli che ci sono hanno un telefono:
+## non si mostra ne' lui ne' dove si trova.
+func _nascosto_qui(m: Investigatore) -> bool:
+	if partita == null or m == null or stanza.is_empty():
+		return false
+	var dove: String = partita.luogo_di(m)
+	if not partita.luogo(dove).get("segreto", false):
+		return false
+	if _telefono:
+		# Sul telefono: lo vedi solo se sei tu, o se sei li' con lui.
+		var mio: Investigatore = partita._trova(_mio)
+		return m.nome != _mio and (mio == null or partita.luogo_di(mio) != dove)
+	for altro in partita.presenti(dove):
+		if not partita.in_mano.has(altro.nome):
+			return false
+	return true
 
 
 ## Chi vede una cosa privata: il telefono del suo investigatore; la TV solo
 ## se quell'investigatore non ha un telefono (si gioca tutti sullo schermo).
 func _vede_privato(per: String) -> bool:
+	var chi: Array = Partita.destinatari(per)
 	if _telefono:
-		return _mio == per
-	return partita == null or not partita.in_mano.has(per)
+		return chi.has(_mio)
+	# La TV la mostra se qualcuno di loro non ha un telefono: si gioca sulla TV.
+	return partita == null or chi.any(func(n): return not partita.in_mano.has(n))
 
 
 func _racconta(indice: int) -> void:

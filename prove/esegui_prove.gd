@@ -44,6 +44,7 @@ func _init() -> void:
 	_prove_effetti_tenebre()
 	_prove_tempo_e_orari()
 	_prove_tiri_nascosti()
+	_prove_scena_privata()
 	uguale(BibliotecaVista.testo_aggiornamento({"modificato": "2026-12-04 12:03"}), "Aggiornato il 4 dicembre 2026 alle 12:03", "data di aggiornamento del modulo")
 	uguale(BibliotecaVista.testo_aggiornamento({"modificato": "2026-03-01"}), "Aggiornato il 1 marzo 2026", "data senza ora")
 	uguale(BibliotecaVista.testo_aggiornamento({}), "", "modulo senza data")
@@ -1473,6 +1474,26 @@ func _prove_tiri_nascosti() -> void:
 	var cerca: Dictionary = av["azioni"][1]
 	uguale([p2.tiro_nascosto(av["azioni"][0], "Psicologia"), p2.tiro_nascosto(cerca, "Individuare"), p2.tiro_nascosto(av["azioni"][0], "Persuadere")],
 		[true, false, false], "gli indizi chiave restano aperti, e le abilita' sociali pure")
+
+
+func _prove_scena_privata() -> void:
+	var av: Dictionary = {"id": "cattura", "titolo": "Cattura", "inizio": {"luogo": "bosco", "ora": "10:00"},
+		"luoghi": {"bosco": {"nome": "Bosco", "uscite": [{"verso": "radura", "minuti": 10}]}, "radura": {"nome": "Radura", "uscite": [{"verso": "bosco", "minuti": 10}]},
+			"prigione": {"nome": "Prigione", "segreto": true}},
+		"scontri": {"agguato": {"sconfitta": [{"scena_privata": true}, {"fatto": "catturati"}, {"sposta": "prigione", "chi": "tutti"}, {"testo": "Vi risvegliate legati."}]}}}
+	var a: Investigatore = _inv({"nome": "Ada"})
+	var b: Investigatore = _inv({"nome": "Bruno"})
+	var p: Partita = Partita.nuova(av, _amb, [a, b], Dadi.new(4))
+	p.muovi(a, "radura", false)
+	p.scontro_richiesto = "agguato"
+	p.chiudi_scontro("sconfitta", [a])
+	var ultima: Dictionary = p.diario.filter(func(v): return v["tipo"] == "narrazione").back()
+	uguale([p.luogo_di(a), p.luogo_di(b), str(ultima.get("privato", "")), Partita.destinatari(str(ultima.get("privato", "")))],
+		["prigione", "bosco", "S:Ada", ["Ada"]], "catturato da solo: solo lui in prigione, e la scena e' sua")
+	var p2: Partita = Partita.nuova(av, _amb, [_inv({"nome": "Cleo"}), _inv({"nome": "Dino"})], Dadi.new(4))
+	p2.scontro_richiesto = "agguato"
+	p2.chiudi_scontro("sconfitta", p2.gruppo)
+	uguale(str(p2.diario.back().get("privato", "")), "", "catturati tutti: niente da nascondere")
 
 
 func _prove_tempo_e_orari() -> void:

@@ -20,6 +20,9 @@ var _ultimo_attore: String = ""
 ## Mentre si conclude un tiro nascosto, i testi vanno solo a chi ha tirato
 ## ("__scarta__": non vanno a nessuno, li sostituisce un'impressione falsa).
 var _privato_per: String = ""
+## Chi e' coinvolto in quello che si sta applicando (i combattenti di uno
+## scontro): "tutti" e "presenti" vogliono dire loro.
+var _coinvolti: Array = []
 ## Le abilita' riuscite di nascosto: la spunta arriva alla fine, per non
 ## rivelare il risultato sulla scheda. {nome: [abilita]}
 var spunte_nascoste: Dictionary = {}
@@ -696,7 +699,10 @@ func _controlla_eventi(inv: Investigatore) -> void:
 				continue
 			if valuta(e.get("quando", {}), inv):
 				eventi_scattati[e["id"]] = true
-				applica(e.get("effetti", []), inv)
+				var effetti_evento: Array = e.get("effetti", [])
+				if e.has("privato"):
+					effetti_evento = [{"scena_privata": e["privato"]}] + effetti_evento
+				applica(effetti_evento, inv)
 				scattato = e.get("una_volta", true)
 	if finale.is_empty():
 		for f in avventura.get("finali", []):
@@ -755,6 +761,11 @@ func esegui(id_azione: String, inv: Investigatore, abilita_scelta: String = "") 
 	return {"valida": true, "prova": r, "in_sospeso": false}
 
 
+func _privata_se_serve(azione: Dictionary, inv: Investigatore) -> void:
+	if azione.get("privata", false):
+		_apri_scena_privata(true, inv)
+
+
 func forza_sospeso() -> Dictionary:
 	if in_sospeso.is_empty() or not in_sospeso["forzabile"]:
 		return {}
@@ -804,6 +815,13 @@ func migliore_abilita(inv: Investigatore, ammesse: Array) -> String:
 ## Applica gli esiti dell'azione. I gradi sono cumulativi: un successo Estremo
 ## rivela anche cio' che rivelano il Normale e l'Arduo.
 func _concludi(azione: Dictionary, inv: Investigatore, prova: Dictionary, grado: int) -> void:
+	var privato_prima: String = _privato_per
+	_privata_se_serve(azione, inv)
+	_concludi_esiti(azione, inv, prova, grado)
+	_privato_per = privato_prima
+
+
+func _concludi_esiti(azione: Dictionary, inv: Investigatore, prova: Dictionary, grado: int) -> void:
 	azioni_fatte[azione["id"]] = giorno() if azione.get("una_al_giorno", false) else true
 	var esiti: Dictionary = azione.get("esiti", {})
 	var riuscito: bool = prova.is_empty() or prova["riuscito"]
@@ -878,6 +896,37 @@ static func _fatti_in(c: Variant) -> Array:
 	return trovati
 
 
+# --- Scene private ---------------------------------------------------------------
+
+## {"scena_privata": true} (chi e' coinvolto, o chi e' con chi agisce) oppure
+## {"scena_privata": "luogo"} (chi e' in quel luogo): se il gruppo e' diviso,
+## da qui in poi quello che succede lo sanno solo loro. Gli altri vedono solo
+## che di loro non si sa niente.
+func _apri_scena_privata(valore: Variant, inv: Investigatore) -> void:
+	var chi: Array = []
+	if typeof(valore) == TYPE_STRING:
+		chi = presenti(str(valore))
+		# Quello che succede li' riguarda chi c'e' ("tutti" sono loro).
+		_coinvolti = chi.map(func(m): return m.nome)
+	elif not _coinvolti.is_empty():
+		chi = gruppo.filter(func(m): return _coinvolti.has(m.nome))
+	elif inv != null:
+		chi = insieme_a(inv)
+	chi = chi.filter(func(m): return not m.morto)
+	if chi.is_empty():
+		return
+	# Se ci sono tutti, non c'e' niente da nascondere.
+	var fuori: Array = gruppo.filter(func(m): return not m.morto and not chi.has(m))
+	if fuori.is_empty():
+		return
+	_privato_per = "S:" + "|".join(chi.map(func(m): return m.nome))
+
+
+## Chi puo' leggere una voce privata ("Ada", oppure "S:Ada|Bruno" per una scena).
+static func destinatari(privato: String) -> Array:
+	return Array(privato.trim_prefix("S:").split("|", false))
+
+
 # --- Tiri nascosti -------------------------------------------------------------
 
 ## Le regole di un'abilita' tirata di nascosto (gesto, neutro, inganno), {}
@@ -917,7 +966,8 @@ func _concludi_nascosto(azione: Dictionary, inv: Investigatore, r: Dictionary) -
 	r["nascosto"] = true
 	_scrivi("tiro", "%s %s." % [inv.nome, str(regole.get("gesto", "ci prova"))], {"chi": inv.nome, "prova": r, "nascosto": true})
 	var grave: bool = not r["riuscito"] and (r["livello"] == Prove.DISASTRO or int(r["tiro"]) >= 90)
-	_privato_per = "__scarta__" if grave else inv.nome
+	var privato_prima: String = _privato_per
+	_privato_per = "__scarta__" if grave else (inv.nome if _privato_per.is_empty() else _privato_per)
 	var prima: int = diario.size()
 	# La spunta per l'esperienza arriva solo alla fine dell'avventura.
 	var abilita: String = r["abilita"]
@@ -929,7 +979,7 @@ func _concludi_nascosto(azione: Dictionary, inv: Investigatore, r: Dictionary) -
 		if not lista.has(abilita):
 			lista.append(abilita)
 		spunte_nascoste[inv.nome] = lista
-	_privato_per = ""
+	_privato_per = privato_prima
 	if grave:
 		var inganni: Variant = azione["prova"].get("inganno", regole.get("inganno", []))
 		var scelte: Array = inganni if typeof(inganni) == TYPE_ARRAY else [str(inganni)]
@@ -977,11 +1027,15 @@ func impressioni(inv: Investigatore) -> Array:
 ## {"miti_cthulhu": n, "chi": ...} (+n Miti di Cthulhu), {"pm": -n, "chi": ...} (Punti Magia).
 ## Ogni effetto puo' avere "se": condizione.
 func applica(effetti: Array, inv: Investigatore = null) -> void:
+	var privato_prima: String = _privato_per
+	var coinvolti_prima: Array = _coinvolti.duplicate()
 	for e in effetti:
 		if not finale.is_empty():
-			return
+			break
 		if e.has("se") and not valuta(e["se"], inv):
 			continue
+		if e.has("scena_privata"):
+			_apri_scena_privata(e["scena_privata"], inv)
 		if e.has("testo"):
 			_scrivi("narrazione", e["testo"], {"privato": e.get("solo_a", _privato_per)})
 		if e.has("indizio"):
@@ -1108,12 +1162,19 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 
 ## Chiude lo scontro in corso e applica gli effetti del suo esito
 ## ("vittoria", "sconfitta" o "fuga").
-func chiudi_scontro(esito: String) -> void:
+	_privato_per = privato_prima
+	_coinvolti = coinvolti_prima
+
+
+func chiudi_scontro(esito: String, combattenti: Array = []) -> void:
 	var definizione: Dictionary = avventura.get("scontri", {}).get(scontro_richiesto, {})
 	_scrivi("scontro_fine", esito, {"scontro": scontro_richiesto})
 	scontro_richiesto = ""
 	var effetti: Variant = definizione.get(esito + "_esito", definizione.get(esito, []))
+	# Quello che segue lo scontro riguarda chi ha combattuto, non chi era altrove.
+	_coinvolti = combattenti.map(func(m): return m.nome)
 	applica(effetti if typeof(effetti) == TYPE_ARRAY else [], null)
+	_coinvolti = []
 	sincronizza()
 	_controlla_eventi(null)
 
@@ -1128,6 +1189,8 @@ func chiudi_inseguimento(id: String, esito: String) -> void:
 
 
 func _bersagli(chi: String, inv: Investigatore) -> Array:
+	if not _coinvolti.is_empty() and chi != "attivo":
+		return gruppo.filter(func(m): return _coinvolti.has(m.nome) and not m.morto)
 	if chi == "tutti" or inv == null:
 		return gruppo.filter(func(m): return not m.morto)
 	if chi == "attivo":
@@ -1328,6 +1391,8 @@ func _scrivi(tipo: String, testo: String, extra: Dictionary = {}) -> void:
 		return
 	var voce := {"tipo": tipo, "testo": testo, "minuti": minuti}
 	voce.merge(extra)
+	if not _privato_per.is_empty() and str(voce.get("privato", "")).is_empty():
+		voce["privato"] = _privato_per
 	if str(voce.get("privato", "")) == "__scarta__":
 		return
 	diario.append(voce)

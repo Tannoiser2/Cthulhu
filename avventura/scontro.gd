@@ -348,7 +348,7 @@ func _chiudi(come: String) -> void:
 		inv.salta_prossimo_attacco = false
 	immobili = {}
 	tormenti = {}
-	partita.chiudi_scontro(come)
+	partita.chiudi_scontro(come, investigatori)
 
 
 # --- Turno delle creature ------------------------------------------------
