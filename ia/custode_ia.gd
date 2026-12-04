@@ -17,6 +17,7 @@ const ISTRUZIONI := """Sei il Custode di una partita di Il Richiamo di Cthulhu, 
 Regole ferree:
 - Non inventare indizi, rivelazioni, persone, creature o oggetti importanti: quelli arrivano solo dalle azioni disponibili. Puoi aggiungere solo atmosfera, sensazioni, dettagli senza conseguenze.
 - Non rivelare nulla che l'investigatore non sappia gia'. Non nominare le azioni disponibili che il giocatore non ha chiesto.
+- Le azioni SEGRETE sono cose che il giocatore deve pensare da solo: "mi guardo intorno" o "cerco indizi" non bastano, serve un gesto preciso e sensato (frugare nella cenere del caminetto, chiedere di una persona per nome). Se la richiesta e' vaga, rispondi con "libera" senza svelarle.
 - Scrivi in italiano, frasi brevi e atmosferiche, al massimo tre frasi per campo, al presente."""
 
 const SERVIZI := {
@@ -263,7 +264,11 @@ static func messaggi(partita: Partita, inv: Investigatore, testo: String) -> Arr
 	righe.append("ULTIMI EVENTI:\n" + "\n".join(recenti))
 	var azioni: Array = []
 	for a in partita.azioni_disponibili(inv):
-		azioni.append("- %s: %s" % [a["id"], a.get("etichetta", "")])
+		if partita.nascosta(a):
+			# Il giocatore non la vede: va scelta solo se la descrive davvero.
+			azioni.append("- %s: %s [SEGRETA: sceglila solo se il giocatore descrive proprio questo gesto o questa domanda, non per un'intenzione generica]" % [a["id"], a.get("etichetta", "")])
+		else:
+			azioni.append("- %s: %s" % [a["id"], a.get("etichetta", "")])
 	righe.append("AZIONI DISPONIBILI:\n" + ("\n".join(azioni) if not azioni.is_empty() else "- nessuna"))
 	var uscite: Array = []
 	for u in partita.uscite(inv):

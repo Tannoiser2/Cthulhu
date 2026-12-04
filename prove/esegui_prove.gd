@@ -37,6 +37,7 @@ func _init() -> void:
 	_prove_calendario_e_campagna()
 	_prove_personaggi()
 	_prove_sorteggi()
+	_prove_indagine_libera()
 	print("\nProve eseguite: %d, fallite: %d" % [_fatte, _fallite])
 	quit(1 if _fallite > 0 else 0)
 
@@ -1218,3 +1219,36 @@ func _prove_sorteggi() -> void:
 	ada.svenuto = true
 	q.applica([{"rinvieni": true}], ada)
 	uguale([ada.svenuto, ada.pf], [false, 1], "rinvieni rimette in piedi con un punto ferita")
+
+
+## Azioni nascoste: niente pulsante, si scoprono riflettendo o scrivendole.
+func _prove_indagine_libera() -> void:
+	var av: Dictionary = _avventura()
+	var luogo: String = av["inizio"]["luogo"]
+	av["azioni"].append({"id": "cenere", "luogo": luogo, "etichetta": "Fruga nella cenere", "minuti": 5, "nascosta": true,
+		"suggerimento": "Nel caminetto non e' tutta legna.", "esiti": {"sempre": [{"fatto": "cenere_vista"}]}})
+	av["azioni"].append({"id": "botola", "luogo": luogo, "etichetta": "Apri la botola", "minuti": 5, "nascosta": true, "importante": true,
+		"suggerimento": "Il tappeto copre qualcosa.", "esiti": {"sempre": [{"fatto": "botola_aperta"}]}})
+	var ada: Investigatore = _inv({"nome": "Ada"})
+	var p: Partita = Partita.nuova(av, _amb, [ada], Dadi.new(3))
+	p.scontro_richiesto = ""
+	var ids: Callable = func(elenco: Array) -> Array: return elenco.map(func(a): return a["id"])
+	uguale(ids.call(p.azioni_visibili(ada)).has("cenere"), true, "indagine guidata: si vede tutto")
+	p.indagine_libera = true
+	uguale(ids.call(p.azioni_visibili(ada)).has("cenere"), false, "indagine libera: l'azione nascosta non ha pulsante")
+	uguale(ids.call(p.azioni_disponibili(ada)).has("cenere"), true, "ma resta possibile scriverla")
+	uguale(p.da_scoprire(ada), 2, "il gioco sa che qui c'e' ancora qualcosa")
+	uguale(ids.call(p.azioni_visibili(ada)).has("_rifletti"), true, "si puo' riflettere")
+	p.applica([{"rifletti": true}], ada)
+	uguale(ids.call(p.azioni_visibili(ada)).has("botola"), true, "l'azione importante si mostra al primo tiro Idea")
+	p.applica([{"rifletti": true}], ada)
+	uguale([p.suggerite.has("cenere"), ids.call(p.azioni_visibili(ada)).has("cenere")], [true, false], "l'altra prima da' solo il suggerimento")
+	p.applica([{"rifletti": true}], ada)
+	uguale(ids.call(p.azioni_visibili(ada)).has("cenere"), true, "poi si mostra")
+	var q: Partita = Partita.nuova(av, _amb, [_inv({"nome": "Bea"})], Dadi.new(3))
+	q.scontro_richiesto = ""
+	q.indagine_libera = true
+	q.esegui("cenere", q.gruppo[0])
+	uguale(q.fatti.has("cenere_vista"), true, "scritta al Custode IA, l'azione nascosta si fa")
+	var r: Partita = Partita.da_dizionario(q.in_dizionario(), av, _amb)
+	uguale([r.indagine_libera, r.scoperte.has("cenere")], [true, true], "la modalita' e le scoperte si salvano")

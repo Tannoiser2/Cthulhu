@@ -33,6 +33,10 @@ var _resto_orologi: Dictionary = {}
 var sviluppo: Dictionary = {}
 ## I personaggi non giocanti incontrati: id -> minuto dell'incontro.
 var incontrati: Dictionary = {}
+## Indagine libera: le azioni "nascoste" si scoprono scrivendo o riflettendo.
+var indagine_libera: bool = false
+var scoperte: Dictionary = {}
+var suggerite: Dictionary = {}
 
 
 static func nuova(dati_avventura: Dictionary, amb: Ambientazione, investigatori: Array, dadi_partita: Dadi = null) -> Partita:
@@ -159,6 +163,46 @@ func svelata(n: Dictionary) -> bool:
 		if visitati.has(l) or not presenti(l).is_empty():
 			return true
 	return false
+
+
+# --- Indagine libera: azioni nascoste ---------------------------------------
+#
+# Con "indagine_libera" le azioni segnate "nascosta" non compaiono tra i
+# pulsanti: si fanno scrivendole (il Custode IA le riconosce) oppure si
+# scoprono riflettendo (tiro Idea). Il primo tiro riuscito da' il
+# "suggerimento" dell'azione; il secondo la mostra. Le azioni "importante"
+# si mostrano gia' al primo, perche' l'avventura non si blocchi.
+
+func nascosta(a: Dictionary) -> bool:
+	return indagine_libera and a.get("nascosta", false) and not scoperte.has(a["id"])
+
+
+## Le azioni da mostrare come pulsanti: le disponibili meno quelle nascoste.
+func azioni_visibili(inv: Investigatore) -> Array:
+	return azioni_disponibili(inv).filter(func(a): return not nascosta(a))
+
+
+## Quante azioni nascoste restano da scoprire dove si trova l'investigatore.
+func da_scoprire(inv: Investigatore) -> int:
+	return azioni_disponibili(inv).filter(func(a): return nascosta(a)).size()
+
+
+func _rifletti(inv: Investigatore) -> void:
+	var candidate: Array = azioni_disponibili(inv).filter(func(a): return nascosta(a))
+	if candidate.is_empty():
+		_scrivi("narrazione", "Avete guardato bene: qui non c'è altro.")
+		return
+	# Prima le importanti, poi quelle gia' suggerite, poi le altre.
+	candidate.sort_custom(func(x, y): return int(x.get("importante", false)) * 2 + int(suggerite.has(x["id"])) > int(y.get("importante", false)) * 2 + int(suggerite.has(y["id"])))
+	var a: Dictionary = candidate[0]
+	if suggerite.has(a["id"]) or a.get("importante", false):
+		if not suggerite.has(a["id"]):
+			_scrivi("narrazione", str(a.get("suggerimento", "C'è ancora qualcosa da fare qui.")), {"chi": inv.nome})
+		scoperte[a["id"]] = true
+		_scrivi("narrazione", "%s ha un'idea: %s." % [inv.nome, str(a.get("etichetta", "")).to_lower()], {"chi": inv.nome})
+	else:
+		suggerite[a["id"]] = true
+		_scrivi("narrazione", str(a.get("suggerimento", "Qualcosa, qui, merita più attenzione. Ma che cosa?")), {"chi": inv.nome})
 
 
 ## Azioni che il gioco puo' proporre come pulsanti in questo momento.
@@ -370,6 +414,7 @@ func esegui(id_azione: String, inv: Investigatore, abilita_scelta: String = "") 
 			azione = a
 	if azione.is_empty():
 		return {"valida": false}
+	scoperte[id_azione] = true
 	_scrivi("azione", azione.get("etichetta", id_azione), {"chi": inv.nome})
 	if not azione.has("prova"):
 		_concludi(azione, inv, {}, Prove.NORMALE)
@@ -566,6 +611,8 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 			_leggi_tomo(inv, str(e["tomo"]), str(e.get("lettura", "prima")))
 		if e.has("riposo"):
 			_riposa(int(e["riposo"]))
+		if e.has("rifletti") and inv != null:
+			_rifletti(inv)
 		if e.has("rinvieni"):
 			# Chi e' a terra torna in se' con almeno un Punto Ferita: per esempio
 			# catturato da chi lo vuole vivo.
@@ -856,6 +903,7 @@ func in_dizionario() -> Dictionary:
 		"munizioni": munizioni, "scontro_richiesto": scontro_richiesto, "branco": branco,
 		"documenti": documenti, "inseguimento_richiesto": inseguimento_richiesto,
 		"sviluppo": sviluppo, "incontrati": incontrati,
+		"indagine_libera": indagine_libera, "scoperte": scoperte, "suggerite": suggerite,
 	}
 
 
@@ -879,6 +927,9 @@ static func da_dizionario(d: Dictionary, dati_avventura: Dictionary, amb: Ambien
 	p.finale = d.get("finale", "")
 	p.sviluppo = d.get("sviluppo", {})
 	p.incontrati = d.get("incontrati", {})
+	p.indagine_libera = bool(d.get("indagine_libera", false))
+	p.scoperte = d.get("scoperte", {})
+	p.suggerite = d.get("suggerite", {})
 	p.scontro_richiesto = d.get("scontro_richiesto", "")
 	for chiave in d.get("munizioni", {}):
 		p.munizioni[chiave] = int(d["munizioni"][chiave])
@@ -1068,6 +1119,11 @@ func azioni_di_regola(inv: Investigatore) -> Array:
 	if inv.pazzo():
 		elenco.append({"id": "_realta", "luogo": "", "regola": true, "minuti": 1, "una_volta": false,
 			"etichetta": "Prova di realtà", "esiti": {"sempre": [{"prova_realta": true}]}})
+	if indagine_libera and avventura.get("azioni", []).any(func(a): return nascosta(a) and (a.get("luogo", "") == "" or a["luogo"] == luogo_di(inv)) and valuta(a.get("condizione", {}), inv) and not (a.get("una_volta", true) and azioni_fatte.has(a["id"]))):
+		elenco.append({"id": "_rifletti", "luogo": "", "regola": true, "minuti": 10, "una_volta": false,
+			"etichetta": "Fermati a riflettere (tiro Idea)",
+			"prova": {"abilita": ["INT"], "difficolta": "normale"},
+			"esiti": {"successo": [{"rifletti": true}], "fallimento": [{"testo": "Non vi viene in mente niente. Forse bisogna guardare con altri occhi, o dire che cosa volete fare."}]}})
 	if gruppo.any(func(m): return not m.morto and (m.pf < m.pf_max or m.follia_temporanea)) and avventura.get("riposo", true):
 		elenco.append({"id": "_riposo", "luogo": "", "regola": true, "minuti": 0, "una_volta": false,
 			"etichetta": "Riposa per la notte (8 ore)", "esiti": {"sempre": [{"riposo": 8}]}})

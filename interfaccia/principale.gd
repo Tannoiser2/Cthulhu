@@ -43,6 +43,7 @@ var _scontro_altrui: bool = false
 # altrimenti i dispositivi si rimbalzerebbero lo stesso stato all'infinito.
 var _senza_salvare: bool = false
 var _costo_ia: Label
+var _indagine_libera: bool = true
 var _da_salvare: bool = false
 
 var _luogo: Label
@@ -267,6 +268,7 @@ func _avvia(dati: Dictionary, seme: int) -> void:
 			gruppo.append(Investigatore.crea({"nome": nome, "caratteristiche": {"FOR": 60, "COS": 55, "TAG": 60, "DES": 60, "FAS": 50, "INT": 65, "POT": 60, "IST": 70}, "fortuna": 50, "oggetti": ["Torcia", "Randello"],
 				"abilita": {"Individuare": 55, "Combattere (Rissa)": 50, "Schivare": 40, "Primo Soccorso": 45, "Ascoltare": 40, "Seguire Tracce": 30}}, amb))
 	partita = Partita.nuova(dati, amb, gruppo, dadi)
+	partita.indagine_libera = bool(dati.get("indagine_libera", false))
 	_veterani_a = -1
 	attivo = 0
 	pagine = [_testo_voci(0)]
@@ -1272,7 +1274,9 @@ func _aggiorna_azioni() -> void:
 		_guida.text = "%s non può agire. Scegli un altro investigatore." % inv.nome
 	else:
 		_guida.text = "Agisce %s" % inv.nome
-		for a in partita.azioni_disponibili(inv):
+		if partita.indagine_libera and partita.da_scoprire(inv) > 0:
+			_guida.text += ". Qui c'è ancora qualcosa da scoprire."
+		for a in partita.azioni_visibili(inv):
 			var sotto: String = "Nessun tiro"
 			if a.has("prova"):
 				var abilita: String = partita.migliore_abilita(inv, a["prova"].get("abilita", []))
@@ -2633,6 +2637,15 @@ func _scegli_gruppo(avventura: Dictionary, avvia: Callable, scelti: Array = []) 
 				nuovi.append(indice)
 			_scegli_gruppo(avventura, avvia, nuovi))
 		griglia.add_child(b)
+	# Indagine libera: solo se il modulo ha azioni nascoste.
+	var ha_nascoste: bool = avventura.get("azioni", []).any(func(a): return a.get("nascosta", false))
+	if ha_nascoste:
+		var libera := CheckButton.new()
+		libera.text = "Indagine libera: certe azioni non hanno pulsante, scrivile o rifletti (tiro Idea)"
+		libera.button_pressed = _indagine_libera
+		libera.add_theme_font_size_override("font_size", 15)
+		libera.toggled.connect(func(v): _indagine_libera = v)
+		colonna.add_child(libera)
 	var tasti := HBoxContainer.new()
 	tasti.add_theme_constant_override("separation", 8)
 	colonna.add_child(tasti)
@@ -2648,6 +2661,7 @@ func _scegli_gruppo(avventura: Dictionary, avvia: Callable, scelti: Array = []) 
 				scelto["archivio"] = _archivio
 			gruppo.append(scelto)
 		dati["investigatori"] = gruppo
+		dati["indagine_libera"] = _indagine_libera and avventura.get("azioni", []).any(func(a): return a.get("nascosta", false))
 		_chiudi_velo()
 		avvia.call(dati))
 	tasti.add_child(gioca)
@@ -3002,6 +3016,11 @@ func _schermate_londra(cartella: String, percorso_zip: String) -> void:
 	var codice: String = _mie_stanze().back()["codice"]
 	_chiudi_velo()
 	await _entra_in_stanza(codice, "Stefano")
+	partita.indagine_libera = true
+	_scegli_gruppo(oe.avventura, func(_d): pass)
+	await _scatta(cartella, "69b_scelta_indagine")
+	_chiudi_velo()
+	_aggiorna()
 	await _scatta(cartella, "70_londra_inizio")
 	_gioca(func(): partita.esegui("parla_smith", _inv()))
 	await _scatta(cartella, "71_londra_documento")
@@ -3018,6 +3037,8 @@ func _schermate_londra(cartella: String, percorso_zip: String) -> void:
 	partita.visitati["cheapside"] = true
 	_gioca(func(): partita.applica([{"testo": partita.luogo("cheapside")["descrizione"]}]))
 	await _scatta(cartella, "74_cheapside")
+	_gioca(func(): partita.applica([{"rifletti": true}], _inv()))
+	await _scatta(cartella, "74b_rifletti")
 	_gioca(func(): partita.esegui("ascolta_smith", _inv()))
 	await _scatta(cartella, "75_appunti_beddows")
 	_chiudi_visore()
