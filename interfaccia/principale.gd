@@ -22,6 +22,10 @@ var _tab_telefono: String = "racconto"
 var _forza_telefono: bool = false
 ## Sul telefono il giocatore puo' tirare i dadi da se'.
 var _dadi_a_mano: bool = true
+## La voce narrante: sulla TV legge ad alta voce ogni pagina del racconto.
+const VOCE_FILE := "user://voce.json"
+var _voce: bool = false
+var _ultimo_letto: String = ""
 ## Lo sfogliare condiviso del racconto.
 var _lettura_t: int = 0
 var _lettura_mia: Dictionary = {}
@@ -109,6 +113,7 @@ var _da_inviare: Dictionary = {}
 
 func _ready() -> void:
 	amb = Ambientazione.carica("res://ambientazioni/cthulhu_7e.json")
+	_carica_voce()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	theme = Stile.tema()
 	# Fondo: legno scuro e un ventaglio art deco appena accennato.
@@ -230,6 +235,9 @@ const SFONDO_MENU: Texture2D = preload("res://interfaccia/immagini/menu_sfondo.j
 
 
 func _mostra_menu() -> void:
+	if _voce and DisplayServer.get_name() != "headless":
+		DisplayServer.tts_stop()
+	_ultimo_letto = ""
 	if _telefono:
 		_telefono = false
 		_mio = ""
@@ -2700,6 +2708,7 @@ func _mostra_pagina() -> void:
 	_testo.text = pagine[indice_pagina]
 	var ultima: bool = indice_pagina == pagine.size() - 1
 	_dado.visible = ultima and not _ultimo_tiro.is_empty() and _ultimo_tiro.get("prova", {}).has("tiro")
+	_leggi_ad_alta_voce.call_deferred()
 	if _dado.visible:
 		var prova: Dictionary = _ultimo_tiro["prova"]
 		var numero: int = int(prova["tiro"])
@@ -3455,12 +3464,66 @@ func _apri_menu() -> void:
 	var colonna: VBoxContainer = _apri_velo("Menu")
 	var dove: String = "nella stanza %s, online" % stanza if not stanza.is_empty() else "su questo dispositivo"
 	colonna.add_child(Stile.a_capo(Stile.etichetta("La partita si salva da sola a ogni mossa, %s." % dove, 15, Stile.TENUE, 500)))
+	if not _telefono:
+		var voce: Button = Stile.bottone("Voce narrante: %s" % ("accesa" if _voce else "spenta"), "normale", Vector2(400, 52))
+		voce.pressed.connect(func():
+			_imposta_voce(not _voce)
+			voce.text = "Voce narrante: %s" % ("accesa" if _voce else "spenta"))
+		colonna.add_child(voce)
+		if _voce and _voci_italiane().is_empty():
+			colonna.add_child(Stile.a_capo(Stile.etichetta("Questo dispositivo non ha una voce italiana: legge con quella che trova.", 13, Stile.TENUE, 400)))
 	var esci: Button = Stile.bottone("Torna al menu iniziale", "normale", Vector2(400, 52))
 	esci.pressed.connect(func(): stanza = ""; _mostra_menu())
 	colonna.add_child(esci)
 	var chiudi: Button = Stile.bottone("Continua a giocare", "primario", Vector2(400, 52))
 	chiudi.pressed.connect(_chiudi_velo)
 	colonna.add_child(chiudi)
+
+
+# --- Voce narrante ---------------------------------------------------------
+
+## Le voci del dispositivo (sul web quelle del browser): solo italiane, se ci sono.
+func _voci_italiane() -> PackedStringArray:
+	if not ProjectSettings.get_setting("audio/general/text_to_speech", false) or DisplayServer.get_name() == "headless":
+		return PackedStringArray()
+	return DisplayServer.tts_get_voices_for_language("it")
+
+
+func _carica_voce() -> void:
+	var letto: Variant = JSON.parse_string(FileAccess.get_file_as_string(VOCE_FILE)) if FileAccess.file_exists(VOCE_FILE) else null
+	_voce = typeof(letto) == TYPE_DICTIONARY and bool(letto.get("accesa", false))
+
+
+func _imposta_voce(accesa: bool) -> void:
+	_voce = accesa
+	var f := FileAccess.open(VOCE_FILE, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify({"accesa": accesa}))
+	_ultimo_letto = ""
+	if accesa:
+		_leggi_ad_alta_voce()
+	elif DisplayServer.get_name() != "headless":
+		DisplayServer.tts_stop()
+
+
+## Legge la pagina del racconto che si vede, una volta sola. Sul telefono
+## no: la voce e' della TV.
+func _leggi_ad_alta_voce() -> void:
+	if not _voce or _telefono or _testo == null or DisplayServer.get_name() == "headless":
+		return
+	var testo: String = _testo.get_parsed_text().strip_edges()
+	if testo.is_empty() or testo == _ultimo_letto:
+		return
+	_ultimo_letto = testo
+	var voci: PackedStringArray = _voci_italiane()
+	var voce: String = voci[0] if not voci.is_empty() else ""
+	if voce.is_empty():
+		var tutte: Array = DisplayServer.tts_get_voices()
+		if tutte.is_empty():
+			return
+		voce = tutte[0].get("id", "")
+	DisplayServer.tts_stop()
+	DisplayServer.tts_speak(testo, voce, 100, 1.0, 0.95)
 
 
 # --- Schermate di prova ---------------------------------------------------
