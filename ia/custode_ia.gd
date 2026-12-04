@@ -247,6 +247,10 @@ static func messaggi(partita: Partita, inv: Investigatore, testo: String) -> Arr
 	for m in partita.presenti(qui):
 		presenti.append(m.nome)
 	righe.append("INVESTIGATORE CHE AGISCE: %s (%s). Presenti: %s." % [inv.nome, inv.professione, ", ".join(presenti)])
+	var con: String = partita.dialogo_con(inv)
+	if not con.is_empty():
+		var png: Dictionary = partita.avventura.get("png", {}).get(con, {})
+		righe.append("SCENA DI DIALOGO con %s (%s). %s Se l'investigatore gli parla, rispondi nei panni di questo personaggio, con la sua voce e quello che sa; non rivelare piu' di quanto direbbe." % [png.get("nome", con), png.get("ruolo", ""), str(png.get("descrizione", png.get("testo", "")))])
 	var nomi_abilita: Array = inv.abilita.keys()
 	nomi_abilita.sort_custom(func(a, b): return inv.valore(a) > inv.valore(b))
 	var abilita: Array = []

@@ -83,6 +83,8 @@ var _titolo: Label
 var _volto_titolo: Volto
 ## Il personaggio del colloquio in corso (id nei png del modulo), "" se nessuno.
 var _interlocutore: String = ""
+## In una scena di dialogo si puo' tornare a guardare la mappa.
+var _mappa_nel_dialogo: bool = false
 ## Vero quando l'interlocutore l'ha scelto l'azione appena fatta ("con").
 var _con_azione: bool = false
 var _testo: RichTextLabel
@@ -1405,6 +1407,12 @@ func _aggiorna() -> void:
 	_unito.text = "Il gruppo insieme" if gruppo_unito else "Solo chi agisce"
 	_unito.visible = partita.gruppo.size() > 1
 	_aggiorna_mappa()
+	# La scena di dialogo e' nello stato della partita: la vedono tutti.
+	var con_chi: String = partita.dialogo_con(_inv())
+	if not con_chi.is_empty():
+		_interlocutore = con_chi
+	elif partita.dialogo.is_empty():
+		_mappa_nel_dialogo = false
 	_aggiorna_campo()
 	_aggiorna_azioni()
 	_aggiorna_libero()
@@ -1618,7 +1626,17 @@ func _aggiorna_azioni() -> void:
 			_guida.text += ". Appuntamento: " + partita.testo_appuntamento(appuntamento)
 		var migliore: int = -1
 		var migliore_p: float = 0.0
-		for a in partita.azioni_visibili(inv):
+		# In una scena di dialogo vengono prima gli argomenti con quel
+		# personaggio; il resto torna quando ci si congeda.
+		var con_chi: String = partita.dialogo_con(inv)
+		var elenco_azioni: Array = partita.azioni_visibili(inv)
+		if not con_chi.is_empty():
+			var argomenti: Array = elenco_azioni.filter(func(x): return str(x.get("con", "")) == con_chi)
+			if not argomenti.is_empty():
+				elenco_azioni = argomenti
+			var nome_png: String = str(partita.avventura.get("png", {}).get(con_chi, {}).get("nome", con_chi))
+			_guida.text += ". Parlate con %s" % nome_png
+		for a in elenco_azioni:
 			var sotto: String = "Nessun tiro"
 			var probabilita: float = -1.0
 			if a.has("prova"):
@@ -1677,6 +1695,13 @@ func _aggiorna_azioni() -> void:
 		if migliore >= 0 and voci.filter(func(v): return str(v["sotto"]).ends_with("%")).size() > 1:
 			voci[migliore]["tipo"] = "primario"
 			voci[migliore]["sotto"] += ", la più probabile"
+	if scontro == null and inseguimento == null and partita.finale.is_empty() and partita.in_sospeso.is_empty() and not partita.dialogo_con(inv).is_empty():
+		var nome_c: String = str(partita.avventura.get("png", {}).get(partita.dialogo_con(inv), {}).get("nome", ""))
+		voci.append({"titolo": "Congedatevi", "sotto": "Salutate %s: tornano le altre azioni" % nome_c, "tipo": "normale", "fai": func():
+			partita.congeda()
+			_mappa_nel_dialogo = false
+			_salva()
+			_aggiorna()})
 	if voci.is_empty() and _telefono and partita.finale.is_empty() and scontro == null and inseguimento == null:
 		_guida.text += ". Qui non c'è altro da fare: per spostarti apri la Mappa, oppure scrivi qui sotto che cosa fai."
 	var pagine_azioni: int = maxi(1, ceili(float(voci.size()) / AZIONI_PER_PAGINA))
@@ -1831,13 +1856,19 @@ func _disegna_inseguimento() -> void:
 ## Durante uno scontro la mappa lascia il posto agli avversari e al gruppo.
 func _aggiorna_campo() -> void:
 	var attivo_scontro: bool = scontro != null or inseguimento != null
-	_campo.visible = attivo_scontro
-	_cornice_mappa.visible = not attivo_scontro
+	var con_chi: String = partita.dialogo_con(_inv()) if not attivo_scontro and partita.finale.is_empty() else ""
+	# Sul telefono la mappa ha la sua linguetta: il personaggio si vede nel racconto.
+	var in_dialogo: bool = not con_chi.is_empty() and not _mappa_nel_dialogo and not _telefono
+	_campo.visible = attivo_scontro or in_dialogo
+	_cornice_mappa.visible = not _campo.visible
 	for fratello in _cornice_mappa.get_parent().get_children():
 		if fratello.has_meta("aiuto_mappa"):
-			fratello.visible = not attivo_scontro
-	_unito.visible = not attivo_scontro and partita.gruppo.size() > 1
+			fratello.visible = not _campo.visible
+	_unito.visible = not _campo.visible and partita.gruppo.size() > 1
 	Stile.svuota(_campo)
+	if in_dialogo:
+		_disegna_dialogo(con_chi)
+		return
 	if not attivo_scontro:
 		return
 	if scontro == null:
@@ -1858,6 +1889,50 @@ func _aggiorna_campo() -> void:
 	var penalita: int = scontro.penalita_di(_inv(), false)
 	if penalita > 0:
 		_campo.add_child(Stile.a_capo(Stile.etichetta("Le condizioni danno a %s %d %s." % [_inv().nome, mini(penalita, 2), "dado penalità" if penalita == 1 else "dadi penalità"], 13, Stile.ACCENTO, 300)))
+
+
+## La scena di dialogo: al posto della mappa il personaggio, grande, con
+## quello che il gruppo sa di lui. Si torna alla mappa quando si vuole.
+func _disegna_dialogo(id_png: String) -> void:
+	var p: Dictionary = partita.avventura.get("png", {}).get(id_png, {})
+	var nome: String = str(p.get("nome", id_png))
+	var cornice: PanelContainer = Stile.pannello_deco(Stile.SCURO)
+	cornice.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_campo.add_child(cornice)
+	var colonna := VBoxContainer.new()
+	colonna.add_theme_constant_override("separation", 8)
+	colonna.alignment = BoxContainer.ALIGNMENT_CENTER
+	cornice.add_child(colonna)
+	var ritratto: String = str(p.get("ritratto", ""))
+	var volto := Volto.new(_immagine(ritratto) if not ritratto.is_empty() else null, nome)
+	volto.custom_minimum_size = Vector2(220, 280)
+	volto.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	volto.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	colonna.add_child(volto)
+	var titolo: Label = Stile.titolo(nome, 22, Stile.ACCENTO, 220)
+	titolo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	titolo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	colonna.add_child(titolo)
+	if not str(p.get("ruolo", "")).is_empty():
+		var ruolo: Label = Stile.a_capo(Stile.etichetta(str(p["ruolo"]), 15, Stile.TENUE, 220))
+		ruolo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		colonna.add_child(ruolo)
+	# Quello che il gruppo sa di lui (la descrizione e le note avverate).
+	var sa: String = ""
+	for voce in partita.personaggi():
+		if str(voce.get("id", "")) == id_png or str(voce.get("nome", "")) == nome:
+			sa = str(voce.get("testo", ""))
+	if not sa.is_empty():
+		var nota: Label = Stile.a_capo(Stile.etichetta(sa, 14, Stile.TESTO, 220))
+		nota.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		nota.max_lines_visible = 4
+		nota.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
+		colonna.add_child(nota)
+	var mappa: Button = Stile.bottone("Guarda la mappa", "piatto", Vector2(200, 44))
+	mappa.pressed.connect(func():
+		_mappa_nel_dialogo = true
+		_aggiorna())
+	_campo.add_child(mappa)
 
 
 func _scheda_combattente(chi: Investigatore, avversario: bool) -> Control:
@@ -2315,7 +2390,8 @@ func _aggiorna_libero() -> void:
 	elif not _ia_disponibile():
 		_libero.placeholder_text = "Testo libero: serve il Custode IA (Biblioteca, Custode IA)"
 	else:
-		_libero.placeholder_text = "Scrivi che cosa fa %s" % _inv().nome
+		var con_chi: String = partita.dialogo_con(_inv())
+		_libero.placeholder_text = "Che cosa chiede %s a %s?" % [_inv().nome, str(partita.avventura.get("png", {}).get(con_chi, {}).get("nome", ""))] if not con_chi.is_empty() else "Scrivi che cosa fa %s" % _inv().nome
 
 
 func _testo_libero() -> void:

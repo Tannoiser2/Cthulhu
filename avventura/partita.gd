@@ -31,6 +31,9 @@ var in_mano: Dictionary = {}
 ## Da quando ognuno e' sveglio (minuti di gioco): dopo 18 ore si e' stanchi,
 ## dopo 24 sfiniti. Si dorme solo dove si puo'.
 var sveglia: Dictionary = {}
+## La scena di dialogo in corso: {"png": id, "luogo": dove}. Finisce quando ci
+## si congeda o non c'e' piu' nessuno in quel luogo.
+var dialogo: Dictionary = {}
 var orologi: Dictionary = {}
 var azioni_fatte: Dictionary = {}
 var eventi_scattati: Dictionary = {}
@@ -407,6 +410,8 @@ func muovi(inv: Investigatore, verso: String, con_il_gruppo: bool = true) -> boo
 		elif not primo_arrivo and luogo(verso).has("breve"):
 			_scrivi("narrazione", luogo(verso)["breve"], {"luogo": verso})
 	impegna(in_viaggio, int(scelta.get("minuti", 1)), inv)
+	if not dialogo.is_empty() and presenti(str(dialogo.get("luogo", ""))).is_empty():
+		dialogo = {}
 	# Chi trova i compagni li aspetta (o si fa aspettare): da qui in poi tutti
 	# hanno l'orario del piu' avanti e tornano a un turno unico.
 	var qui: Array = presenti(verso)
@@ -524,6 +529,19 @@ static func durata(m: int) -> String:
 	var resto: int = m % 60
 	var testo: String = "1 ora" if ore == 1 else "%d ore" % ore
 	return testo if resto == 0 else "%s e %d" % [testo, resto]
+
+
+# --- Dialoghi ------------------------------------------------------------------------
+
+## Il personaggio con cui sta parlando chi e' qui, o "".
+func dialogo_con(inv: Investigatore) -> String:
+	if dialogo.is_empty() or inv == null or luogo_di(inv) != str(dialogo.get("luogo", "")):
+		return ""
+	return str(dialogo.get("png", ""))
+
+
+func congeda() -> void:
+	dialogo = {}
 
 
 # --- Sonno e stanchezza ------------------------------------------------------------
@@ -818,6 +836,8 @@ func esegui(id_azione: String, inv: Investigatore, abilita_scelta: String = "") 
 		return {"valida": false}
 	scoperte[id_azione] = true
 	_scrivi("azione", azione.get("etichetta", id_azione), {"chi": inv.nome})
+	if not str(azione.get("con", "")).is_empty() and avventura.get("png", {}).has(str(azione["con"])):
+		dialogo = {"png": str(azione["con"]), "luogo": luogo_di(inv)}
 	if not azione.has("prova"):
 		_concludi(azione, inv, {}, Prove.NORMALE)
 		return {"valida": true, "prova": {}, "in_sospeso": false}
@@ -1144,6 +1164,10 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 				if not incontrati.has(id_png) and avventura.get("png", {}).has(id_png):
 					incontrati[id_png] = minuti
 					_scrivi("incontro", "Nuovo personaggio: %s." % avventura["png"][id_png].get("nome", id_png), {"png": id_png})
+			# Chi si incontra di persona apre una scena di dialogo.
+			var primo: String = str(e["incontra"][0] if typeof(e["incontra"]) == TYPE_ARRAY else e["incontra"])
+			if inv != null and avventura.get("png", {}).has(primo) and not e.get("solo_nome", false):
+				dialogo = {"png": primo, "luogo": luogo_di(inv)}
 		if e.has("aspetta_fino"):
 			var fino: int = _momento(e["aspetta_fino"])
 			if fino > _assoluti():
@@ -1565,7 +1589,7 @@ func in_dizionario() -> Dictionary:
 		"documenti": documenti, "inseguimento_richiesto": inseguimento_richiesto,
 		"sviluppo": sviluppo, "incontrati": incontrati,
 		"indagine_libera": indagine_libera, "scoperte": scoperte, "suggerite": suggerite,
-		"spunte_nascoste": spunte_nascoste, "in_mano": in_mano, "sveglia": sveglia,
+		"spunte_nascoste": spunte_nascoste, "in_mano": in_mano, "sveglia": sveglia, "dialogo": dialogo,
 	}
 
 
@@ -1596,6 +1620,7 @@ static func da_dizionario(d: Dictionary, dati_avventura: Dictionary, amb: Ambien
 	p.suggerite = d.get("suggerite", {})
 	p.spunte_nascoste = d.get("spunte_nascoste", {})
 	p.in_mano = d.get("in_mano", {})
+	p.dialogo = d.get("dialogo", {})
 	for nome in d.get("sveglia", {}):
 		p.sveglia[nome] = int(d["sveglia"][nome])
 	p.scontro_richiesto = d.get("scontro_richiesto", "")
