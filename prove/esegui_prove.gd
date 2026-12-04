@@ -812,7 +812,7 @@ func _prove_follia_e_cure() -> void:
 	var prima: int = p.minuti
 	var r: Dictionary = p.episodio(bruno)
 	uguale(r["reale"], false, "da solo l'episodio e' un riassunto")
-	uguale(p.minuti - prima >= 60, true, "e passano delle ore")
+	uguale(p.tempo_di(bruno) - prima >= 60, true, "e passano delle ore")
 	# Fobia: penalita' quando e' pazzo.
 	bruno.fobie = ["Nictofobia: paura del buio"]
 	bruno.follia_temporanea = true
@@ -1442,13 +1442,22 @@ func _prove_tempo_e_orari() -> void:
 	var p: Partita = Partita.nuova(av, _amb, [a, b], Dadi.new(2))
 	p.muovi(a, "biblioteca", false)
 	p.esegui("leggi", a)
-	uguale(p.ora(), "19:10", "chi lavora da solo fa avanzare il mondo")
+	uguale([p.ora(), p.ora_di(a)], ["17:00", "19:10"], "il mondo aspetta chi e' indietro, Ada e' gia' alle 19:10")
+	uguale([p.di_turno(a), p.di_turno(b), p.separati()], [false, true, true], "separati: tocca a chi e' piu' indietro")
 	p.muovi(b, "negozio", false)
-	uguale(p.ora(), "19:10", "chi era libero non somma il suo tempo a quello degli altri")
 	uguale(p.ora_di(b), "17:10", "Bruno e' arrivato al negozio alle 17:10")
+	uguale(p.diario.any(func(v): return v["tipo"] == "scena" and v["testo"].begins_with("Intanto, Bruno")), true, "cambio di scena nel racconto")
 	uguale(p.azioni_disponibili(b).any(func(x): return x["id"] == "compra"), true, "alle 17:10 il negozio e' aperto")
 	p.esegui("compra", b)
-	uguale(p.ora(), "19:10", "trenta minuti in parallelo non spostano l'orologio")
+	uguale([p.ora(), p.di_turno(b)], ["17:40", true], "trenta minuti di Bruno: tocca ancora a lui")
+	# Bruno raggiunge Ada: si aspettano, e tornano a un orario solo.
+	p.muovi(b, "piazza", false)
+	p.muovi(b, "biblioteca", false)
+	uguale([p.ora_di(a), p.ora_di(b), p.ora(), p.separati(), p.di_turno(a) and p.di_turno(b)], ["19:10", "19:10", "19:10", false, true], "riuniti: tutti all'orario del piu' avanti")
+	# Insieme, un'azione costa il tempo di tutti i presenti.
+	p.azioni_fatte.erase("leggi")
+	p.esegui("leggi", b)
+	uguale([p.ora_di(a), p.ora_di(b)], ["21:10", "21:10"], "insieme si agisce e si aspetta insieme")
 	var c: Investigatore = _inv({"nome": "Cleo"})
 	var p2: Partita = Partita.nuova(av, _amb, [c], Dadi.new(2))
 	p2.minuti = 120

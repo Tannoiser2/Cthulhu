@@ -16,6 +16,7 @@ var indizi: Dictionary = {}
 ## Documenti per i giocatori trovati: id -> {"chi", "minuti"}.
 var documenti: Dictionary = {}
 var posizioni: Dictionary = {}
+var _ultimo_attore: String = ""
 var orologi: Dictionary = {}
 var azioni_fatte: Dictionary = {}
 var eventi_scattati: Dictionary = {}
@@ -368,6 +369,7 @@ func muovi(inv: Investigatore, verso: String, con_il_gruppo: bool = true) -> boo
 	if scelta.is_empty():
 		return false
 	scorri_episodi()
+	annuncia_turno(inv)
 	var partenza: String = luogo_di(inv)
 	var chi: Array = presenti(partenza) if con_il_gruppo else [inv]
 	var in_viaggio: Array = []
@@ -389,6 +391,18 @@ func muovi(inv: Investigatore, verso: String, con_il_gruppo: bool = true) -> boo
 		elif not primo_arrivo and luogo(verso).has("breve"):
 			_scrivi("narrazione", luogo(verso)["breve"], {"luogo": verso})
 	impegna(in_viaggio, int(scelta.get("minuti", 1)), inv)
+	# Chi trova i compagni li aspetta (o si fa aspettare): da qui in poi tutti
+	# hanno l'orario del piu' avanti e tornano a un turno unico.
+	var qui: Array = presenti(verso)
+	if qui.size() > in_viaggio.size():
+		var t: int = 0
+		for m in qui:
+			t = maxi(t, tempo_di(m))
+		for m in qui:
+			tempo_personale[m.nome] = t
+		_avanza_mondo(inv)
+		if not separati():
+			_ultimo_attore = ""
 	return true
 
 
@@ -447,10 +461,12 @@ func _quando_testo(m: int) -> String:
 # --- Il tempo di ognuno -----------------------------------------------------
 
 ## Il momento in cui un investigatore e' libero (mai dopo l'ora del mondo).
+## L'orologio del mondo (minuti) e' quello del piu' indietro: il mondo
+## avanza solo quando tutti ci sono arrivati. Chi e' avanti ha il suo orario.
 func tempo_di(inv: Investigatore) -> int:
 	if inv == null:
 		return minuti
-	return mini(int(tempo_personale.get(inv.nome, minuti)), minuti)
+	return maxi(int(tempo_personale.get(inv.nome, minuti)), minuti)
 
 
 ## L'ora per quell'investigatore, "hh:mm".
@@ -478,11 +494,83 @@ func impegna(chi: Array, quanti: int, inv: Investigatore = null) -> void:
 	var fine: int = _libero_da(chi) + maxi(quanti, 0)
 	for membro in chi:
 		tempo_personale[membro.nome] = fine
-	avanza_tempo(maxi(fine - minuti, 0), inv)
+	_avanza_mondo(inv)
 
 
-## Tutti al presente: dopo un'attesa, un riposo, uno scontro.
+## Chi puo' ancora agire: sono loro a tenere il tempo (chi e' svenuto o
+## impazzito non trattiene il mondo).
+func _attivi() -> Array:
+	var attivi: Array = gruppo.filter(func(m): return m.puo_agire())
+	return attivi if not attivi.is_empty() else gruppo.filter(func(m): return not m.morto)
+
+
+## L'orario del piu' indietro fra chi puo' agire.
+func tempo_minimo() -> int:
+	var attivi: Array = _attivi()
+	if attivi.is_empty():
+		return minuti
+	var t: int = tempo_di(attivi[0])
+	for m in attivi:
+		t = mini(t, tempo_di(m))
+	return t
+
+
+func _avanza_mondo(inv: Investigatore = null) -> void:
+	var t: int = tempo_minimo()
+	if t > minuti:
+		avanza_tempo(t - minuti, inv)
+
+
+## Tocca a chi e' piu' indietro nell'orario: chi e' gia' avanti aspetta.
+## Insieme nello stesso luogo si ha lo stesso orario, e tocca a tutti.
+func di_turno(inv: Investigatore) -> bool:
+	return inv != null and inv.puo_agire() and tempo_di(inv) <= tempo_minimo()
+
+
+## Il primo, nell'ordine del gruppo, a cui tocca.
+func prossimo_di_turno() -> Investigatore:
+	for m in gruppo:
+		if di_turno(m):
+			return m
+	return null
+
+
+## Il gruppo e' diviso in piu' luoghi?
+func separati() -> bool:
+	var luoghi: Dictionary = {}
+	for m in _attivi():
+		luoghi[luogo_di(m)] = true
+	return luoghi.size() > 1
+
+
+## Chi e' nello stesso luogo agisce insieme: un'azione costa il tempo di tutti.
+func insieme_a(inv: Investigatore) -> Array:
+	if inv == null:
+		return []
+	var chi: Array = presenti(luogo_di(inv)).filter(func(m): return m.puo_agire() or m == inv)
+	if not chi.has(inv):
+		chi.append(inv)
+	return chi
+
+
+## Quando il gruppo e' diviso e cambia chi agisce, il racconto cambia scena.
+func annuncia_turno(inv: Investigatore) -> void:
+	if inv == null:
+		return
+	if separati() and _ultimo_attore != inv.nome:
+		var nomi: Array = insieme_a(inv).map(func(m): return m.nome)
+		_scrivi("scena", "Intanto, %s: %s, ore %s" % [" e ".join(nomi), luogo(luogo_di(inv)).get("nome", ""), ora_di(inv)], {"chi": inv.nome})
+	_ultimo_attore = inv.nome
+
+
+## Tutti al presente: dopo un'attesa, un riposo, uno scontro. Il presente e'
+## l'orario di chi e' piu' avanti.
 func sincronizza() -> void:
+	var t: int = minuti
+	for membro in gruppo:
+		t = maxi(t, int(tempo_personale.get(membro.nome, minuti)))
+	if t > minuti:
+		avanza_tempo(t - minuti)
 	for membro in gruppo:
 		tempo_personale[membro.nome] = minuti
 
@@ -551,6 +639,7 @@ func _controlla_eventi(inv: Investigatore) -> void:
 ## poi forza_sospeso(), fortuna_sospeso() oppure accetta_sospeso().
 func esegui(id_azione: String, inv: Investigatore, abilita_scelta: String = "") -> Dictionary:
 	scorri_episodi()
+	annuncia_turno(inv)
 	var azione: Dictionary = {}
 	for a in azioni_disponibili(inv):
 		if a["id"] == id_azione:
@@ -658,7 +747,7 @@ func _concludi(azione: Dictionary, inv: Investigatore, prova: Dictionary, grado:
 		# Un'azione fallita si puo' ritentare solo se l'avventura lo dice.
 		if azione.get("ritentabile", false):
 			azioni_fatte.erase(azione["id"])
-	impegna([inv] if inv != null else [], int(azione.get("minuti", 5)), inv)
+	impegna(insieme_a(inv), int(azione.get("minuti", 5)), inv)
 
 
 # --- Effetti -------------------------------------------------------------

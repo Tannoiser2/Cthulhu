@@ -143,6 +143,9 @@ func aggiorna() -> void:
 	_numeri.text = "Ferite %d/%d   Sanità %d   Magia %d   Fortuna %d" % [inv.pf, inv.pf_max, inv.san, inv.pm, inv.fortuna]
 	var qui: Dictionary = m.partita.luogo(m.partita.luogo_di(inv))
 	_dove.text = "%s, ore %s" % [qui.get("nome", ""), m.partita.ora_di(inv)]
+	if m.partita.gruppo.size() > 1 and m.partita.separati():
+		var tocca: Investigatore = m.partita.prossimo_di_turno()
+		_dove.text += ". Tocca a te" if m.partita.di_turno(inv) else (". Aspetta: tocca %s" % m._a_chi(tocca.nome) if tocca != null else "")
 	if _scheda.visible:
 		_disegna_scheda(inv)
 	if _scoperte.visible:

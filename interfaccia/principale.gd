@@ -1557,10 +1557,26 @@ func _aggiorna_azioni() -> void:
 		voci.append({"titolo": "Accetta il fallimento", "sotto": "", "tipo": "normale", "fai": func(): _gioca(func(): partita.accetta_sospeso())})
 	elif not inv.puo_agire():
 		_guida.text = "%s non può agire. Scegli un altro investigatore." % inv.nome
+	elif partita.gruppo.size() > 1 and not partita.di_turno(inv):
+		# Gruppo diviso: tocca a chi e' piu' indietro nell'orario.
+		var tocca: Investigatore = partita.prossimo_di_turno()
+		if tocca != null:
+			_guida.text = "Tocca %s (%s, %s). %s è già alle %s." % [_a_chi(tocca.nome),
+				partita.luogo(partita.luogo_di(tocca)).get("nome", ""), partita.ora_di(tocca), inv.nome, partita.ora_di(inv)]
+			if not _telefono:
+				var quale: int = partita.gruppo.find(tocca)
+				voci.append({"titolo": "Passa %s" % _a_chi(tocca.nome), "sotto": "%s, ore %s" % [partita.luogo(partita.luogo_di(tocca)).get("nome", ""), partita.ora_di(tocca)], "tipo": "primario", "fai": func():
+					attivo = quale
+					_pagina_azioni = 0
+					_aggiorna()})
 	else:
 		_guida.text = "Agisce %s" % inv.nome
-		if partita != null and partita.tempo_di(inv) < partita.minuti:
-			_guida.text += ", alle %s (gli altri alle %s)" % [partita.ora_di(inv), partita.ora()]
+		if partita != null and partita.separati():
+			var altrove: Array = []
+			for m in partita.gruppo:
+				if m.puo_agire() and partita.luogo_di(m) != partita.luogo_di(inv):
+					altrove.append("%s alle %s" % [m.nome, partita.ora_di(m)])
+			_guida.text += ", alle %s (%s)" % [partita.ora_di(inv), ", ".join(altrove)]
 		if partita.indagine_libera and partita.da_scoprire(inv) > 0:
 			_guida.text += ". Qui c'è ancora qualcosa da scoprire."
 		var migliore: int = -1
@@ -2227,7 +2243,7 @@ func _ia_disponibile() -> bool:
 
 
 func _aggiorna_libero() -> void:
-	var libero_ora: bool = scontro == null and partita.finale.is_empty() and partita.in_sospeso.is_empty() and _inv().puo_agire() and not _in_attesa_ia
+	var libero_ora: bool = scontro == null and partita.finale.is_empty() and partita.in_sospeso.is_empty() and _inv().puo_agire() and not _in_attesa_ia and (partita.gruppo.size() == 1 or partita.di_turno(_inv()))
 	_libero.editable = libero_ora and _ia_disponibile()
 	_invia.disabled = not _libero.editable
 	if _in_attesa_ia:
@@ -2575,7 +2591,16 @@ static func _data_breve(iso: String) -> String:
 
 # --- Gioco ---------------------------------------------------------------
 
+## "a Eleanor" ma "ad Arthur".
+static func _a_chi(nome: String) -> String:
+	return ("ad " if nome.left(1).to_lower() in ["a", "e", "i", "o", "u"] else "a ") + nome
+
+
 func _vai(id: String) -> void:
+	if partita.gruppo.size() > 1 and scontro == null and not partita.di_turno(_inv()):
+		var tocca: Investigatore = partita.prossimo_di_turno()
+		_avviso("Prima tocca %s, che è più indietro nell'orario." % (_a_chi(tocca.nome) if tocca != null else "a un altro"), true)
+		return
 	_interlocutore = ""
 	_gioca(func(): partita.muovi(_inv(), id, gruppo_unito))
 	# Arrivati in un luogo, si torna al racconto.
@@ -2622,6 +2647,11 @@ func _gioca(mossa: Callable) -> void:
 		_vista_tel.mostra("racconto")
 	_pagina_azioni = 0
 	_nuova_pagina(prima)
+	# Sulla TV, a gruppo diviso, si passa da soli a chi tocca adesso.
+	if not _telefono and partita.gruppo.size() > 1 and scontro == null and inseguimento == null and not partita.di_turno(_inv()):
+		var prossimo: Investigatore = partita.prossimo_di_turno()
+		if prossimo != null:
+			attivo = partita.gruppo.find(prossimo)
 	_aggiorna()
 	# Un documento appena trovato non si apre subito: prima si legge il
 	# racconto, poi in fondo alla pagina "Avanti" diventa "Leggi il documento".
@@ -2708,6 +2738,8 @@ func _testo_voci(da: int) -> String:
 				righe.append(testo)
 			"spostamento":
 				righe.append("[font_size=15][color=#6e5b45]%s[/color][/font_size]" % testo.to_upper())
+			"scena":
+				righe.append("[font_size=15][color=#8a2c1c]%s[/color][/font_size]" % testo.to_upper())
 			"azione":
 				righe.append("[i][color=#6e5b45]%s: %s[/color][/i]" % [_sicuro(v.get("chi", "")), testo])
 			"indizio":
@@ -4019,6 +4051,19 @@ func _schermate_giro(cartella: String, percorso_zip: String) -> void:
 	_chiudi_velo()
 	_aggiorna()
 	await _scatta(cartella, "90_inizio")
+	# Il gruppo si divide: il primo va da solo altrove, poi tocca agli altri.
+	if partita.gruppo.size() > 1:
+		gruppo_unito = false
+		attivo = 0
+		var uscite: Array = partita.uscite(_inv())
+		if not uscite.is_empty():
+			_vai(uscite[0]["verso"])
+			_chiudi_visore()
+			await _scatta(cartella, "90b_diviso")
+			attivo = 0
+			_aggiorna()
+			await _scatta(cartella, "90c_aspetta")
+		gruppo_unito = true
 	var n: int = 91
 	var viste: Dictionary = {}
 	for id_luogo in p.avventura["luoghi"]:

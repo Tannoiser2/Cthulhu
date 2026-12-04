@@ -10,6 +10,7 @@ const DIFFICOLTA := {"normale": Prove.NORMALE, "arduo": Prove.ARDUO, "estremo": 
 
 static func applica(partita: Partita, inv: Investigatore, richiesta: String, risposta: Dictionary, gruppo_unito: bool = true) -> Dictionary:
 	var tipo: String = str(risposta.get("tipo", ""))
+	partita.annuncia_turno(inv)
 	partita._scrivi("azione", richiesta, {"chi": inv.nome, "libera": true})
 	match tipo:
 		"azione":
@@ -73,7 +74,7 @@ static func _libera(partita: Partita, inv: Investigatore, r: Dictionary) -> Dict
 			esito_testo = _pulito(r.get("fallimento", ""))
 	if not esito_testo.is_empty():
 		partita._scrivi("narrazione", esito_testo, {"ia": true})
-	partita.impegna([inv], clampi(int(r.get("minuti", 5)), 1, 60), inv)
+	partita.impegna(partita.insieme_a(inv), clampi(int(r.get("minuti", 5)), 1, 60), inv)
 	return {"ok": true, "tipo": "libera"}
 
 
