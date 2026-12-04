@@ -41,6 +41,7 @@ static func leggi(byte: PackedByteArray) -> Pacchetto:
 			p.file[nome] = contenuto
 	zip.close()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEMPORANEO))
+	p._ripara_percorsi()
 	if p.avventura.is_empty():
 		p.errore = "Nello zip manca avventura.json, oppure non è valido."
 	elif p.manifesto.is_empty():
@@ -98,6 +99,24 @@ func _aggiungi(zip: ZIPPacker, nome: String, contenuto: PackedByteArray) -> void
 	zip.start_file(nome)
 	zip.write_file(contenuto)
 	zip.close_file()
+
+
+## Mappe e documenti indicati senza cartella ("mappa.png" invece di
+## "immagini/mappa.png"): si cercano tra i file del pacchetto con lo stesso nome.
+func _ripara_percorsi() -> void:
+	for gruppo in ["mappe", "documenti"]:
+		for id in avventura.get(gruppo, {}):
+			var voce: Dictionary = avventura[gruppo][id]
+			var nome: String = str(voce.get("file", ""))
+			if nome.is_empty() and gruppo == "documenti":
+				# Documento senza file: il nome di solito e' il suo id.
+				nome = "%s.jpg" % id
+			if nome.is_empty() or file.has(nome):
+				continue
+			for presente in file:
+				if str(presente).get_file() == nome.get_file():
+					voce["file"] = presente
+					break
 
 
 ## Un'immagine del pacchetto come texture, o null.

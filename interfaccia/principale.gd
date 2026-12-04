@@ -44,6 +44,7 @@ var _scontro_altrui: bool = false
 var _senza_salvare: bool = false
 var _costo_ia: Label
 var _indagine_libera: bool = true
+var _documento_da_leggere: String = ""
 # Plancia: la scheda dell'investigatore si apre a richiesta; la mappa si
 # allarga a tutta la finestra quando serve.
 var _scheda_aperta: bool = false
@@ -1021,8 +1022,8 @@ func _colonna_centro() -> Control:
 	for chiave in ["normal_font_size", "italics_font_size", "bold_font_size"]:
 		_testo.add_theme_font_size_override(chiave, 19)
 	_testo.add_theme_color_override("default_color", Stile.INCHIOSTRO)
-	_testo.add_theme_constant_override("line_separation", 4)
-	_testo.add_theme_constant_override("paragraph_separation", 10)
+	_testo.add_theme_constant_override("line_separation", -2)
+	_testo.add_theme_constant_override("paragraph_separation", 8)
 	_finestra.add_child(_testo)
 	_finestra.resized.connect(func(): _impagina.call_deferred())
 	# Il dado: decine e unita' disegnate come due dadi a dieci facce.
@@ -2237,11 +2238,12 @@ func _gioca(mossa: Callable) -> void:
 	_pagina_azioni = 0
 	_nuova_pagina(prima)
 	_aggiorna()
-	# Un documento appena trovato si apre subito, come un foglio messo in mano.
-	# Se ne arrivano piu' d'uno insieme, si apre il primo: gli altri si sfogliano.
+	# Un documento appena trovato non si apre subito: prima si legge il
+	# racconto, poi in fondo alla pagina "Avanti" diventa "Leggi il documento".
 	for i in range(prima, partita.diario.size()):
 		if partita.diario[i]["tipo"] == "documento":
-			_apri_documento(str(partita.diario[i].get("documento", "")))
+			_documento_da_leggere = str(partita.diario[i].get("documento", ""))
+			_mostra_pagina()
 			break
 
 
@@ -2277,6 +2279,9 @@ func _nuova_pagina(da: int) -> void:
 
 func _testo_voci(da: int) -> String:
 	var righe: Array = []
+	# Indizi, oggetti e documenti trovati vanno in fondo, dopo il racconto
+	# di quello che succede.
+	var trovati: Array = []
 	_ultimo_tiro = {}
 	for i in range(da, partita.diario.size()):
 		var v: Dictionary = partita.diario[i]
@@ -2290,9 +2295,9 @@ func _testo_voci(da: int) -> String:
 				righe.append("[i][color=#6e5b45]%s: %s[/color][/i]" % [_sicuro(v.get("chi", "")), testo])
 			"indizio":
 				var spiegazione: String = _sicuro(partita.avventura.get("indizi", {}).get(v.get("indizio", ""), {}).get("testo", ""))
-				righe.append("[b]%s.[/b] %s" % [testo, spiegazione])
+				trovati.append("[b]%s.[/b] %s" % [testo, spiegazione])
 			"oggetto":
-				righe.append("[i][color=#6e5b45]%s prende: %s[/color][/i]" % [_sicuro(v.get("chi", "")), testo])
+				trovati.append("[i][color=#6e5b45]%s prende: %s[/color][/i]" % [_sicuro(v.get("chi", "")), testo])
 			"tiro":
 				righe.append(_riga_tecnica("%s. %s" % [_sicuro(v.get("chi", "")), testo]))
 				_ultimo_tiro = {"prova": v.get("prova", {}), "testo": "%s. %s" % [v.get("chi", ""), v["testo"]]}
@@ -2306,7 +2311,7 @@ func _testo_voci(da: int) -> String:
 			"inseguimento_fine":
 				righe.append(_riga_tecnica("L'inseguimento finisce: %s." % testo))
 			"documento":
-				righe.append("[b]Documento: %s.[/b] [i][color=#6e5b45]Si apre per leggerlo; lo ritrovi in Indizi.[/color][/i]" % testo)
+				trovati.append("[b]Documento: %s.[/b] [i][color=#6e5b45]Leggilo a fine pagina; lo ritrovi in Indizi.[/color][/i]" % testo)
 			"follia":
 				righe.append("[color=#8a2c1c][b]%s[/b][/color]" % testo)
 			"cura", "danno":
@@ -2323,6 +2328,9 @@ func _testo_voci(da: int) -> String:
 						righe.append(testo)
 			_:
 				righe.append(testo)
+	if not trovati.is_empty():
+		righe.append("[font_size=15][color=#6e5b45]TROVATO[/color][/font_size]")
+		righe.append_array(trovati)
 	return "\n".join(righe)
 
 
@@ -2374,8 +2382,9 @@ func _impagina() -> void:
 	# Si vede solo la pagina: le righe successive restano fuori dalla finestra.
 	_testo.size = Vector2(_finestra.size.x, fine_pagina)
 	var altro_sotto: bool = _riga + 1 < _inizi_pagina.size()
-	_avanti.text = "Continua" if altro_sotto else "Avanti"
-	_avanti.disabled = not altro_sotto and indice_pagina >= pagine.size() - 1
+	var ultima: bool = not altro_sotto and indice_pagina >= pagine.size() - 1
+	_avanti.text = "Continua" if altro_sotto else ("Leggi il documento" if ultima and not _documento_da_leggere.is_empty() else "Avanti")
+	_avanti.disabled = ultima and _documento_da_leggere.is_empty()
 	_indietro.disabled = _riga == 0 and indice_pagina == 0
 	_conta_pagine.text = "Pagina %d di %d" % [indice_pagina + 1, pagine.size()]
 
@@ -2400,6 +2409,12 @@ func _dividi_righe(altezza: float) -> void:
 
 
 func _sfoglia(verso: int) -> void:
+	if verso > 0 and not _documento_da_leggere.is_empty() and _riga + 1 >= _inizi_pagina.size() and indice_pagina >= pagine.size() - 1:
+		var id: String = _documento_da_leggere
+		_documento_da_leggere = ""
+		_mostra_pagina()
+		_apri_documento(id)
+		return
 	if verso > 0:
 		if _riga + 1 < _inizi_pagina.size():
 			_riga += 1
