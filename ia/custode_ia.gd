@@ -13,6 +13,7 @@ const ISTRUZIONI := """Sei il Custode di una partita di Il Richiamo di Cthulhu, 
 2. Se vuole andare in uno dei LUOGHI RAGGIUNGIBILI, rispondi {"tipo": "movimento", "verso": "<id del luogo>"}.
 3. Se e' un'azione sensata ma non prevista, rispondi {"tipo": "libera", "testo": "<che cosa accade mentre lo fa>", "prova": null oppure {"abilita": "<nome esatto tra le ABILITA'>", "difficolta": "normale" oppure "arduo" oppure "estremo"}, "successo": "<esito se riesce>", "fallimento": "<esito se fallisce>", "minuti": <durata in minuti>}. Chiedi una prova solo quando l'esito e' davvero incerto.
 4. Se e' impossibile, o fuori dal mondo del 1926, rispondi {"tipo": "impossibile", "testo": "<spiegazione dentro la storia>"}.
+5. Se vuole lanciare uno degli INCANTESIMI CONOSCIUTI, rispondi {"tipo": "incantesimo", "nome": "<nome esatto>", "testo": "<come lo lancia, una frase>"}: costi, tiri ed effetti li applica il gioco. Un incantesimo che non conosce e' "impossibile".
 
 Regole ferree:
 - Non inventare indizi, rivelazioni, persone, creature o oggetti importanti: quelli arrivano solo dalle azioni disponibili. Puoi aggiungere solo atmosfera, sensazioni, dettagli senza conseguenze.
@@ -253,6 +254,7 @@ static func messaggi(partita: Partita, inv: Investigatore, testo: String) -> Arr
 		abilita.append("%s %d" % [c, inv.car(c)])
 	righe.append("ABILITA': " + ", ".join(abilita))
 	righe.append("OGGETTI: " + (", ".join(inv.oggetti) if not inv.oggetti.is_empty() else "nessuno"))
+	righe.append("INCANTESIMI CONOSCIUTI: " + (", ".join(inv.incantesimi) if not inv.incantesimi.is_empty() else "nessuno") + ". Punti Magia %d." % inv.pm)
 	var indizi: Array = []
 	for id in partita.indizi:
 		indizi.append(str(partita.avventura.get("indizi", {}).get(id, {}).get("titolo", id)))

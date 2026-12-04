@@ -40,6 +40,7 @@ func _init() -> void:
 	_prove_indagine_libera()
 	_prove_equipaggiamento()
 	_prove_bestiario()
+	_prove_incantesimi_in_scontro()
 	uguale(BibliotecaVista.testo_aggiornamento({"modificato": "2026-12-04 12:03"}), "Aggiornato il 4 dicembre 2026 alle 12:03", "data di aggiornamento del modulo")
 	uguale(BibliotecaVista.testo_aggiornamento({"modificato": "2026-03-01"}), "Aggiornato il 1 marzo 2026", "data senza ora")
 	uguale(BibliotecaVista.testo_aggiornamento({}), "", "modulo senza data")
@@ -1280,3 +1281,73 @@ func _prove_bestiario() -> void:
 	uguale(Bestiario.trova(indice, "GHOUL del cimitero"), "ghoul", "bestiario: senza maiuscole")
 	uguale(Bestiario.trova(indice, "Malvivente"), "", "bestiario: nessuna voce")
 	uguale(Bestiario.da_file({"modulo.json": PackedByteArray()}), {}, "uno zip di modulo non e' un bestiario")
+
+
+func _prove_incantesimi_in_scontro() -> void:
+	uguale(_amb.dati["grimorio"].size() > 80, true, "il grimorio e' completo")
+	for nome in _amb.dati["grimorio"]:
+		var inc: Dictionary = _amb.dati["grimorio"][nome]
+		if not inc.has("descrizione") or str(inc["descrizione"]).is_empty():
+			uguale(nome, "", "ogni incantesimo ha una descrizione")
+	# Un cultista che lancia incantesimi contro gli investigatori.
+	var av: Dictionary = _avventura()
+	av["creature"]["cultista"] = {"nome": "Cultista", "caratteristiche": {"FOR": 50, "COS": 50, "TAG": 50, "DES": 50, "POT": 90}, "pf_max": 10, "pm_max": 40,
+		"abilita": {"Combattere (Rissa)": 40}, "danno": "1D3", "incantesimi": ["Incapacitare", "Respiro del Profondo", "Instillare Paura"], "probabilita_incantesimo": 1.0}
+	av["scontri"]["rito"] = {"creature": [{"tipo": "cultista", "numero": 1}]}
+	var lanci: int = 0
+	var effetti: int = 0
+	for seme in range(12):
+		var ada: Investigatore = _inv({"nome": "Ada"})
+		ada.caratteristiche["POT"] = 20
+		var p: Partita = Partita.nuova(av, _amb, [ada], Dadi.new(100 + seme))
+		var s: Scontro = Scontro.avvia(p, "rito")
+		var k: int = 0
+		while not s.finito and k < 300:
+			k += 1
+			var op: Array = s.opzioni()
+			s.scegli(op[0] if not op.is_empty() else {})
+			if not s.immobili.is_empty() or not s.tormenti.is_empty():
+				effetti += 1
+		for v in p.diario:
+			if str(v.get("testo", "")).contains("Cultista lancia"):
+				lanci += 1
+		uguale(k < 300, true, "lo scontro col cultista finisce (seme %d)" % seme)
+	uguale(lanci > 0, true, "il cultista lancia incantesimi")
+	uguale(effetti > 0, true, "gli incantesimi del cultista hanno effetto")
+	# Un investigatore che tormenta e incapacita.
+	var av2: Dictionary = _avventura()
+	av2["creature"]["debole"] = {"nome": "Ghoul", "caratteristiche": {"FOR": 50, "COS": 50, "TAG": 50, "DES": 30, "POT": 5}, "pf_max": 30, "abilita": {"Combattere (Rissa)": 5}, "danno": "1D3"}
+	av2["scontri"]["uno"] = {"creature": [{"tipo": "debole", "numero": 2}]}
+	var bea: Investigatore = _inv({"nome": "Bea"})
+	bea.caratteristiche["POT"] = 99
+	bea.pm = 30
+	bea.incantesimi = ["Incapacitare", "Segno Rosso"]
+	bea.incantesimi_provati = ["Incapacitare", "Segno Rosso"]
+	var p2: Partita = Partita.nuova(av2, _amb, [bea], Dadi.new(7))
+	var s2: Scontro = Scontro.avvia(p2, "uno")
+	var opzioni_segno: Array = s2.opzioni().filter(func(o): return o.get("incantesimo", "") == "Segno Rosso")
+	uguale(opzioni_segno.size(), 1, "un incantesimo ad area ha una sola opzione")
+	s2.scegli(s2.opzioni().filter(func(o): return o.get("incantesimo", "") == "Incapacitare")[0])
+	uguale(s2.immobili.size() + (1 if s2.finito else 0) >= 1, true, "Incapacitare immobilizza la creatura")
+	# Cantico di Thoth: dado bonus al tiro successivo.
+	var cleo: Investigatore = _inv({"nome": "Cleo"})
+	cleo.caratteristiche["POT"] = 99
+	cleo.pm = 20
+	cleo.incantesimi = ["Cantico di Thoth"]
+	cleo.incantesimi_provati = ["Cantico di Thoth"]
+	var p3: Partita = Partita.nuova(_avventura(), _amb, [cleo], Dadi.new(4))
+	p3.applica([{"lancia": "Cantico di Thoth"}], cleo)
+	uguale(cleo.has_meta("dado_bonus_magia"), true, "Cantico di Thoth prepara un dado bonus")
+	# Dal testo libero: l'IA riconosce l'incantesimo, il gioco lo applica.
+	var dora: Investigatore = _inv({"nome": "Dora"})
+	dora.caratteristiche["POT"] = 99
+	dora.pm = 10
+	dora.incantesimi = ["Tutela della Carne", "Dominare"]
+	dora.incantesimi_provati = ["Tutela della Carne"]
+	var p4: Partita = Partita.nuova(_avventura(), _amb, [dora], Dadi.new(5))
+	var r4: Dictionary = TestoLibero.applica(p4, dora, "mi proteggo con la tutela", {"tipo": "incantesimo", "nome": "tutela della carne", "testo": "Dora traccia segni sulla pelle."})
+	uguale(r4.get("tipo", ""), "incantesimo", "testo libero: incantesimo lanciato")
+	uguale(dora.pm, 8, "testo libero: costo pagato")
+	uguale(dora.armatura > 0, true, "testo libero: effetto applicato")
+	uguale(TestoLibero.applica(p4, dora, "domino la guardia", {"tipo": "incantesimo", "nome": "Dominare"}).get("tipo", ""), "solo_testo", "incantesimo da scontro fuori dagli scontri")
+	uguale(TestoLibero.applica(p4, dora, "lancio Avvizzire", {"tipo": "incantesimo", "nome": "Avvizzire"}).get("tipo", ""), "impossibile", "incantesimo sconosciuto")

@@ -1463,7 +1463,7 @@ func _voci_scontro() -> Array:
 				sotto = "Primo Soccorso %d" % inv.valore("Primo Soccorso")
 				peso = 6
 			"incantesimo":
-				if o["bersaglio"] != _bersaglio:
+				if o["bersaglio"] != _bersaglio and not o.get("a_tutti", false):
 					continue
 				var inc: Dictionary = partita.incantesimo(o["incantesimo"])
 				titolo = "Incantesimo: %s" % o["incantesimo"]
@@ -3540,6 +3540,10 @@ func _schermate_volti(cartella: String, percorso_zip: String) -> void:
 	_ingrandisci_volto_titolo()
 	await _scatta(cartella, "81_ritratto")
 	_chiudi_velo()
+	# Per vedere le opzioni di magia nella plancia dello scontro.
+	for membro in partita.gruppo:
+		membro.incantesimi = ["Incapacitare", "Terrificante Maledizione di Azathoth", "Segno Rosso"]
+		membro.pm = 20
 	_gioca(func(): partita.applica([{"scontro": "gangster" if lettere else "guardiani"}], _inv()))
 	_chiudi_visore()
 	for i in range(10):

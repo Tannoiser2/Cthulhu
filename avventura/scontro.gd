@@ -19,6 +19,12 @@ var avvinghiati: Dictionary = {}
 var veleno: Dictionary = {}
 var fuggiti: Array = []
 var _spina_usata: Dictionary = {}
+## Effetti degli incantesimi: turni da saltare per nome, e tormenti che
+## durano piu' round ({"danno" o "sequenza", "turni", "blocca", "fuga", "da"}).
+var immobili: Dictionary = {}
+var tormenti: Dictionary = {}
+## Creature che hanno gia' lanciato un incantesimo in questo round.
+var _lanciato: Dictionary = {}
 var _ordine: Array = []
 var _indice: int = 0
 var _tipo: Dictionary = {}
@@ -111,7 +117,7 @@ func attivi() -> Array:
 
 
 func creature_in_piedi() -> Array:
-	return creature.filter(func(c): return c.puo_agire())
+	return creature.filter(func(c): return c.puo_agire() and not fuggiti.has(c.nome))
 
 
 ## Armi utilizzabili adesso: sempre a mani nude, piu' gli oggetti che
@@ -189,8 +195,13 @@ func opzioni() -> Array:
 	for nome_inc in inv.incantesimi:
 		var inc: Dictionary = partita.incantesimo(nome_inc)
 		if inc.get("combattimento", false) and Magia.puo_lanciare(inv, inc):
+			var eff: Dictionary = inc.get("effetto", {})
+			# Gli incantesimi che colpiscono tutti non hanno bisogno di un bersaglio.
+			var a_tutti: bool = eff.get("tutti", false) or str(eff.get("tipo", "")) == "nebbia"
 			for c in creature_in_piedi():
-				elenco.append({"azione": "incantesimo", "incantesimo": nome_inc, "bersaglio": c.nome})
+				elenco.append({"azione": "incantesimo", "incantesimo": nome_inc, "bersaglio": c.nome, "a_tutti": a_tutti})
+				if a_tutti:
+					break
 	for compagno in investigatori:
 		if compagno != inv and not compagno.morto and (compagno.svenuto or compagno.morente) and not fuggiti.has(compagno.nome):
 			elenco.append({"azione": "soccorri", "bersaglio": compagno.nome})
@@ -216,6 +227,14 @@ func avanza() -> void:
 		var attore: Investigatore = _ordine[_indice]
 		_indice += 1
 		if not attore.puo_agire() or fuggiti.has(attore.nome):
+			continue
+		if tormenti.has(attore.nome) and _subisci_tormento(attore):
+			continue
+		if int(immobili.get(attore.nome, 0)) > 0:
+			immobili[attore.nome] = int(immobili[attore.nome]) - 1
+			if int(immobili[attore.nome]) <= 0:
+				immobili.erase(attore.nome)
+			_nota("%s non riesce ad agire." % attore.nome)
 			continue
 		if creature.has(attore) and attore.salta_prossimo_attacco:
 			attore.salta_prossimo_attacco = false
@@ -275,6 +294,7 @@ func _nuovo_round() -> void:
 			if not voce["arma"].get("mischia", true):
 				pronta = true
 		partecipanti.append({"chi": inv, "arma_pronta": pronta})
+	_lanciato = {}
 	for c in creature:
 		c.nuovo_round()
 		partecipanti.append({"chi": c})
@@ -325,6 +345,8 @@ func _chiudi(come: String) -> void:
 	for inv in investigatori:
 		inv.in_copertura = false
 		inv.salta_prossimo_attacco = false
+	immobili = {}
+	tormenti = {}
 	partita.chiudi_scontro(come)
 
 
@@ -348,6 +370,8 @@ func _turno_creatura(c: Investigatore) -> void:
 		# Un alleato si difende da solo: schiva se e' piu' bravo a schivare.
 		var risposta: String = Combattimento.SCHIVATA if bersaglio.valore("Schivare") >= bersaglio.valore("Combattere (Rissa)") else Combattimento.CONTRATTACCO
 		_morso(c, bersaglio, {"risposta": risposta})
+		return
+	if not alleati.has(bersaglio) and _forse_lancia(c, bersaglio):
 		return
 	if speciali.has("spina") and not _spina_usata.has(c.nome):
 		_spina_usata[c.nome] = true
@@ -498,12 +522,12 @@ func _turno_alleato(a: Investigatore) -> void:
 			_racconta("mancato", c, a, "", r2)
 
 
-## Un incantesimo da combattimento: si paga e, se serve, si vince un
-## confronto di POT. Dominare blocca la creatura per il prossimo turno.
+## Un incantesimo da combattimento di un investigatore: si paga e, se serve,
+## si vince un confronto di POT; poi l'effetto sulla creatura presa di mira.
 func _incantesimo(inv: Investigatore, o: Dictionary) -> void:
 	var inc: Dictionary = partita.incantesimo(o["incantesimo"])
 	var c: Investigatore = _creatura(o.get("bersaglio", ""))
-	var esito: Dictionary = Magia.lancia(partita.dadi, inv, inc)
+	var esito: Dictionary = Magia.lancia(partita.dadi, inv, inc, o["incantesimo"])
 	_nota("%s lancia %s (%s)" % [inv.nome, o["incantesimo"], esito["spesa"]])
 	if not esito["riuscito"]:
 		_nota(esito.get("testo", "L'incantesimo non prende forma."))
@@ -514,19 +538,149 @@ func _incantesimo(inv: Investigatore, o: Dictionary) -> void:
 			_nota("%s resiste alla volontà di %s." % [c.nome, inv.nome], r)
 			return
 		Magia.forse_aumenta_pot(partita.dadi, inv)
-	match str(inc.get("effetto", {}).get("tipo", "")):
+	_effetto_incantesimo(inv, c, inc, false)
+
+
+## Una creatura (o un cultista) che conosce incantesimi da combattimento ne
+## lancia uno, una volta per round e piu' o meno una volta su due, se ha i
+## Punti Magia. Restituisce true se ha lanciato (e quindi non attacca).
+func _forse_lancia(c: Investigatore, bersaglio: Investigatore) -> bool:
+	if _lanciato.has(c.nome):
+		return false
+	var possibili: Array = []
+	for nome_inc in _tipo_di(c).get("incantesimi", []):
+		var inc: Dictionary = partita.incantesimo(str(nome_inc))
+		if inc.get("combattimento", false) and c.pm >= int(inc.get("costo_pm", 0)):
+			possibili.append(str(nome_inc))
+	if possibili.is_empty() or _caso.randf() >= float(_tipo_di(c).get("probabilita_incantesimo", 0.5)):
+		return false
+	_lanciato[c.nome] = true
+	var nome: String = possibili[_caso.randi_range(0, possibili.size() - 1)]
+	var inc: Dictionary = partita.incantesimo(nome)
+	c.pm -= int(inc.get("costo_pm", 0))
+	_nota("%s lancia %s contro %s" % [c.nome, nome, bersaglio.nome])
+	if not str(inc.get("resistenza", "")).is_empty():
+		# Si resiste con un tiro Estremo di una caratteristica (lo sguardo dell'Orrore: POT).
+		var tr: Dictionary = Prove.tiro_abilita(partita.dadi, bersaglio.car(str(inc["resistenza"])), Prove.ESTREMO)
+		if tr["riuscito"]:
+			_nota("%s distoglie lo sguardo in tempo." % bersaglio.nome, tr)
+		else:
+			_effetto_incantesimo(c, bersaglio, inc, true)
+	elif inc.get("contrastato_pot", false):
+		var r: Dictionary = Prove.contrastato(partita.dadi, c.car("POT"), bersaglio.car("POT"))
+		if r["vincitore"] == "a":
+			_effetto_incantesimo(c, bersaglio, inc, true)
+		else:
+			_nota("%s resiste: la volontà di %s non lo piega." % [bersaglio.nome, c.nome], r)
+			Magia.forse_aumenta_pot(partita.dadi, bersaglio)
+	else:
+		_effetto_incantesimo(c, bersaglio, inc, true)
+	return true
+
+
+## L'effetto di un incantesimo riuscito. Contro una creatura il bersaglio e'
+## una creatura; se lancia una creatura, il bersaglio e' un investigatore.
+func _effetto_incantesimo(chi: Investigatore, b: Investigatore, inc: Dictionary, da_creatura: bool) -> void:
+	var eff: Dictionary = inc.get("effetto", {})
+	var avversari: Array = (attivi() if da_creatura else creature_in_piedi())
+	match str(eff.get("tipo", "")):
 		"blocca":
-			if c != null:
-				c.salta_prossimo_attacco = true
-				_nota("%s si irrigidisce: per un turno obbedirà a %s." % [c.nome, inv.nome])
+			if b != null:
+				var turni: int = maxi(partita.dadi.tira(str(eff.get("turni", "1")))["totale"], 1)
+				immobili[b.nome] = int(immobili.get(b.nome, 0)) + turni
+				_nota("%s resta immobile, la volontà piegata (%d %s)." % [b.nome, turni, "turno" if turni == 1 else "turni"])
 		"danno":
-			if c != null:
-				var punti: int = partita.dadi.tira(str(inc["effetto"].get("danno", "1D6")))["totale"]
-				var f: Dictionary = Combattimento.applica_danno(partita.dadi, c, punti, true)
-				_racconta("ferito", c, inv, "%d danni dall'incantesimo" % f["danno"])
-				_caduta(c)
+			if b != null:
+				var punti: int = partita.dadi.tira(str(eff.get("danno", "1D6")))["totale"]
+				var f: Dictionary = Combattimento.applica_danno(partita.dadi, b, punti, true)
+				if da_creatura:
+					_nota("%s subisce %d danni dall'incantesimo" % [b.nome, f["danno"]])
+					_stato_investigatore(b)
+				else:
+					_racconta("ferito", b, chi, "%d danni dall'incantesimo" % f["danno"])
+					_caduta(b)
+		"mente":
+			if b != null:
+				if da_creatura:
+					var formula: String = str(eff.get("sanita", "5"))
+					partita.applica([{"sanita": formula if formula.contains("/") else "%s/%s" % [formula, formula], "chi": "attivo"}], b)
+				else:
+					var turni: int = maxi(partita.dadi.tira(str(eff.get("turni", "1D3")))["totale"], 1)
+					immobili[b.nome] = int(immobili.get(b.nome, 0)) + turni
+					_nota("La mente di %s si spezza: si dibatte senza combattere per %d turni." % [b.nome, turni])
+		"tormento":
+			var vittime: Array = avversari if eff.get("tutti", false) else ([b] if b != null else [])
+			for v in vittime:
+				tormenti[v.nome] = {"effetto": eff, "giro": 0, "turni": int(eff.get("turni", 3)), "da": chi.nome}
+				_nota("L'incantesimo afferra %s." % v.nome)
+		"paura":
+			if b != null:
+				if da_creatura:
+					partita.applica([{"sanita": str(eff.get("sanita", "0/1D6")), "chi": "attivo"}], b)
+					var turni: int = partita.dadi.tira("1D3+1")["totale"]
+					immobili[b.nome] = int(immobili.get(b.nome, 0)) + turni
+					_nota("%s, in preda al terrore, cerca riparo e non combatte per %d turni." % [b.nome, turni])
+				else:
+					fuggiti.append(b.nome)
+					_nota("%s, preso da un terrore cieco, fugge lontano." % b.nome)
+		"pot":
+			if b != null:
+				var tolti: int = partita.dadi.tira(str(eff.get("pot", "3D6")))["totale"]
+				b.caratteristiche["POT"] = maxi(b.car("POT") - tolti, 0)
+				b.pm = mini(b.pm, b.car("POT") / 5)
+				_nota("%s perde %d POT, risucchiato dall'Ultima Sillaba." % [b.nome, tolti])
+				if b.car("POT") <= 0:
+					immobili[b.nome] = 99
+					_nota("%s crolla, svuotato di ogni volontà." % b.nome)
+		"nebbia":
+			var turni: int = 1
+			for v in avversari:
+				immobili[v.nome] = int(immobili.get(v.nome, 0)) + turni
+			_nota("Una foschia densa e salmastra cala sullo scontro: nessuno vede più a un passo.")
+		"vincola":
+			if b != null and not da_creatura:
+				fuggiti.append(b.nome)
+				_nota("%s si ferma, vincolato: non combatterà più." % b.nome)
 		_:
-			_nota(str(inc.get("testo", "")))
+			_nota(str(inc.get("descrizione", inc.get("testo", ""))))
+	if not str(eff.get("sanita_presenti", "")).is_empty():
+		partita.applica([{"sanita": eff["sanita_presenti"], "chi": "presenti"}], investigatori[0] if not investigatori.is_empty() else null)
+	if da_creatura and eff.has("sanita") and str(eff.get("tipo", "")) in ["blocca", "danno"] and b != null:
+		partita.applica([{"sanita": str(eff["sanita"]), "chi": "attivo"}], b)
+
+
+## Un round di tormento: danni (fissi o in crescendo), forse un tiro per
+## liberarsi. Restituisce true se la vittima, paralizzata, perde il turno.
+func _subisci_tormento(v: Investigatore) -> bool:
+	var t: Dictionary = tormenti[v.nome]
+	var eff: Dictionary = t["effetto"]
+	var formula: String = str(eff.get("danno", "1D3"))
+	if eff.has("sequenza"):
+		var seq: Array = eff["sequenza"]
+		formula = str(seq[mini(int(t["giro"]), seq.size() - 1)])
+	var punti: int = partita.dadi.tira(formula)["totale"]
+	var f: Dictionary = Combattimento.applica_danno(partita.dadi, v, punti, true)
+	_nota("%s subisce %d danni dall'incantesimo di %s" % [v.nome, f["danno"], t["da"]])
+	if creature.has(v):
+		_caduta(v)
+	else:
+		_stato_investigatore(v)
+	t["giro"] = int(t["giro"]) + 1
+	t["turni"] = int(t["turni"]) - 1
+	var finito_qui: bool = t["turni"] <= 0 or not v.puo_agire()
+	if not finito_qui and not str(eff.get("fuga", "")).is_empty():
+		var r: Dictionary = Prove.tiro_abilita(partita.dadi, v.car(str(eff["fuga"])), Prove.ESTREMO)
+		if r["riuscito"]:
+			finito_qui = true
+			_nota("%s si libera dall'incantesimo." % v.nome, r)
+	# Se chi lo lancia e' a terra, il tormento finisce.
+	var autore: Investigatore = _creatura(t["da"]) if _creatura(t["da"]) != null else _investigatore(t["da"])
+	if autore != null and not autore.puo_agire():
+		finito_qui = true
+	if finito_qui:
+		tormenti.erase(v.nome)
+		return false
+	return bool(eff.get("blocca", false)) or not v.puo_agire()
 
 
 func _libera(inv: Investigatore, nome_creatura: String) -> void:

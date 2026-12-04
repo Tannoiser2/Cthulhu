@@ -1340,12 +1340,208 @@
   "Dominare": {
    "costo_pm": 1,
    "costo_san": "1",
+   "minuti": 1,
    "combattimento": true,
    "contrastato_pot": true,
    "effetto": {
-    "tipo": "blocca"
+    "tipo": "blocca",
+    "turni": "1"
    },
-   "descrizione": "Piega la volontà del bersaglio con un confronto di POT: per il prossimo turno obbedisce. Istantaneo, entro 10 metri."
+   "descrizione": "Con un confronto di POT piega la volontà del bersaglio, che per un turno obbedisce invece di agire. Istantaneo, entro 10 metri."
+  },
+  "Affascinare Vittima": {
+   "costo_pm": 2,
+   "costo_san": "1D6",
+   "minuti": 1,
+   "combattimento": true,
+   "contrastato_pot": true,
+   "effetto": {
+    "tipo": "blocca",
+    "turni": "1D6+2"
+   },
+   "descrizione": "Dopo un round di parole calme, un confronto di POT lascia la vittima immobile e assente finché una violenza non la scuote."
+  },
+  "Incapacitare": {
+   "costo_pm": 3,
+   "costo_san": "1",
+   "minuti": 1,
+   "combattimento": true,
+   "contrastato_pot": true,
+   "effetto": {
+    "tipo": "blocca",
+    "turni": "1D6",
+    "sanita": "1/1D6+1"
+   },
+   "descrizione": "Un dolore lancinante acceca il bersaglio e lo rende indifeso per 1D6 round; vincere un confronto di POT, entro 10 metri."
+  },
+  "Atrofizzare Arto": {
+   "costo_pm": 8,
+   "costo_san": "1D6",
+   "minuti": 1,
+   "combattimento": true,
+   "contrastato_pot": true,
+   "effetto": {
+    "tipo": "danno",
+    "danno": "1D8",
+    "sanita": "0/1D3"
+   },
+   "descrizione": "Un braccio o una gamba del bersaglio avvizzisce: 1D8 danni e una perdita permanente di COS. Confronto di POT, entro 10 metri."
+  },
+  "Avvizzire": {
+   "costo_pm": 6,
+   "costo_san": "3",
+   "minuti": 1,
+   "combattimento": true,
+   "contrastato_pot": true,
+   "effetto": {
+    "tipo": "danno",
+    "danno": "6"
+   },
+   "descrizione": "Un'esplosione di energia annerisce la pelle della vittima: 1 punto ferita per ogni Punto Magia investito (qui 6). Confronto di POT."
+  },
+  "Esplosione Mentale": {
+   "costo_pm": 10,
+   "costo_san": "1D3",
+   "minuti": 1,
+   "combattimento": true,
+   "contrastato_pot": true,
+   "effetto": {
+    "tipo": "mente",
+    "sanita": "5",
+    "turni": "1D3"
+   },
+   "descrizione": "Un assalto alla mente: la vittima perde 5 Sanità e cade nella follia temporanea. Confronto di POT."
+  },
+  "Incantesimo della Morte": {
+   "costo_pm": 24,
+   "costo_san": "3D10",
+   "minuti": 1,
+   "combattimento": true,
+   "contrastato_pot": true,
+   "effetto": {
+    "tipo": "tormento",
+    "sequenza": [
+     "1D3",
+     "1D6",
+     "1D10"
+    ],
+    "turni": 8,
+    "blocca": false,
+    "sanita_presenti": "1/1D6"
+   },
+   "descrizione": "La vittima brucia dall'interno: ustioni, poi fiamme sempre più forti a ogni round, finché l'incantatore si concentra. Confronto di POT ogni round."
+  },
+  "Instillare Paura": {
+   "costo_pm": 12,
+   "costo_san": "1D6",
+   "minuti": 1,
+   "combattimento": true,
+   "effetto": {
+    "tipo": "paura",
+    "sanita": "0/1D6"
+   },
+   "descrizione": "Un dito puntato e una maledizione: il bersaglio, preso da terrore, cerca riparo e abbandona lo scontro."
+  },
+  "Morsa di Nyogtha": {
+   "costo_pm": 1,
+   "costo_san": "1D20",
+   "minuti": 1,
+   "combattimento": true,
+   "contrastato_pot": true,
+   "effetto": {
+    "tipo": "tormento",
+    "danno": "1D3",
+    "turni": 5,
+    "blocca": true
+   },
+   "descrizione": "Una mano invisibile serra il cuore della vittima: 1D3 danni a ogni round, paralizzata, finché l'incantatore mantiene la presa."
+  },
+  "Respiro del Profondo": {
+   "costo_pm": 8,
+   "costo_san": "1D6",
+   "minuti": 1,
+   "combattimento": true,
+   "contrastato_pot": true,
+   "effetto": {
+    "tipo": "tormento",
+    "danno": "1D8",
+    "turni": 6,
+    "blocca": true,
+    "fuga": "COS"
+   },
+   "descrizione": "I polmoni della vittima si riempiono d'acqua di mare: cade a terra e affoga, 1D8 danni a round, finché non supera un tiro COS Estremo."
+  },
+  "Segno Rosso": {
+   "costo_pm": 3,
+   "costo_san": "1D8",
+   "minuti": 1,
+   "combattimento": true,
+   "effetto": {
+    "tipo": "tormento",
+    "danno": "1D3",
+    "turni": 3,
+    "blocca": false,
+    "tutti": true
+   },
+   "descrizione": "Un segno rosso brilla nell'aria e scuote gli organi di chi è vicino: 1D3 danni a round a tutti gli avversari per alcuni round."
+  },
+  "Terrificante Maledizione di Azathoth": {
+   "costo_pm": 4,
+   "costo_san": "1D6",
+   "minuti": 1,
+   "combattimento": true,
+   "contrastato_pot": true,
+   "effetto": {
+    "tipo": "pot",
+    "pot": "3D6"
+   },
+   "descrizione": "L'Ultima Sillaba del nome di Azathoth risucchia 3D6 POT al bersaglio. Confronto di POT."
+  },
+  "Canzone di Hastur": {
+   "costo_pm": 4,
+   "costo_san": "1D4",
+   "minuti": 1,
+   "combattimento": true,
+   "contrastato_pot": true,
+   "effetto": {
+    "tipo": "tormento",
+    "danno": "1D6",
+    "turni": 3,
+    "blocca": false
+   },
+   "descrizione": "Un ululato che gonfia la carne della vittima di pustole: funziona solo di notte con Aldebaran visibile."
+  },
+  "Creare Foschia di R'lyeh": {
+   "costo_pm": 2,
+   "minuti": 1,
+   "combattimento": true,
+   "effetto": {
+    "tipo": "nebbia",
+    "turni": "1D6+4"
+   },
+   "descrizione": "Una densa foschia davanti all'incantatore copre la vista per alcuni round: le creature perdono il turno e fuggire è più facile."
+  },
+  "Vincolare": {
+   "costo_san": "1",
+   "minuti": 1,
+   "combattimento": true,
+   "contrastato_pot": true,
+   "effetto": {
+    "tipo": "vincola"
+   },
+   "descrizione": "Un round di cantilena e un confronto di POT: una creatura dei Miti evocata o sopraggiunta smette di combattere e ubbidisce."
+  },
+  "Suggestione Mentale": {
+   "costo_pm": 5,
+   "costo_san": "1D3",
+   "minuti": 1,
+   "combattimento": true,
+   "contrastato_pot": true,
+   "effetto": {
+    "tipo": "blocca",
+    "turni": "1D3"
+   },
+   "descrizione": "Un comando mentale breve e preciso, accettato dalla vittima che perde un confronto di POT."
   },
   "Tutela della Carne": {
    "costo_pm": 2,
@@ -1355,7 +1551,7 @@
     "tipo": "armatura",
     "per_pm": "1D6"
    },
-   "descrizione": "Ogni Punto Magia dà 1D6 punti di armatura contro gli attacchi non magici, che si consumano man mano che fermano i colpi. Dura 24 ore. Richiede 5 round: non si lancia nel mezzo di uno scontro."
+   "descrizione": "Ogni Punto Magia dà 1D6 punti di armatura contro gli attacchi non magici, che si consumano man mano che fermano i colpi. Dura 24 ore; richiede 5 round, quindi non si lancia nel mezzo di uno scontro."
   },
   "Segno degli Antichi": {
    "costo_pot": 10,
@@ -1364,7 +1560,455 @@
     "tipo": "oggetto",
     "oggetto": "Segno degli Antichi"
    },
-   "descrizione": "Crea un Segno degli Antichi sacrificando 10 punti di POT. Richiede un'ora."
+   "descrizione": "Crea una stella di pietra che tiene lontani i servitori dei Grandi Antichi, al prezzo di 10 POT. Richiede un'ora."
+  },
+  "Benedire Lama": {
+   "costo_san": "1D4",
+   "costo_pot": 5,
+   "minuti": 60,
+   "effetto": {
+    "tipo": "oggetto",
+    "oggetto": "Lama benedetta"
+   },
+   "descrizione": "Un coltello di ferro o d'argento, bagnato del sangue di un animale, diventa capace di ferire le entità immuni alle armi comuni."
+  },
+  "Incantare Coltello": {
+   "costo_san": "1D4",
+   "costo_pot": 3,
+   "minuti": 120,
+   "effetto": {
+    "tipo": "oggetto",
+    "oggetto": "Coltello incantato"
+   },
+   "descrizione": "Un coltello rituale che può ferire le creature dei Miti e servire in altri incantesimi."
+  },
+  "Polvere di Ibn-Ghazi": {
+   "costo_pm": 3,
+   "minuti": 2880,
+   "effetto": {
+    "tipo": "oggetto",
+    "oggetto": "Polvere di Ibn-Ghazi"
+   },
+   "descrizione": "Tre dosi di una polvere che, soffiata, rende visibile per pochi istanti ciò che è invisibile. Due giorni di preparazione per dose."
+  },
+  "Polvere di Solimano": {
+   "costo_pm": 10,
+   "minuti": 1440,
+   "effetto": {
+    "tipo": "oggetto",
+    "oggetto": "Polvere di Solimano"
+   },
+   "descrizione": "Tre dosi di una mistura che brucia le creature venute da altri piani (1D20 danni per dose); inutile contro ghoul, shoggoth e abitatori del profondo."
+  },
+  "Tutela": {
+   "costo_pm": 3,
+   "minuti": 1,
+   "descrizione": "Pietre bianche disposte in cerchio: se una viene smossa, l'incantatore lo sa all'istante, anche nel sonno."
+  },
+  "Cantico di Thoth": {
+   "costo_pm": 10,
+   "costo_san": "1D4",
+   "minuti": 30,
+   "effetto": {
+    "tipo": "bonus"
+   },
+   "descrizione": "Affina la mente: il prossimo tiro per capire, tradurre o imparare qualcosa ha un dado bonus."
+  },
+  "Specchio di Tarkhun Atep": {
+   "costo_pm": 5,
+   "costo_san": "1",
+   "minuti": 720,
+   "descrizione": "Uno specchio che mostra luoghi e persone lontani a chi lo interroga."
+  },
+  "Trovare Portale": {
+   "costo_pm": 1,
+   "costo_san": "1D3",
+   "minuti": 20,
+   "descrizione": "Rivela se nei dintorni si apre un portale e dove."
+  },
+  "Offuscare Memoria": {
+   "costo_pm": 3,
+   "costo_san": "1D2",
+   "minuti": 1,
+   "contrastato_pot": true,
+   "descrizione": "Cancella dalla mente del bersaglio il ricordo di un evento preciso, se perde un confronto di POT."
+  },
+  "Segno di Voorish": {
+   "costo_pm": 1,
+   "costo_san": "1",
+   "minuti": 1,
+   "descrizione": "Un gesto antico che potenzia l'incantesimo successivo e fa esitare i mostri dei Miti."
+  },
+  "Parole di Potere": {
+   "costo_pm": 3,
+   "costo_san": "1D6",
+   "minuti": 10,
+   "descrizione": "Parole incise o recitate che rafforzano un luogo o un oggetto contro le entità dei Miti."
+  },
+  "Causare/Curare Cecità": {
+   "costo_pm": 8,
+   "costo_san": "2D6",
+   "minuti": 1440,
+   "contrastato_pot": true,
+   "descrizione": "Un rituale di un giorno che acceca il bersaglio o gli ridà la vista."
+  },
+  "Maledizione del Guscio Putrido": {
+   "costo_pm": 5,
+   "costo_san": "10",
+   "minuti": 60,
+   "descrizione": "Il corpo della vittima comincia a decomporsi pur restando vivo."
+  },
+  "Resurrezione": {
+   "costo_pm": 3,
+   "costo_san": "1D10",
+   "minuti": 1,
+   "descrizione": "Riduce un cadavere ai suoi sali essenziali o, al contrario, lo richiama in vita dai sali; chi risorge perde 1D20 Sanità."
+  },
+  "Creare Zombi": {
+   "costo_pm": 16,
+   "costo_san": "1D6",
+   "minuti": 10080,
+   "descrizione": "Un liquido rituale versato su un cadavere: dopo una settimana si alza e obbedisce."
+  },
+  "Scambio Mentale": {
+   "costo_pm": 8,
+   "costo_san": "1D3",
+   "minuti": 60,
+   "contrastato_pot": true,
+   "descrizione": "L'incantatore scambia la propria mente con quella del bersaglio per un po' di tempo."
+  },
+  "Trasferimento Mentale": {
+   "costo_pm": 10,
+   "costo_san": "1D10",
+   "minuti": 5,
+   "contrastato_pot": true,
+   "descrizione": "Lo scambio delle menti diventa permanente: l'incantatore ruba il corpo della vittima."
+  },
+  "Onda dell'Oblio": {
+   "costo_pm": 30,
+   "costo_san": "1D8",
+   "minuti": 60,
+   "descrizione": "Richiama un'onda gigantesca dal mare su una costa vicina."
+  },
+  "Deformazione Fisica di Gorgoroth": {
+   "costo_pm": 6,
+   "costo_san": "2D6",
+   "costo_pot": 5,
+   "minuti": 10,
+   "descrizione": "Rimodella il corpo dell'incantatore in forme mostruose."
+  },
+  "Decomposizione Verde": {
+   "costo_pm": 15,
+   "costo_san": "2D8",
+   "costo_pot": 10,
+   "minuti": 1440,
+   "descrizione": "Una maledizione che trasforma lentamente la vittima in una massa verdastra."
+  },
+  "Consumare Sembianze": {
+   "costo_pm": 10,
+   "costo_san": "1D20",
+   "costo_pot": 5,
+   "minuti": 4320,
+   "descrizione": "L'incantatore assume l'aspetto di una persona appena uccisa."
+  },
+  "Asportazione del Ka": {
+   "costo_pm": 10,
+   "costo_san": "2D10",
+   "costo_pot": 5,
+   "minuti": 1440,
+   "descrizione": "Un organo vitale dell'incantatore viene incantato e nascosto: finché resta al sicuro, egli è quasi impossibile da uccidere."
+  },
+  "Croce Ansata di Prinn": {
+   "costo_san": "1D6",
+   "costo_pot": 25,
+   "minuti": 4320,
+   "descrizione": "Un ankh incantato che protegge dalle creature dei Miti chi lo porta."
+  },
+  "Incantare Fischietto": {
+   "costo_san": "1D4",
+   "costo_pot": 3,
+   "minuti": 1440,
+   "descrizione": "Un fischietto che, suonato, aiuta a evocare una creatura."
+  },
+  "Incantare Flauto": {
+   "costo_pm": 5,
+   "costo_san": "1D6",
+   "minuti": 180,
+   "descrizione": "Un flauto che rende più facili le evocazioni e calma le creature evocate."
+  },
+  "Incantare Libro": {
+   "costo_san": "1D4",
+   "costo_pot": 3,
+   "minuti": 4320,
+   "descrizione": "Un libro che dà forza agli incantesimi scritti al suo interno."
+  },
+  "Incantare Pugnale Sacrificale": {
+   "costo_san": "2D10",
+   "costo_pot": 30,
+   "minuti": 10080,
+   "descrizione": "Il pugnale dei sacrifici: chi lo usa in un rituale ottiene i PM della vittima."
+  },
+  "Pozione Siderale": {
+   "costo_pm": 20,
+   "costo_san": "1D4",
+   "minuti": 10080,
+   "descrizione": "Una bevanda che permette di sopravvivere al vuoto dello spazio durante un viaggio."
+  },
+  "Esilio di Yde Etad": {
+   "costo_pm": 5,
+   "costo_san": "1D4",
+   "minuti": 60,
+   "descrizione": "Un rito di gruppo che allontana un'entità dei Miti presente."
+  },
+  "Creare Barriera di Naach-Tith": {
+   "costo_pm": 10,
+   "costo_san": "1D10",
+   "minuti": 1,
+   "descrizione": "Una barriera invisibile che le creature non possono attraversare."
+  },
+  "Creare Portale": {
+   "costo_pot": 5,
+   "minuti": 300,
+   "descrizione": "Apre un passaggio permanente verso un altro luogo, al prezzo di POT."
+  },
+  "Scatole Portale": {
+   "costo_pm": 10,
+   "costo_san": "1D6",
+   "costo_pot": 5,
+   "minuti": 300,
+   "descrizione": "Due scatole collegate: ciò che entra nell'una esce dall'altra."
+  },
+  "Portale Temporale": {
+   "costo_pot": 10,
+   "minuti": 120,
+   "descrizione": "Un portale verso un altro tempo."
+  },
+  "Contattare Ghoul": {
+   "costo_pm": 3,
+   "costo_san": "1D3",
+   "minuti": 8,
+   "descrizione": "Stabilisce un contatto con i Ghoul per chiedere, negoziare o stringere patti. Non dà alcun potere sulla creatura."
+  },
+  "Contattare Abitatore del Profondo": {
+   "costo_pm": 3,
+   "costo_san": "1D3",
+   "minuti": 8,
+   "descrizione": "Stabilisce un contatto con i Abitatore del Profondo per chiedere, negoziare o stringere patti. Non dà alcun potere sulla creatura."
+  },
+  "Contattare Abitatore delle Sabbie": {
+   "costo_pm": 3,
+   "costo_san": "1D3",
+   "minuti": 8,
+   "descrizione": "Stabilisce un contatto con i Abitatore delle Sabbie per chiedere, negoziare o stringere patti. Non dà alcun potere sulla creatura."
+  },
+  "Contattare Ctoniano": {
+   "costo_pm": 5,
+   "costo_san": "1D3",
+   "minuti": 8,
+   "descrizione": "Stabilisce un contatto con i Ctoniano per chiedere, negoziare o stringere patti. Non dà alcun potere sulla creatura."
+  },
+  "Contattare Gnoph-Keh": {
+   "costo_pm": 6,
+   "costo_san": "1D3",
+   "minuti": 8,
+   "descrizione": "Stabilisce un contatto con i Gnoph-Keh per chiedere, negoziare o stringere patti. Non dà alcun potere sulla creatura."
+  },
+  "Contattare Mi-Go": {
+   "costo_pm": 8,
+   "costo_san": "1D3",
+   "minuti": 8,
+   "descrizione": "Stabilisce un contatto con i Mi-Go per chiedere, negoziare o stringere patti. Non dà alcun potere sulla creatura."
+  },
+  "Contattare Polipo Volante": {
+   "costo_pm": 9,
+   "costo_san": "1D3",
+   "minuti": 8,
+   "descrizione": "Stabilisce un contatto con i Polipo Volante per chiedere, negoziare o stringere patti. Non dà alcun potere sulla creatura."
+  },
+  "Contattare Prole Stellare di Cthulhu": {
+   "costo_pm": 6,
+   "costo_san": "1D3",
+   "minuti": 8,
+   "descrizione": "Stabilisce un contatto con i Prole Stellare di Cthulhu per chiedere, negoziare o stringere patti. Non dà alcun potere sulla creatura."
+  },
+  "Contattare Prole Informe": {
+   "costo_pm": 3,
+   "costo_san": "1D3",
+   "minuti": 8,
+   "descrizione": "Stabilisce un contatto con i Prole Informe per chiedere, negoziare o stringere patti. Non dà alcun potere sulla creatura."
+  },
+  "Contattare Quelli-di-Prima": {
+   "costo_pm": 3,
+   "costo_san": "1D3",
+   "minuti": 8,
+   "descrizione": "Stabilisce un contatto con i Quelli-di-Prima per chiedere, negoziare o stringere patti. Non dà alcun potere sulla creatura."
+  },
+  "Contattare Segugio di Tindalos": {
+   "costo_pm": 7,
+   "costo_san": "1D3",
+   "minuti": 8,
+   "descrizione": "Stabilisce un contatto con i Segugio di Tindalos per chiedere, negoziare o stringere patti. Non dà alcun potere sulla creatura."
+  },
+  "Contattare Servitore degli Dèi Esterni": {
+   "costo_pm": 14,
+   "costo_san": "1D3",
+   "minuti": 8,
+   "descrizione": "Stabilisce un contatto con i Servitore degli Dèi Esterni per chiedere, negoziare o stringere patti. Non dà alcun potere sulla creatura."
+  },
+  "Contattare Spiriti dei Morti": {
+   "costo_pm": 3,
+   "costo_san": "1D3",
+   "minuti": 8,
+   "descrizione": "Stabilisce un contatto con gli Spiriti dei Morti per chiedere, negoziare o stringere patti. Non dà alcun potere sulla creatura."
+  },
+  "Contattare Topo di Valpurga": {
+   "costo_pm": 2,
+   "costo_san": "1D3",
+   "minuti": 8,
+   "descrizione": "Stabilisce un contatto con i Topo di Valpurga per chiedere, negoziare o stringere patti. Non dà alcun potere sulla creatura."
+  },
+  "Contattare Yithiano": {
+   "costo_pm": 4,
+   "costo_san": "1D3",
+   "minuti": 8,
+   "descrizione": "Stabilisce un contatto con i Yithiano per chiedere, negoziare o stringere patti. Non dà alcun potere sulla creatura."
+  },
+  "Contattare Divinità: Chaugnar Faugn": {
+   "costo_san": "1D6",
+   "costo_pot": 5,
+   "minuti": 8,
+   "descrizione": "Un contatto con Chaugnar Faugn: sogni, visioni o un messaggero. La divinità risponde come vuole."
+  },
+  "Contattare Divinità: Cthulhu": {
+   "costo_san": "1D6",
+   "costo_pot": 5,
+   "minuti": 8,
+   "descrizione": "Un contatto con Cthulhu: sogni, visioni o un messaggero. La divinità risponde come vuole."
+  },
+  "Contattare Divinità: Eihort": {
+   "costo_pm": 1,
+   "costo_san": "1D6",
+   "minuti": 8,
+   "descrizione": "Un contatto con Eihort: sogni, visioni o un messaggero. La divinità risponde come vuole."
+  },
+  "Contattare Divinità: Nodens": {
+   "costo_san": "1D6",
+   "costo_pot": 5,
+   "minuti": 8,
+   "descrizione": "Un contatto con Nodens: sogni, visioni o un messaggero. La divinità risponde come vuole."
+  },
+  "Contattare Divinità: Nyarlathotep": {
+   "costo_san": "1D6",
+   "costo_pot": 5,
+   "minuti": 8,
+   "descrizione": "Un contatto con Nyarlathotep: sogni, visioni o un messaggero. La divinità risponde come vuole."
+  },
+  "Contattare Divinità: Tsathoggua": {
+   "costo_san": "1D6",
+   "costo_pot": 5,
+   "minuti": 8,
+   "descrizione": "Un contatto con Tsathoggua: sogni, visioni o un messaggero. La divinità risponde come vuole."
+  },
+  "Contattare Divinità: Y'golonac": {
+   "costo_san": "1D6",
+   "costo_pot": 5,
+   "minuti": 8,
+   "descrizione": "Un contatto con Y'golonac: sogni, visioni o un messaggero. La divinità risponde come vuole."
+  },
+  "Evocare/Vincolare Byakhee": {
+   "costo_pm": 5,
+   "costo_san": "1D4",
+   "minuti": 25,
+   "descrizione": "Evoca una creatura (Byakhee) e la vincola con un confronto di POT; 1 PM per ogni 10% di probabilità di riuscita."
+  },
+  "Evocare/Vincolare Cucciolo Oscuro di Shub-Niggurath": {
+   "costo_pm": 5,
+   "costo_san": "1D4",
+   "minuti": 25,
+   "descrizione": "Evoca una creatura (Cucciolo Oscuro di Shub-Niggurath) e la vincola con un confronto di POT; 1 PM per ogni 10% di probabilità di riuscita."
+  },
+  "Evocare/Vincolare Errante Dimensionale": {
+   "costo_pm": 5,
+   "costo_san": "1D4",
+   "minuti": 25,
+   "descrizione": "Evoca una creatura (Errante Dimensionale) e la vincola con un confronto di POT; 1 PM per ogni 10% di probabilità di riuscita."
+  },
+  "Evocare/Vincolare Magro Notturno": {
+   "costo_pm": 5,
+   "costo_san": "1D4",
+   "minuti": 25,
+   "descrizione": "Evoca una creatura (Magro Notturno) e la vincola con un confronto di POT; 1 PM per ogni 10% di probabilità di riuscita."
+  },
+  "Evocare/Vincolare Orrido Persecutore": {
+   "costo_pm": 5,
+   "costo_san": "1D4",
+   "minuti": 25,
+   "descrizione": "Evoca una creatura (Orrido Persecutore) e la vincola con un confronto di POT; 1 PM per ogni 10% di probabilità di riuscita."
+  },
+  "Evocare/Vincolare Servitori degli Dèi Esterni": {
+   "costo_pm": 5,
+   "costo_san": "1D4",
+   "minuti": 25,
+   "descrizione": "Evoca una creatura (Servitori degli Dèi Esterni) e la vincola con un confronto di POT; 1 PM per ogni 10% di probabilità di riuscita."
+  },
+  "Evocare/Vincolare Vampiro di Fuoco": {
+   "costo_pm": 5,
+   "costo_san": "1D4",
+   "minuti": 25,
+   "descrizione": "Evoca una creatura (Vampiro di Fuoco) e la vincola con un confronto di POT; 1 PM per ogni 10% di probabilità di riuscita."
+  },
+  "Evocare/Vincolare Vampiro Siderale": {
+   "costo_pm": 5,
+   "costo_san": "1D4",
+   "minuti": 25,
+   "descrizione": "Evoca una creatura (Vampiro Siderale) e la vincola con un confronto di POT; 1 PM per ogni 10% di probabilità di riuscita."
+  },
+  "Richiamare Azathoth": {
+   "costo_pm": 10,
+   "costo_san": "1D10",
+   "minuti": 60,
+   "descrizione": "Richiama Azathoth in questo mondo, con i PM di tutti i partecipanti. Pochi sopravvivono a ciò che arriva."
+  },
+  "Richiamare Cthugha": {
+   "costo_pm": 10,
+   "costo_san": "1D10",
+   "minuti": 60,
+   "descrizione": "Richiama Cthugha in questo mondo, con i PM di tutti i partecipanti. Pochi sopravvivono a ciò che arriva."
+  },
+  "Richiamare Hastur": {
+   "costo_pm": 10,
+   "costo_san": "1D10",
+   "minuti": 60,
+   "descrizione": "Richiama Hastur in questo mondo, con i PM di tutti i partecipanti. Pochi sopravvivono a ciò che arriva."
+  },
+  "Richiamare Ithaqua": {
+   "costo_pm": 10,
+   "costo_san": "1D10",
+   "minuti": 60,
+   "descrizione": "Richiama Ithaqua in questo mondo, con i PM di tutti i partecipanti. Pochi sopravvivono a ciò che arriva."
+  },
+  "Richiamare Nyogtha": {
+   "costo_pm": 10,
+   "costo_san": "1D10",
+   "minuti": 60,
+   "descrizione": "Richiama Nyogtha in questo mondo, con i PM di tutti i partecipanti. Pochi sopravvivono a ciò che arriva."
+  },
+  "Richiamare Shub-Niggurath": {
+   "costo_pm": 10,
+   "costo_san": "1D10",
+   "minuti": 60,
+   "descrizione": "Richiama Shub-Niggurath in questo mondo, con i PM di tutti i partecipanti. Pochi sopravvivono a ciò che arriva."
+  },
+  "Richiamare Yog-Sothoth": {
+   "costo_pm": 10,
+   "costo_san": "1D10",
+   "minuti": 60,
+   "descrizione": "Richiama Yog-Sothoth in questo mondo, con i PM di tutti i partecipanti. Pochi sopravvivono a ciò che arriva."
+  },
+  "Congedare Divinità": {
+   "costo_pm": 10,
+   "minuti": 10,
+   "descrizione": "Rimanda indietro una divinità richiamata, con i PM di chi partecipa."
   }
  },
  "equipaggiamento": {

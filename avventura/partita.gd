@@ -443,6 +443,10 @@ func esegui(id_azione: String, inv: Investigatore, abilita_scelta: String = "") 
 	var aiuto: String = oggetto_utile(inv, nome_abilita)
 	if not aiuto.is_empty():
 		bonus += 1
+	elif inv.has_meta("dado_bonus_magia"):
+		aiuto = str(inv.get_meta("dado_bonus_magia"))
+		inv.remove_meta("dado_bonus_magia")
+		bonus += 1
 	var penalita: int = int(prova.get("penalita", 0)) + inv.penalita_follia(minuti)
 	var r: Dictionary = Prove.tiro_abilita(dadi, inv.valore(nome_abilita), difficolta, bonus, penalita)
 	r["abilita"] = nome_abilita
@@ -625,6 +629,10 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 			if not inv.incantesimi.has(str(e["impara"])):
 				inv.incantesimi.append(str(e["impara"]))
 			_scrivi("narrazione", "%s ha imparato l'incantesimo %s." % [inv.nome, e["impara"]], {"chi": inv.nome})
+		if e.has("letto") and inv != null:
+			# Un tomo letto da un'azione dell'avventura: si puo' poi studiarlo a fondo.
+			if not inv.letture.has(str(e["letto"])):
+				inv.letture[str(e["letto"])] = "prima"
 		if e.has("tomo") and inv != null:
 			_leggi_tomo(inv, str(e["tomo"]), str(e.get("lettura", "prima")))
 		if e.has("riposo"):
@@ -1178,6 +1186,12 @@ func _lancia_fuori(inv: Investigatore, nome: String) -> void:
 		"oggetto":
 			inv.oggetti.append(str(eff.get("oggetto", nome)))
 			_scrivi("oggetto", str(eff.get("oggetto", nome)), {"chi": inv.nome})
+		"bonus":
+			inv.set_meta("dado_bonus_magia", nome)
+			_scrivi("narrazione", "La mente di %s si fa limpida: il prossimo tiro avrà un dado bonus." % inv.nome, {"chi": inv.nome})
+		_:
+			if inc.get("effetti", []).is_empty() and not str(inc.get("descrizione", "")).is_empty():
+				_scrivi("narrazione", "%s compie il rituale. %s" % [inv.nome, inc["descrizione"]], {"chi": inv.nome})
 	applica(inc.get("effetti", []), inv)
 
 

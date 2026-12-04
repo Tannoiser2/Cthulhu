@@ -24,6 +24,24 @@ static func applica(partita: Partita, inv: Investigatore, richiesta: String, ris
 				if u["verso"] == verso:
 					partita.muovi(inv, verso, gruppo_unito)
 					return {"ok": true, "tipo": "movimento"}
+		"incantesimo":
+			var nome: String = str(risposta.get("nome", ""))
+			for conosciuto in inv.incantesimi:
+				if str(conosciuto).to_lower() == nome.to_lower():
+					var inc: Dictionary = partita.incantesimo(conosciuto)
+					if inc.get("combattimento", false) and not inc.has("effetti") and partita.scontro_richiesto.is_empty():
+						partita._scrivi("narrazione", "%s prepara %s, ma qui non c'è nessuno contro cui scagliarlo: si usa negli scontri." % [inv.nome, conosciuto], {"ia": true})
+						return {"ok": true, "tipo": "solo_testo"}
+					if not Magia.puo_lanciare(inv, inc):
+						partita._scrivi("narrazione", "%s non ha la forza per lanciare %s: servono %d Punti Magia." % [inv.nome, conosciuto, int(inc.get("costo_pm", 0))], {"ia": true})
+						return {"ok": true, "tipo": "solo_testo"}
+					if not str(risposta.get("testo", "")).is_empty():
+						partita._scrivi("narrazione", _pulito(risposta["testo"]), {"ia": true})
+					partita.applica([{"lancia": conosciuto}], inv)
+					partita.avanza_tempo(maxi(int(inc.get("minuti", 1)), 1), inv)
+					return {"ok": true, "tipo": "incantesimo"}
+			partita._scrivi("narrazione", "%s non conosce quell'incantesimo." % inv.nome, {"ia": true})
+			return {"ok": true, "tipo": "impossibile"}
 		"impossibile":
 			partita._scrivi("narrazione", _pulito(risposta.get("testo", "")), {"ia": true})
 			return {"ok": true, "tipo": "impossibile"}
