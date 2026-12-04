@@ -28,6 +28,10 @@ var _dadi_a_mano: bool = true
 ## La voce narrante: sulla TV legge ad alta voce ogni pagina del racconto.
 const VOCE_FILE := "user://voce.json"
 var _voce: bool = false
+## "dispositivo" o "gemini": chi legge.
+var _voce_tipo: String = "dispositivo"
+var _voce_ia: VoceIA
+var _lettore: AudioStreamPlayer
 var _ultimo_letto: String = ""
 ## Lo sfogliare condiviso del racconto.
 var _lettura_t: int = 0
@@ -120,7 +124,6 @@ var _da_inviare: Dictionary = {}
 
 func _ready() -> void:
 	amb = Ambientazione.carica("res://ambientazioni/cthulhu_7e.json")
-	_carica_voce()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	theme = Stile.tema()
 	# Fondo: legno scuro e un ventaglio art deco appena accennato.
@@ -169,6 +172,11 @@ func _ready() -> void:
 	ia = CustodeIA.new()
 	add_child(ia)
 	ia.consumo_cambiato.connect(_aggiorna_costo_ia)
+	_voce_ia = VoceIA.new()
+	add_child(_voce_ia)
+	_lettore = AudioStreamPlayer.new()
+	add_child(_lettore)
+	_carica_voce()
 	_mostra_menu()
 	_avvia_postazione()
 	_sincronizza(false)
@@ -244,8 +252,7 @@ const SFONDO_MENU: Texture2D = preload("res://interfaccia/immagini/menu_sfondo.j
 
 
 func _mostra_menu() -> void:
-	if _voce and DisplayServer.get_name() != "headless":
-		DisplayServer.tts_stop()
+	_zittisci()
 	_ultimo_letto = ""
 	# Il telefono non ha menu iniziale: si torna all'ingresso della stanza.
 	if _solo_telefono:
@@ -3841,13 +3848,31 @@ func _apri_menu() -> void:
 	var dove: String = "nella stanza %s, online" % stanza if not stanza.is_empty() else "su questo dispositivo"
 	colonna.add_child(Stile.a_capo(Stile.etichetta("La partita si salva da sola a ogni mossa, %s." % dove, 15, Stile.TENUE, 280 if _telefono else 500)))
 	if not _telefono:
-		var voce: Button = Stile.bottone("Voce narrante: %s" % ("accesa" if _voce else "spenta"), "normale", Vector2(400, 52))
+		# Voce narrante: spenta, del dispositivo (gratis) o di Gemini (con la chiave).
+		var voce: Button = Stile.bottone(_testo_voce(), "normale", Vector2(400, 52))
+		var timbro: Button = Stile.bottone("Timbro: %s" % VoceIA.VOCI.get(_voce_ia.voce, _voce_ia.voce), "piatto", Vector2(400, 44))
+		var nota: Label = Stile.a_capo(Stile.etichetta(_nota_voce(), 13, Stile.TENUE, 400))
+		timbro.visible = _voce and _voce_tipo == "gemini"
 		voce.pressed.connect(func():
-			_imposta_voce(not _voce)
-			voce.text = "Voce narrante: %s" % ("accesa" if _voce else "spenta"))
+			if not _voce:
+				_voce_tipo = "dispositivo"
+				_imposta_voce(true)
+			elif _voce_tipo == "dispositivo" and _chiave_gemini() != "":
+				_voce_tipo = "gemini"
+				_imposta_voce(true)
+			else:
+				_imposta_voce(false)
+			voce.text = _testo_voce()
+			nota.text = _nota_voce()
+			timbro.visible = _voce and _voce_tipo == "gemini")
+		timbro.pressed.connect(func():
+			var nomi: Array = VoceIA.VOCI.keys()
+			_voce_ia.voce = nomi[(nomi.find(_voce_ia.voce) + 1) % nomi.size()]
+			timbro.text = "Timbro: %s" % VoceIA.VOCI[_voce_ia.voce]
+			_imposta_voce(true))
 		colonna.add_child(voce)
-		if _voce and _voci_italiane().is_empty():
-			colonna.add_child(Stile.a_capo(Stile.etichetta("Questo dispositivo non ha una voce italiana: legge con quella che trova.", 13, Stile.TENUE, 400)))
+		colonna.add_child(timbro)
+		colonna.add_child(nota)
 	if _telefono:
 		var cambia: Button = Stile.bottone("Cambia investigatore", "normale", Vector2(300, 52))
 		cambia.pressed.connect(func():
@@ -3875,19 +3900,52 @@ func _voci_italiane() -> PackedStringArray:
 
 func _carica_voce() -> void:
 	var letto: Variant = JSON.parse_string(FileAccess.get_file_as_string(VOCE_FILE)) if FileAccess.file_exists(VOCE_FILE) else null
-	_voce = typeof(letto) == TYPE_DICTIONARY and bool(letto.get("accesa", false))
+	if typeof(letto) != TYPE_DICTIONARY:
+		return
+	_voce = bool(letto.get("accesa", false))
+	_voce_tipo = str(letto.get("tipo", "dispositivo"))
+	if _voce_ia != null and VoceIA.VOCI.has(str(letto.get("timbro", ""))):
+		_voce_ia.voce = str(letto["timbro"])
 
 
 func _imposta_voce(accesa: bool) -> void:
 	_voce = accesa
 	var f := FileAccess.open(VOCE_FILE, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"accesa": accesa}))
+		f.store_string(JSON.stringify({"accesa": accesa, "tipo": _voce_tipo, "timbro": _voce_ia.voce if _voce_ia != null else ""}))
 	_ultimo_letto = ""
+	_zittisci()
 	if accesa:
 		_leggi_ad_alta_voce()
-	elif DisplayServer.get_name() != "headless":
+
+
+## La chiave Gemini del Custode IA, se e' quello il servizio scelto.
+func _chiave_gemini() -> String:
+	return ia.chiave.strip_edges() if ia != null and ia.servizio == "gemini" else ""
+
+
+func _testo_voce() -> String:
+	if not _voce:
+		return "Voce narrante: spenta"
+	return "Voce narrante: Gemini" if _voce_tipo == "gemini" else "Voce narrante: del dispositivo"
+
+
+func _nota_voce() -> String:
+	if _voce and _voce_tipo == "gemini":
+		var nota: String = "Usa la tua chiave Gemini: gratis entro il limite giornaliero, poi legge la voce del dispositivo. Ogni pagina si genera una volta sola e resta su questo dispositivo. Con il piano gratuito Google può usare i testi per migliorare i suoi servizi."
+		return nota + ("\n" + _voce_ia.ultimo_errore if not _voce_ia.ultimo_errore.is_empty() else "")
+	if _voce and _voci_italiane().is_empty():
+		return "Questo dispositivo non ha una voce italiana: legge con quella che trova."
+	if _voce and _chiave_gemini().is_empty():
+		return "Per la voce di Gemini scegli Google Gemini come Custode IA e scrivi la chiave."
+	return ""
+
+
+func _zittisci() -> void:
+	if DisplayServer.get_name() != "headless":
 		DisplayServer.tts_stop()
+	if _lettore != null:
+		_lettore.stop()
 
 
 ## Legge la pagina del racconto che si vede, una volta sola. Sul telefono
@@ -3899,6 +3957,17 @@ func _leggi_ad_alta_voce() -> void:
 	if testo.is_empty() or testo == _ultimo_letto:
 		return
 	_ultimo_letto = testo
+	_zittisci()
+	if _voce_tipo == "gemini" and not _chiave_gemini().is_empty():
+		_voce_ia.chiave = _chiave_gemini()
+		var suono: AudioStreamWAV = await _voce_ia.parla(testo)
+		# Nel frattempo la pagina puo' essere cambiata: si legge solo l'ultima.
+		if _ultimo_letto != testo or not _voce:
+			return
+		if suono != null:
+			_lettore.stream = suono
+			_lettore.play()
+			return
 	var voci: PackedStringArray = _voci_italiane()
 	var voce: String = voci[0] if not voci.is_empty() else ""
 	if voce.is_empty():
