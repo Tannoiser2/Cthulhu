@@ -54,6 +54,8 @@ static func avvia(p: Partita, id_scontro: String) -> Scontro:
 	var s := Scontro.new()
 	s.partita = p
 	s.id = id_scontro
+	# Scelte delle creature ripetibili: stesso scontro, stesso momento, stesse scelte.
+	s._caso.seed = hash("%s:%d:%d" % [id_scontro, p.minuti, p.diario.size()])
 	s.definizione = p.avventura.get("scontri", {}).get(id_scontro, {})
 	var zona: String = s.definizione.get("zona", "")
 	for inv in p.gruppo:

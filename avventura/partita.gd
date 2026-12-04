@@ -29,6 +29,11 @@ var munizioni: Dictionary = {}
 ## Creature gia' incontrate, per tipo: chi e' ferito resta ferito.
 var branco: Dictionary = {}
 var _resto_orologi: Dictionary = {}
+## Il tempo di ognuno: quando un investigatore torna libero (minuti dall'inizio).
+## Chi agisce da solo consuma il suo tempo; l'orologio del mondo avanza solo
+## quando qualcuno va oltre. Cosi' due investigatori che lavorano in parallelo
+## non sommano le loro ore.
+var tempo_personale: Dictionary = {}
 ## Fase di sviluppo dopo il finale: chi ha gia' cercato conforto nei trascorsi.
 var sviluppo: Dictionary = {}
 ## I personaggi non giocanti incontrati: id -> minuto dell'incontro.
@@ -48,6 +53,7 @@ static func nuova(dati_avventura: Dictionary, amb: Ambientazione, investigatori:
 	var inizio: Dictionary = dati_avventura.get("inizio", {})
 	for inv in investigatori:
 		p.posizioni[inv.nome] = inizio.get("luogo", "")
+		p.tempo_personale[inv.nome] = 0
 	p.visitati[inizio.get("luogo", "")] = true
 	for id in dati_avventura.get("orologi", {}):
 		p.orologi[id] = int(dati_avventura["orologi"][id].get("valore", 0))
@@ -221,11 +227,24 @@ func oggetto_utile(inv: Investigatore, abilita: String) -> String:
 
 ## Azioni che il gioco puo' proporre come pulsanti in questo momento.
 func azioni_disponibili(inv: Investigatore) -> Array:
+	# Le condizioni si leggono all'ora di chi agisce: chi era libero mentre
+	# gli altri lavoravano agisce in quel momento.
+	var adesso: int = minuti
+	minuti = tempo_di(inv)
+	var elenco: Array = _azioni_disponibili(inv)
+	minuti = adesso
+	return elenco
+
+
+func _azioni_disponibili(inv: Investigatore) -> Array:
 	var elenco: Array = []
 	if not finale.is_empty() or not in_sospeso.is_empty() or not scontro_richiesto.is_empty() or not inseguimento_richiesto.is_empty():
 		return elenco
+	var qui_chiuso: bool = chiuso(luogo_di(inv))
 	for a in avventura.get("azioni", []):
 		if a.get("luogo", "") != "" and a["luogo"] != luogo_di(inv):
+			continue
+		if qui_chiuso and a.get("luogo", "") != "":
 			continue
 		if a.get("una_al_giorno", false):
 			if int(azioni_fatte.get(a["id"], 0)) == giorno():
@@ -235,6 +254,13 @@ func azioni_disponibili(inv: Investigatore) -> Array:
 		if not valuta(a.get("condizione", {}), inv):
 			continue
 		elenco.append(a)
+	if qui_chiuso:
+		var riapre: int = prossima_apertura(luogo_di(inv))
+		if riapre >= 0:
+			var assoluto: int = _assoluti() - minuti + riapre
+			elenco.append({"id": "_aspetta_apertura", "luogo": luogo_di(inv), "regola": true, "minuti": 0, "una_volta": false,
+				"etichetta": "Aspettate che apra (%s)" % _quando_testo(riapre),
+				"esiti": {"sempre": [{"aspetta_fino": [assoluto / 1440 + 1, "%02d:%02d" % [(assoluto % 1440) / 60, assoluto % 60]]}]}})
 	# Cure, riposo e prova di realta' vengono dopo le azioni dell'avventura.
 	elenco.append_array(azioni_di_regola(inv))
 	return elenco
@@ -344,18 +370,121 @@ func muovi(inv: Investigatore, verso: String, con_il_gruppo: bool = true) -> boo
 	scorri_episodi()
 	var partenza: String = luogo_di(inv)
 	var chi: Array = presenti(partenza) if con_il_gruppo else [inv]
+	var in_viaggio: Array = []
 	for membro in chi:
 		if membro.puo_agire() or membro == inv:
 			posizioni[membro.nome] = verso
+			in_viaggio.append(membro)
+	# Chiuso o aperto lo si vede all'arrivo, non alla partenza.
+	var arrivo: int = _libero_da(in_viaggio) + int(scelta.get("minuti", 1))
+	var chiuso_ora: bool = chiuso(verso, arrivo)
 	var primo_arrivo: bool = not visitati.has(verso)
-	visitati[verso] = true
 	_scrivi("spostamento", luogo(verso).get("nome", verso), {"luogo": verso})
-	if primo_arrivo and luogo(verso).has("descrizione"):
-		_scrivi("narrazione", luogo(verso)["descrizione"], {"luogo": verso})
-	elif not primo_arrivo and luogo(verso).has("breve"):
-		_scrivi("narrazione", luogo(verso)["breve"], {"luogo": verso})
-	avanza_tempo(int(scelta.get("minuti", 1)), inv)
+	if chiuso_ora:
+		_scrivi("narrazione", testo_chiuso(verso), {"luogo": verso})
+	else:
+		visitati[verso] = true
+		if primo_arrivo and luogo(verso).has("descrizione"):
+			_scrivi("narrazione", luogo(verso)["descrizione"], {"luogo": verso})
+		elif not primo_arrivo and luogo(verso).has("breve"):
+			_scrivi("narrazione", luogo(verso)["breve"], {"luogo": verso})
+	impegna(in_viaggio, int(scelta.get("minuti", 1)), inv)
 	return true
+
+
+# --- Orari -----------------------------------------------------------------
+
+## Un luogo con orari: {"aperto": {"condizione": c, "chiuso": "testo"}}. Fuori
+## orario ci si arriva ma si trova chiuso: niente azioni del luogo.
+func chiuso(id: String, quando: int = -1) -> bool:
+	var regola: Dictionary = luogo(id).get("aperto", {})
+	if regola.is_empty():
+		return false
+	if quando < 0:
+		return not valuta(regola.get("condizione", {}))
+	var adesso: int = minuti
+	minuti = quando
+	var aperto: bool = valuta(regola.get("condizione", {}))
+	minuti = adesso
+	return not aperto
+
+
+func testo_chiuso(id: String) -> String:
+	var regola: Dictionary = luogo(id).get("aperto", {})
+	var t: String = str(regola.get("chiuso", "")).strip_edges()
+	if t.is_empty():
+		t = "%s a quest'ora è chiuso." % luogo(id).get("nome", id)
+	var riapre: int = prossima_apertura(id)
+	if riapre >= 0:
+		t += " Riapre %s." % _quando_testo(riapre)
+	return t
+
+
+## Il primo momento (a passi di un quarto d'ora, entro tre giorni) in cui il luogo e' aperto.
+func prossima_apertura(id: String) -> int:
+	for i in range(1, 3 * 96 + 1):
+		var prova: int = (int(minuti / 15) + i) * 15
+		if not chiuso(id, prova):
+			return prova
+	return -1
+
+
+## "alle 9:00" oggi, "domani alle 9:00", "lunedì alle 9:00".
+func _quando_testo(m: int) -> String:
+	var inizio_m: int = _assoluti() - minuti
+	var assoluto: int = inizio_m + m
+	var g: int = assoluto / 1440 + 1
+	var hhmm: String = "%d:%02d" % [(assoluto % 1440) / 60, assoluto % 60]
+	if g == giorno():
+		return "alle " + hhmm
+	if g == giorno() + 1:
+		return "domani alle " + hhmm
+	var data: Dictionary = avventura.get("inizio", {})
+	var settimana: int = ((Calendario.giorno_settimana(str(data.get("data", ""))) if not str(data.get("data", "")).is_empty() else 0) + g - 1) % 7
+	return "%s alle %s" % [Calendario.GIORNI[settimana], hhmm]
+
+
+# --- Il tempo di ognuno -----------------------------------------------------
+
+## Il momento in cui un investigatore e' libero (mai dopo l'ora del mondo).
+func tempo_di(inv: Investigatore) -> int:
+	if inv == null:
+		return minuti
+	return mini(int(tempo_personale.get(inv.nome, minuti)), minuti)
+
+
+## L'ora per quell'investigatore, "hh:mm".
+func ora_di(inv: Investigatore) -> String:
+	var adesso: int = minuti
+	minuti = tempo_di(inv)
+	var t: String = ora()
+	minuti = adesso
+	return t
+
+
+## Il momento in cui tutti quelli indicati sono liberi.
+func _libero_da(chi: Array) -> int:
+	if chi.is_empty():
+		return minuti
+	var t: int = 0
+	for membro in chi:
+		t = maxi(t, tempo_di(membro))
+	return t
+
+
+## Chi agisce (o viaggia) consuma il proprio tempo; il mondo avanza solo se
+## qualcuno supera l'ora attuale.
+func impegna(chi: Array, quanti: int, inv: Investigatore = null) -> void:
+	var fine: int = _libero_da(chi) + maxi(quanti, 0)
+	for membro in chi:
+		tempo_personale[membro.nome] = fine
+	avanza_tempo(maxi(fine - minuti, 0), inv)
+
+
+## Tutti al presente: dopo un'attesa, un riposo, uno scontro.
+func sincronizza() -> void:
+	for membro in gruppo:
+		tempo_personale[membro.nome] = minuti
 
 
 ## Fa passare il tempo: avanzano gli orologi a cadenza e scattano gli eventi.
@@ -529,7 +658,7 @@ func _concludi(azione: Dictionary, inv: Investigatore, prova: Dictionary, grado:
 		# Un'azione fallita si puo' ritentare solo se l'avventura lo dice.
 		if azione.get("ritentabile", false):
 			azioni_fatte.erase(azione["id"])
-	avanza_tempo(int(azione.get("minuti", 5)), inv)
+	impegna([inv] if inv != null else [], int(azione.get("minuti", 5)), inv)
 
 
 # --- Effetti -------------------------------------------------------------
@@ -571,6 +700,7 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 			var fino: int = _momento(e["aspetta_fino"])
 			if fino > _assoluti():
 				avanza_tempo(fino - _assoluti(), inv)
+			sincronizza()
 		if e.has("svela"):
 			fatti["nebbia_svelata:" + str(e["svela"])] = true
 			fatti.erase("nebbia_coperta:" + str(e["svela"]))
@@ -605,6 +735,7 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 		if e.has("sposta"):
 			for bersaglio in _bersagli(e.get("chi", "presenti"), inv):
 				posizioni[bersaglio.nome] = e["sposta"]
+				tempo_personale[bersaglio.nome] = minuti
 			_scrivi("spostamento", luogo(e["sposta"]).get("nome", e["sposta"]), {"luogo": e["sposta"]})
 			if not visitati.has(e["sposta"]) and luogo(e["sposta"]).has("descrizione"):
 				_scrivi("narrazione", luogo(e["sposta"])["descrizione"], {"luogo": e["sposta"]})
@@ -617,6 +748,7 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 				membro.oggetti.erase(e["togli_oggetto"])
 		if e.has("tempo"):
 			minuti += int(e["tempo"])
+			sincronizza()
 		if e.has("scontro"):
 			scontro_richiesto = e["scontro"]
 			_scrivi("scontro", e["scontro"])
@@ -679,6 +811,7 @@ func chiudi_scontro(esito: String) -> void:
 	scontro_richiesto = ""
 	var effetti: Variant = definizione.get(esito + "_esito", definizione.get(esito, []))
 	applica(effetti if typeof(effetti) == TYPE_ARRAY else [], null)
+	sincronizza()
 	_controlla_eventi(null)
 
 
@@ -944,7 +1077,7 @@ func in_dizionario() -> Dictionary:
 	return {
 		"avventura": avventura.get("id", ""), "minuti": minuti, "fatti": fatti,
 		"indizi": indizi, "posizioni": posizioni, "orologi": orologi,
-		"resto_orologi": _resto_orologi, "azioni_fatte": azioni_fatte,
+		"resto_orologi": _resto_orologi, "azioni_fatte": azioni_fatte, "tempo_personale": tempo_personale,
 		"eventi_scattati": eventi_scattati, "visitati": visitati,
 		"diario": diario, "finale": finale, "gruppo": schede,
 		"munizioni": munizioni, "scontro_richiesto": scontro_richiesto, "branco": branco,
@@ -962,6 +1095,8 @@ static func da_dizionario(d: Dictionary, dati_avventura: Dictionary, amb: Ambien
 	for scheda in d.get("gruppo", []):
 		p.gruppo.append(Investigatore.da_dizionario(scheda, amb))
 	p.minuti = int(d.get("minuti", 0))
+	for nome in d.get("tempo_personale", {}):
+		p.tempo_personale[nome] = int(d["tempo_personale"][nome])
 	p.fatti = d.get("fatti", {})
 	p.indizi = d.get("indizi", {})
 	p.documenti = d.get("documenti", {})
@@ -1053,7 +1188,7 @@ func episodio(inv: Investigatore, miti: bool = false) -> Dictionary:
 			3:
 				inv.pf = maxi(inv.pf / 2, 1)
 		_scrivi("narrazione", "Passano %d ore di cui %s non saprà mai raccontare tutto." % [ore, inv.nome], {"chi": inv.nome})
-		avanza_tempo(ore * 60, inv)
+		impegna([inv], ore * 60, inv)
 	return inv.episodio
 
 
@@ -1120,6 +1255,7 @@ func _cura(d: Dictionary, medico: Investigatore) -> void:
 func _riposa(ore: int) -> void:
 	var giorni: int = maxi(1, ore / 8) if ore >= 8 else 0
 	avanza_tempo(ore * 60)
+	sincronizza()
 	for membro in gruppo:
 		if membro.morto:
 			continue

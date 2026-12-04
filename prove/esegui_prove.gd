@@ -42,6 +42,7 @@ func _init() -> void:
 	_prove_bestiario()
 	_prove_incantesimi_in_scontro()
 	_prove_effetti_tenebre()
+	_prove_tempo_e_orari()
 	uguale(BibliotecaVista.testo_aggiornamento({"modificato": "2026-12-04 12:03"}), "Aggiornato il 4 dicembre 2026 alle 12:03", "data di aggiornamento del modulo")
 	uguale(BibliotecaVista.testo_aggiornamento({"modificato": "2026-03-01"}), "Aggiornato il 1 marzo 2026", "data senza ora")
 	uguale(BibliotecaVista.testo_aggiornamento({}), "", "modulo senza data")
@@ -1379,3 +1380,37 @@ func _prove_effetti_tenebre() -> void:
 		var op: Array = s2.opzioni()
 		s2.scegli(op.filter(func(o): return o.get("azione", "") == "passa" or o.has("risposta"))[0] if not op.is_empty() else {})
 	uguale(ugo.morto, false, "la cattura non uccide")
+
+
+func _prove_tempo_e_orari() -> void:
+	var av: Dictionary = {"id": "orari", "titolo": "Orari", "inizio": {"luogo": "piazza", "ora": "17:00", "data": "1925-06-01"},
+		"luoghi": {
+			"piazza": {"nome": "Piazza", "uscite": [{"verso": "biblioteca", "minuti": 10}, {"verso": "negozio", "minuti": 10}]},
+			"biblioteca": {"nome": "Biblioteca", "uscite": [{"verso": "piazza", "minuti": 10}]},
+			"negozio": {"nome": "Negozio", "uscite": [{"verso": "piazza", "minuti": 10}],
+				"aperto": {"condizione": {"ora_tra": ["09:00", "18:00"]}, "chiuso": "La saracinesca è abbassata."}}},
+		"azioni": [{"id": "leggi", "luogo": "biblioteca", "etichetta": "Leggi", "minuti": 120, "esiti": {"sempre": []}},
+			{"id": "compra", "luogo": "negozio", "etichetta": "Compra", "minuti": 30, "esiti": {"sempre": []}}]}
+	var a: Investigatore = _inv({"nome": "Ada"})
+	var b: Investigatore = _inv({"nome": "Bruno"})
+	var p: Partita = Partita.nuova(av, _amb, [a, b], Dadi.new(2))
+	p.muovi(a, "biblioteca", false)
+	p.esegui("leggi", a)
+	uguale(p.ora(), "19:10", "chi lavora da solo fa avanzare il mondo")
+	p.muovi(b, "negozio", false)
+	uguale(p.ora(), "19:10", "chi era libero non somma il suo tempo a quello degli altri")
+	uguale(p.ora_di(b), "17:10", "Bruno e' arrivato al negozio alle 17:10")
+	uguale(p.azioni_disponibili(b).any(func(x): return x["id"] == "compra"), true, "alle 17:10 il negozio e' aperto")
+	p.esegui("compra", b)
+	uguale(p.ora(), "19:10", "trenta minuti in parallelo non spostano l'orologio")
+	var c: Investigatore = _inv({"nome": "Cleo"})
+	var p2: Partita = Partita.nuova(av, _amb, [c], Dadi.new(2))
+	p2.minuti = 120
+	p2.sincronizza()
+	p2.muovi(c, "negozio")
+	uguale(p2.chiuso("negozio"), true, "alle 19:10 il negozio e' chiuso")
+	uguale(p2.diario[-1]["testo"].begins_with("La saracinesca è abbassata. Riapre domani alle 9:00"), true, "chiuso: si dice quando riapre")
+	var ids: Array = p2.azioni_disponibili(c).map(func(x): return x["id"])
+	uguale([ids.has("compra"), ids.has("_aspetta_apertura")], [false, true], "nel luogo chiuso solo l'attesa")
+	p2.esegui("_aspetta_apertura", c)
+	uguale([p2.giorno(), p2.ora(), p2.chiuso("negozio")], [2, "09:00", false], "si aspetta l'apertura")

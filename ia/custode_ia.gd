@@ -241,6 +241,8 @@ static func messaggi(partita: Partita, inv: Investigatore, testo: String) -> Arr
 	var righe: Array = []
 	righe.append("LUOGO: %s. %s" % [luogo.get("nome", qui), luogo.get("descrizione", "")])
 	righe.append("ORA: %s" % partita.ora())
+	if partita.chiuso(qui):
+		righe.append("ATTENZIONE: a quest'ora il luogo è chiuso (%s). Non si entra e non si parla con chi ci lavora: chi tenta trova porte sbarrate." % partita.testo_chiuso(qui))
 	var presenti: Array = []
 	for m in partita.presenti(qui):
 		presenti.append(m.nome)

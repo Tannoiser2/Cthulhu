@@ -1381,6 +1381,8 @@ func _aggiorna_azioni() -> void:
 		_guida.text = "%s non può agire. Scegli un altro investigatore." % inv.nome
 	else:
 		_guida.text = "Agisce %s" % inv.nome
+		if partita != null and partita.tempo_di(inv) < partita.minuti:
+			_guida.text += ", alle %s (gli altri alle %s)" % [partita.ora_di(inv), partita.ora()]
 		if partita.indagine_libera and partita.da_scoprire(inv) > 0:
 			_guida.text += ". Qui c'è ancora qualcosa da scoprire."
 		for a in partita.azioni_visibili(inv):

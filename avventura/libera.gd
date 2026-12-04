@@ -38,7 +38,7 @@ static func applica(partita: Partita, inv: Investigatore, richiesta: String, ris
 					if not _pulito(risposta.get("testo", "")).is_empty():
 						partita._scrivi("narrazione", _pulito(risposta["testo"]), {"ia": true})
 					partita.applica([{"lancia": conosciuto}], inv)
-					partita.avanza_tempo(maxi(int(inc.get("minuti", 1)), 1), inv)
+					partita.impegna([inv], maxi(int(inc.get("minuti", 1)), 1), inv)
 					return {"ok": true, "tipo": "incantesimo"}
 			partita._scrivi("narrazione", "%s non conosce quell'incantesimo." % inv.nome, {"ia": true})
 			return {"ok": true, "tipo": "impossibile"}
@@ -73,7 +73,7 @@ static func _libera(partita: Partita, inv: Investigatore, r: Dictionary) -> Dict
 			esito_testo = _pulito(r.get("fallimento", ""))
 	if not esito_testo.is_empty():
 		partita._scrivi("narrazione", esito_testo, {"ia": true})
-	partita.avanza_tempo(clampi(int(r.get("minuti", 5)), 1, 60), inv)
+	partita.impegna([inv], clampi(int(r.get("minuti", 5)), 1, 60), inv)
 	return {"ok": true, "tipo": "libera"}
 
 
