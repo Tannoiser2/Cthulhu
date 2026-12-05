@@ -690,7 +690,25 @@ func _riepilogo() -> void:
 		dati["nome"] = "Senza nome"
 	var inv: Investigatore = Investigatore.crea(dati, amb)
 	inv.fortuna = int(dati["fortuna"])
-	_corpo.add_child(SchedaVista.new(inv, amb))
+	# La scheda intera e' piu' alta dello spazio: si rimpicciolisce per stare
+	# sopra i tasti, che restano sempre visibili (Salva compreso).
+	var cornice := Control.new()
+	cornice.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cornice.clip_contents = true
+	_corpo.add_child(cornice)
+	var scheda := SchedaVista.new(inv, amb)
+	cornice.add_child(scheda)
+	var adatta := func():
+		var serve: Vector2 = scheda.get_combined_minimum_size()
+		if cornice.size.x <= 0 or cornice.size.y <= 0 or serve.y <= 0:
+			return
+		var k: float = minf(1.0, cornice.size.y / serve.y)
+		scheda.scale = Vector2(k, k)
+		scheda.size = Vector2(cornice.size.x / k, serve.y)
+		scheda.position = Vector2.ZERO
+		scheda.propagate_call("queue_redraw")
+	cornice.resized.connect(adatta)
+	adatta.call_deferred()
 	var mancano: Array = c.mancanze()
 	_avanti.disabled = not mancano.is_empty()
 	_stato.text = " ".join(mancano) if not mancano.is_empty() else "Tutto pronto: salva l'investigatore."
