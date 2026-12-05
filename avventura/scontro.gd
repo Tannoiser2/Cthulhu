@@ -106,9 +106,17 @@ static func avvia(p: Partita, id_scontro: String) -> Scontro:
 	p.fatti.erase("sorpresa:" + id_scontro)
 	for c in (s.creature if chi_sorpreso == "creature" else s.investigatori if chi_sorpreso == "investigatori" else []):
 		s.sorpresi[c.nome] = true
+	# Un'imboscata: chi non sente o non vede arrivare le creature e' sorpreso.
+	var avviso: Dictionary = s.definizione.get("avviso", {})
+	if not avviso.is_empty() and chi_sorpreso.is_empty():
+		for inv in s.investigatori:
+			var abilita: String = p.migliore_abilita(inv, avviso.get("abilita", ["Ascoltare"]))
+			if not Prove.tiro_abilita(p.dadi, inv.valore(abilita))["riuscito"]:
+				s.sorpresi[inv.nome] = true
 	s._nuovo_round()
 	if not s.sorpresi.is_empty():
-		s._nota("%s colti di sorpresa: per questo round non possono reagire." % ("Gli avversari sono" if chi_sorpreso == "creature" else "Gli investigatori sono"))
+		var nomi: Array = s.sorpresi.keys()
+		s._nota("%s: colt%s di sorpresa, per questo round non possono reagire." % [", ".join(nomi), "o" if nomi.size() == 1 else "i"])
 	s.avanza()
 	return s
 
