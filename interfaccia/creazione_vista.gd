@@ -7,8 +7,8 @@ extends Control
 signal finito(scheda: Dictionary)
 signal annulla
 
-const PASSI := [["caratteristiche", "Caratteristiche"], ["professione", "Professione"], ["lavoro", "Abilità di professione"],
-	["interessi", "Interessi personali"], ["trascorsi", "Trascorsi"], ["riepilogo", "Riepilogo"]]
+const PASSI := [["caratteristiche", "Caratteristiche"], ["professione", "Professione"], ["lavoro", "Abilità"],
+	["interessi", "Interessi"], ["trascorsi", "Trascorsi"], ["negozio", "Equipaggiamento"], ["riepilogo", "Riepilogo"]]
 const PROFESSIONI_PER_PAGINA := 9
 const ABILITA_PER_PAGINA := 24
 const CAMPI_TRASCORSI := [["descrizione", "Descrizione"], ["ideologia", "Ideologia e credenze"], ["persone", "Persone importanti"],
@@ -96,7 +96,7 @@ func _prossimo() -> void:
 func _disegna() -> void:
 	Stile.svuota(_schede)
 	for i in range(PASSI.size()):
-		var b: Button = Stile.bottone("%d. %s" % [i + 1, PASSI[i][1]], "primario" if i == _passo else "piatto", Vector2(150, 38))
+		var b: Button = Stile.bottone("%d. %s" % [i + 1, PASSI[i][1]], "primario" if i == _passo else "piatto", Vector2(128, 38))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var n: int = i
 		b.disabled = i > 1 and c.professione.is_empty()
@@ -119,6 +119,8 @@ func _disegna() -> void:
 			_interessi()
 		"trascorsi":
 			_trascorsi()
+		"negozio":
+			_negozio()
 		"riepilogo":
 			_riepilogo()
 
@@ -607,9 +609,68 @@ func _trascorsi() -> void:
 				c.trascorsi[k] = cc.text)
 	_corpo.add_child(tutti)
 	_corpo.add_child(Stile.a_capo(Stile.etichetta("Il tiro dà uno spunto dalle tabelle del manuale: correggilo e rendilo personale, per esempio dando un nome alle persone e ai luoghi.", 13, Stile.TENUE, 300)))
+
+
+# --- Passo 6: equipaggiamento ---------------------------------------------------
+
+var _categoria: String = "Luce"
+
+
+## Il negozio d'epoca: prezzi anni '20 del Manuale dell'Investigatore, pagati
+## con i contanti del Valore di Credito. Si puo' anche scrivere a mano.
+func _negozio() -> void:
+	var voci: Array = amb.dati.get("negozio", [])
+	var categorie: Array = []
+	for v in voci:
+		if not categorie.has(v["categoria"]):
+			categorie.append(v["categoria"])
+	var cassa: Dictionary = c.denaro()
+	_corpo.add_child(Stile.a_capo(Stile.etichetta("Hai %s dollari in contanti (tenore di vita %s): restano %s. Tocca un oggetto per comprarlo, toccalo di nuovo nell'elenco qui sotto per renderlo." % [
+		SchedaVista._soldi(cassa.get("contanti", 0)), str(cassa.get("tenore", "")).to_lower(), SchedaVista._soldi(c.contanti_rimasti())], 15, Stile.TESTO, 300)))
+	var schede := HBoxContainer.new()
+	schede.add_theme_constant_override("separation", 6)
+	_corpo.add_child(schede)
+	for cat in categorie:
+		var b: Button = Stile.bottone(cat, "primario" if cat == _categoria else "piatto", Vector2(110, 40))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var nome_cat: String = cat
+		b.pressed.connect(func():
+			_categoria = nome_cat
+			_ridisegna_corpo())
+		schede.add_child(b)
+	var griglia := GridContainer.new()
+	griglia.columns = 4
+	griglia.add_theme_constant_override("h_separation", 8)
+	griglia.add_theme_constant_override("v_separation", 8)
+	_corpo.add_child(griglia)
+	for v in voci:
+		if v["categoria"] != _categoria:
+			continue
+		var b: Button = Stile.bottone("%s\n%s $" % [v["nome"], SchedaVista._soldi(v["prezzo"])], "normale", Vector2(200, 54))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.disabled = float(v["prezzo"]) > c.contanti_rimasti() + 0.001
+		var voce: Dictionary = v
+		b.pressed.connect(func():
+			if c.compra(voce):
+				_ridisegna_corpo())
+		griglia.add_child(b)
+	_corpo.add_child(Stile.intestazione("CON SÉ", 13, Stile.TENUE, 200))
+	var portati := HFlowContainer.new()
+	portati.add_theme_constant_override("h_separation", 6)
+	portati.add_theme_constant_override("v_separation", 6)
+	_corpo.add_child(portati)
+	for o in c.oggetti:
+		var b: Button = Stile.bottone(str(o), "piatto", Vector2(24 + str(o).length() * 9, 36))
+		b.clip_text = false
+		b.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		var nome_o: String = str(o)
+		b.pressed.connect(func():
+			c.restituisci(nome_o)
+			_ridisegna_corpo())
+		portati.add_child(b)
 	var ogg := VBoxContainer.new()
 	_corpo.add_child(ogg)
-	ogg.add_child(Stile.etichetta("EQUIPAGGIAMENTO (separato da virgole)", 11, Stile.TENUE, 200))
+	ogg.add_child(Stile.etichetta("OPPURE SCRIVILO A MANO (separato da virgole)", 11, Stile.TENUE, 200))
 	var oggetti := LineEdit.new()
 	oggetti.text = ", ".join(c.oggetti)
 	oggetti.placeholder_text = "Torcia elettrica, Taccuino, Revolver .38"
@@ -621,8 +682,7 @@ func _trascorsi() -> void:
 	_corpo.add_child(Stile.a_capo(Stile.etichetta("Con Valore di Credito %d il tenore di vita è %s: %s dollari in contanti, %s in beni, spese quotidiane fino a %s dollari." % [
 		c.valore("Valore di Credito"), str(soldi.get("tenore", "")).to_lower(), SchedaVista._soldi(soldi.get("contanti", 0)), SchedaVista._soldi(soldi.get("beni", 0)), SchedaVista._soldi(soldi.get("spese", 0))], 14, Stile.TENUE, 300)))
 
-
-# --- Passo 6: riepilogo ---------------------------------------------------------
+# --- Passo 7: riepilogo ---------------------------------------------------------
 
 func _riepilogo() -> void:
 	var dati: Dictionary = c.scheda()

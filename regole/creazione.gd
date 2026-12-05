@@ -28,6 +28,8 @@ var nome: String = ""
 var pedina: String = ""
 var trascorsi: Dictionary = {}
 var oggetti: Array = []
+## Dollari spesi in negozio prima della partita (si tolgono dai contanti).
+var spesa: float = 0.0
 
 
 func _init(ambientazione: Ambientazione, generatore: Dadi = null) -> void:
@@ -530,7 +532,7 @@ func scheda() -> Dictionary:
 		"caratteristiche": caratteristiche.duplicate(), "abilita": abilita,
 		"pf_max": d["pf"], "pm_max": d["pm"], "san": d["san"], "fortuna": d["fortuna"],
 		"movimento": d["movimento"], "bonus_danno": d["bonus_danno"], "struttura": d["struttura"],
-		"oggetti": oggetti.duplicate(), "trascorsi": trascorsi.duplicate(), "denaro": denaro(),
+		"oggetti": oggetti.duplicate(), "trascorsi": trascorsi.duplicate(), "denaro": _denaro_dopo_spesa(),
 		"pedina": pedina, "creato": true}
 
 
@@ -554,4 +556,38 @@ func tira_trascorso(chiave: String) -> String:
 			return "" if chi.is_empty() else "%s. %s" % [chi, pesca.call(t.get("persone_perche", []))]
 		_:
 			return pesca.call(t.get(chiave, []))
+
+
+func _denaro_dopo_spesa() -> Dictionary:
+	var d: Dictionary = denaro()
+	if d.has("contanti"):
+		d["contanti"] = maxf(float(d["contanti"]) - spesa, 0.0)
+	return d
+
+
+## I contanti che restano per fare acquisti.
+func contanti_rimasti() -> float:
+	return float(denaro().get("contanti", 0.0)) - spesa
+
+
+## Compra un oggetto del negozio: falso se i soldi non bastano.
+func compra(voce: Dictionary) -> bool:
+	var prezzo: float = float(voce.get("prezzo", 0.0))
+	if prezzo > contanti_rimasti() + 0.001:
+		return false
+	spesa += prezzo
+	oggetti.append(str(voce.get("nome", "")))
+	return true
+
+
+## Restituisce un oggetto comprato (se e' del negozio, rende i soldi).
+func restituisci(nome: String) -> void:
+	var i: int = oggetti.find(nome)
+	if i < 0:
+		return
+	oggetti.remove_at(i)
+	for voce in amb.dati.get("negozio", []):
+		if str(voce["nome"]) == nome:
+			spesa = maxf(spesa - float(voce["prezzo"]), 0.0)
+			return
 

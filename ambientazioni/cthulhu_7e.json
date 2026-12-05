@@ -5363,5 +5363,372 @@
    "Ha una buona reputazione (il miglior oratore del paese, il più pio degli uomini, impavido davanti al pericolo).",
    "Ambizioso (vuole raggiungere un obiettivo, diventare il capo, avere tutto)."
   ]
- }
+ },
+ "negozio": [
+  {
+   "categoria": "Luce",
+   "nome": "Torcia elettrica",
+   "prezzo": 1.8
+  },
+  {
+   "categoria": "Luce",
+   "nome": "Batterie di ricambio",
+   "prezzo": 0.6
+  },
+  {
+   "categoria": "Luce",
+   "nome": "Lanterna a cherosene",
+   "prezzo": 1.39
+  },
+  {
+   "categoria": "Luce",
+   "nome": "Lanterna cieca",
+   "prezzo": 1.68
+  },
+  {
+   "categoria": "Luce",
+   "nome": "Lampada ad acetilene",
+   "prezzo": 2.59
+  },
+  {
+   "categoria": "Luce",
+   "nome": "Candele (una dozzina)",
+   "prezzo": 0.62
+  },
+  {
+   "categoria": "Luce",
+   "nome": "Astuccio di fiammiferi impermeabile",
+   "prezzo": 0.48
+  },
+  {
+   "categoria": "Luce",
+   "nome": "Razzo di segnalazione",
+   "prezzo": 0.27
+  },
+  {
+   "categoria": "Osservare",
+   "nome": "Binocolo",
+   "prezzo": 28.5
+  },
+  {
+   "categoria": "Osservare",
+   "nome": "Cannocchiale",
+   "prezzo": 3.45
+  },
+  {
+   "categoria": "Osservare",
+   "nome": "Lente d'ingrandimento",
+   "prezzo": 1.68
+  },
+  {
+   "categoria": "Osservare",
+   "nome": "Microscopio tascabile",
+   "prezzo": 0.58
+  },
+  {
+   "categoria": "Osservare",
+   "nome": "Macchina fotografica Kodak",
+   "prezzo": 12.0
+  },
+  {
+   "categoria": "Osservare",
+   "nome": "Pellicola (24 pose)",
+   "prezzo": 0.38
+  },
+  {
+   "categoria": "Osservare",
+   "nome": "Kit per sviluppare le foto",
+   "prezzo": 4.95
+  },
+  {
+   "categoria": "Esplorare",
+   "nome": "Bussola",
+   "prezzo": 2.85
+  },
+  {
+   "categoria": "Esplorare",
+   "nome": "Corda (15 metri)",
+   "prezzo": 8.6
+  },
+  {
+   "categoria": "Esplorare",
+   "nome": "Coltello da caccia",
+   "prezzo": 2.35
+  },
+  {
+   "categoria": "Esplorare",
+   "nome": "Coltello tascabile",
+   "prezzo": 1.2
+  },
+  {
+   "categoria": "Esplorare",
+   "nome": "Accetta",
+   "prezzo": 0.98
+  },
+  {
+   "categoria": "Esplorare",
+   "nome": "Borraccia",
+   "prezzo": 1.69
+  },
+  {
+   "categoria": "Esplorare",
+   "nome": "Thermos",
+   "prezzo": 0.89
+  },
+  {
+   "categoria": "Esplorare",
+   "nome": "Tenda",
+   "prezzo": 11.48
+  },
+  {
+   "categoria": "Esplorare",
+   "nome": "Coperta impermeabile",
+   "prezzo": 5.06
+  },
+  {
+   "categoria": "Esplorare",
+   "nome": "Borsa di tela",
+   "prezzo": 3.45
+  },
+  {
+   "categoria": "Esplorare",
+   "nome": "Valigia",
+   "prezzo": 9.95
+  },
+  {
+   "categoria": "Esplorare",
+   "nome": "Ombrello",
+   "prezzo": 1.79
+  },
+  {
+   "categoria": "Attrezzi",
+   "nome": "Cassetta degli attrezzi",
+   "prezzo": 14.9
+  },
+  {
+   "categoria": "Attrezzi",
+   "nome": "Piede di porco",
+   "prezzo": 2.25
+  },
+  {
+   "categoria": "Attrezzi",
+   "nome": "Pala",
+   "prezzo": 0.95
+  },
+  {
+   "categoria": "Attrezzi",
+   "nome": "Lucchetto",
+   "prezzo": 0.95
+  },
+  {
+   "categoria": "Attrezzi",
+   "nome": "Cannello a benzina",
+   "prezzo": 4.45
+  },
+  {
+   "categoria": "Attrezzi",
+   "nome": "Trapano a mano",
+   "prezzo": 6.15
+  },
+  {
+   "categoria": "Attrezzi",
+   "nome": "Attrezzi da orologiaio",
+   "prezzo": 7.74
+  },
+  {
+   "categoria": "Attrezzi",
+   "nome": "Grimaldelli",
+   "prezzo": 5.0
+  },
+  {
+   "categoria": "Indagine",
+   "nome": "Taccuino",
+   "prezzo": 0.2
+  },
+  {
+   "categoria": "Indagine",
+   "nome": "Penna stilografica",
+   "prezzo": 1.8
+  },
+  {
+   "categoria": "Indagine",
+   "nome": "Blocco da disegno",
+   "prezzo": 0.25
+  },
+  {
+   "categoria": "Indagine",
+   "nome": "Orologio da polso",
+   "prezzo": 5.95
+  },
+  {
+   "categoria": "Indagine",
+   "nome": "Manette",
+   "prezzo": 3.35
+  },
+  {
+   "categoria": "Indagine",
+   "nome": "Fischietto da poliziotto",
+   "prezzo": 0.3
+  },
+  {
+   "categoria": "Indagine",
+   "nome": "Valigetta",
+   "prezzo": 1.48
+  },
+  {
+   "categoria": "Indagine",
+   "nome": "Dizionario",
+   "prezzo": 6.75
+  },
+  {
+   "categoria": "Indagine",
+   "nome": "Bibbia",
+   "prezzo": 3.98
+  },
+  {
+   "categoria": "Indagine",
+   "nome": "Tavola Ouija",
+   "prezzo": 0.98
+  },
+  {
+   "categoria": "Indagine",
+   "nome": "Macchina da scrivere",
+   "prezzo": 40.0
+  },
+  {
+   "categoria": "Indagine",
+   "nome": "Dittafono",
+   "prezzo": 39.95
+  },
+  {
+   "categoria": "Indagine",
+   "nome": "Maschera respiratoria",
+   "prezzo": 1.95
+  },
+  {
+   "categoria": "Indagine",
+   "nome": "Estintore",
+   "prezzo": 13.85
+  },
+  {
+   "categoria": "Medicina",
+   "nome": "Borsa da medico",
+   "prezzo": 10.45
+  },
+  {
+   "categoria": "Medicina",
+   "nome": "Bende (5 metri)",
+   "prezzo": 0.69
+  },
+  {
+   "categoria": "Medicina",
+   "nome": "Aspirina (12 compresse)",
+   "prezzo": 0.1
+  },
+  {
+   "categoria": "Medicina",
+   "nome": "Bisturi",
+   "prezzo": 1.39
+  },
+  {
+   "categoria": "Medicina",
+   "nome": "Siringa ipodermica",
+   "prezzo": 12.5
+  },
+  {
+   "categoria": "Medicina",
+   "nome": "Termometro",
+   "prezzo": 0.69
+  },
+  {
+   "categoria": "Medicina",
+   "nome": "Alcol disinfettante",
+   "prezzo": 0.2
+  },
+  {
+   "categoria": "Medicina",
+   "nome": "Stampelle",
+   "prezzo": 1.59
+  },
+  {
+   "categoria": "Armi",
+   "nome": "Derringer",
+   "prezzo": 12
+  },
+  {
+   "categoria": "Armi",
+   "nome": "Pistola .22",
+   "prezzo": 25
+  },
+  {
+   "categoria": "Armi",
+   "nome": "Pistola .32",
+   "prezzo": 15
+  },
+  {
+   "categoria": "Armi",
+   "nome": "Revolver .38",
+   "prezzo": 25
+  },
+  {
+   "categoria": "Armi",
+   "nome": "Revolver .45",
+   "prezzo": 30
+  },
+  {
+   "categoria": "Armi",
+   "nome": "Pistola automatica .45",
+   "prezzo": 40
+  },
+  {
+   "categoria": "Armi",
+   "nome": "Fucile .22",
+   "prezzo": 13
+  },
+  {
+   "categoria": "Armi",
+   "nome": "Fucile",
+   "prezzo": 75
+  },
+  {
+   "categoria": "Armi",
+   "nome": "Doppietta cal. 12",
+   "prezzo": 40
+  },
+  {
+   "categoria": "Armi",
+   "nome": "Coltello",
+   "prezzo": 2
+  },
+  {
+   "categoria": "Armi",
+   "nome": "Coltello grande",
+   "prezzo": 4
+  },
+  {
+   "categoria": "Armi",
+   "nome": "Machete",
+   "prezzo": 4
+  },
+  {
+   "categoria": "Armi",
+   "nome": "Mazza",
+   "prezzo": 3
+  },
+  {
+   "categoria": "Armi",
+   "nome": "Randello",
+   "prezzo": 3
+  },
+  {
+   "categoria": "Armi",
+   "nome": "Tirapugni",
+   "prezzo": 1
+  },
+  {
+   "categoria": "Armi",
+   "nome": "Munizioni (scatola da 100)",
+   "prezzo": 2.0
+  }
+ ]
 }

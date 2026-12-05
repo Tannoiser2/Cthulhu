@@ -4557,13 +4557,15 @@ func _schermate_creazione(cartella: String) -> void:
 	vista._vai(4)
 	await _scatta(cartella, "46_trascorsi")
 	vista._vai(5)
+	await _scatta(cartella, "46b_negozio")
+	vista._vai(6)
 	await _scatta(cartella, "47_riepilogo")
 	vista.c.assegna("Storia", 200, false)
 	for a in ["Individuare", "Ascoltare", "Persuadere", "Storia", "Occultismo", "Fotografia", "Ammaliare", "Psicologia"]:
 		vista.c.assegna(a, 200, false)
 	for a in ["Furtività", "Primo Soccorso", "Nuotare", "Guidare Auto", "Saltare", "Scalare", "Armi da Fuoco (Pistola)"]:
 		vista.c.assegna(a, 200, true)
-	vista._vai(5)
+	vista._vai(6)
 	await _scatta(cartella, "48_riepilogo_pronto")
 	vista._prossimo()
 	await get_tree().process_frame
