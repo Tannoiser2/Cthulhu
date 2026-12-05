@@ -74,7 +74,8 @@ func mostra(immagine: Texture2D, segnaposti: Array, pedine: Array, etichette: St
 		contati[p["luogo"]] = n + 1
 		# Le pedine stanno sopra il segnaposto, in fila: non coprono le etichette.
 		var quante: int = pedine.filter(func(x): return x["luogo"] == p["luogo"]).size()
-		var scarto := Vector2(-quante * 15 + n * 30, -DIAMETRO * 0.5 - 32)
+		var passo: float = 40.0 if pedine.any(func(x): return x.get("token") != null) else 30.0
+		var scarto := Vector2(-quante * passo * 0.5 + n * passo, -DIAMETRO * 0.5 - (40.0 if p.get("token") != null else 32.0))
 		_fissa(_pedina(p, centri[p["luogo"]] + scarto), centri[p["luogo"]])
 	if _da_adattare:
 		_adatta()
@@ -156,6 +157,28 @@ func _etichetta(s: Dictionary, centro: Vector2, dove: String) -> Control:
 
 
 func _pedina(p: Dictionary, dove: Vector2) -> Control:
+	# La pedina vista dall'alto, su un disco col colore del giocatore.
+	if p.get("token") != null:
+		var base := Panel.new()
+		base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var disco := StyleBoxFlat.new()
+		disco.bg_color = Color(p["colore"], 0.55)
+		disco.border_color = p["colore"]
+		disco.set_border_width_all(3)
+		disco.set_corner_radius_all(20)
+		base.add_theme_stylebox_override("panel", disco)
+		base.size = Vector2(40, 40)
+		base.position = dove - Vector2(6, 6)
+		var figura := TextureRect.new()
+		figura.texture = p["token"]
+		figura.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		figura.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		figura.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		figura.position = Vector2(-2, -2)
+		figura.size = Vector2(44, 44)
+		base.add_child(figura)
+		base.tooltip_text = p["sigla"]
+		return base
 	if p.get("volto") != null:
 		var v := Volto.new(p["volto"], p["sigla"], p["colore"], true)
 		v.size = Vector2(30, 30)

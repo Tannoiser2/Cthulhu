@@ -1564,7 +1564,7 @@ func _aggiorna_mappa() -> void:
 	for i in range(partita.gruppo.size()):
 		var membro: Investigatore = partita.gruppo[i]
 		if not membro.morto and not _nascosto_qui(membro):
-			pedine.append({"sigla": _sigla(membro.nome), "colore": Stile.PEDINE[i % Stile.PEDINE.size()], "luogo": partita.luogo_di(membro), "volto": _volto_di(membro)})
+			pedine.append({"sigla": _sigla(membro.nome), "colore": Stile.PEDINE[i % Stile.PEDINE.size()], "luogo": partita.luogo_di(membro), "volto": _volto_di(membro), "token": Pedine.token(membro.professione)})
 	_mappa.riempi = bool(scelta.get("riempi", false)) or _telefono
 	_mappa.mostra(immagine, segnaposti, pedine, scelta.get("etichette", "sotto"), partita.nebbie(id_mappa))
 
@@ -2311,6 +2311,8 @@ func _volto_di(inv: Investigatore) -> Texture2D:
 	var t: Texture2D = Volto.da_foto(inv.foto)
 	if t == null and not inv.ritratto.is_empty():
 		t = _immagine(inv.ritratto)
+	if t == null:
+		t = Pedine.figura(inv.professione)
 	return t
 
 
@@ -3942,7 +3944,7 @@ func _nota_voce() -> String:
 
 
 func _zittisci() -> void:
-	if DisplayServer.get_name() != "headless":
+	if _voce and DisplayServer.get_name() != "headless" and ProjectSettings.get_setting("audio/general/text_to_speech", false):
 		DisplayServer.tts_stop()
 	if _lettore != null:
 		_lettore.stop()
