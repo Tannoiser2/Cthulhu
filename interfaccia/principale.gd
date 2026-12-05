@@ -30,6 +30,10 @@ const VOCE_FILE := "user://voce.json"
 var _voce: bool = false
 ## "dispositivo" o "gemini": chi legge.
 var _voce_tipo: String = "dispositivo"
+## La voce del dispositivo scelta (id del sistema) e il ritmo di lettura.
+var _voce_disp: String = ""
+var _ritmo: float = 0.95
+const RITMI := {0.85: "lento", 0.95: "normale", 1.1: "svelto"}
 var _voce_ia: VoceIA
 var _lettore: AudioStreamPlayer
 var _ultimo_letto: String = ""
@@ -3877,6 +3881,26 @@ func _apri_menu() -> void:
 		var timbro: Button = Stile.bottone("Timbro: %s" % VoceIA.VOCI.get(_voce_ia.voce, _voce_ia.voce), "piatto", Vector2(400, 44))
 		var nota: Label = Stile.a_capo(Stile.etichetta(_nota_voce(), 13, Stile.TENUE, 400))
 		timbro.visible = _voce and _voce_tipo == "gemini"
+		var scelta_disp: Button = Stile.bottone(_testo_voce_disp(), "piatto", Vector2(400, 44))
+		var ritmo: Button = Stile.bottone("Ritmo: %s" % RITMI.get(_ritmo, "normale"), "piatto", Vector2(400, 44))
+		scelta_disp.visible = _voce and _voce_tipo == "dispositivo"
+		ritmo.visible = scelta_disp.visible
+		scelta_disp.pressed.connect(func():
+			var voci: Array = _voci_disp()
+			if voci.is_empty():
+				scelta_disp.text = "Voce del dispositivo: nessuna voce italiana"
+				return
+			var ids: Array = voci.map(func(v): return v["id"])
+			_voce_disp = ids[(ids.find(_voce_scelta()) + 1) % ids.size()]
+			scelta_disp.text = _testo_voce_disp()
+			_imposta_voce(true)
+			_prova_voce_disp())
+		ritmo.pressed.connect(func():
+			var valori: Array = RITMI.keys()
+			_ritmo = valori[(valori.find(_ritmo) + 1) % valori.size()]
+			ritmo.text = "Ritmo: %s" % RITMI[_ritmo]
+			_imposta_voce(true)
+			_prova_voce_disp())
 		voce.pressed.connect(func():
 			if not _voce:
 				_voce_tipo = "dispositivo"
@@ -3888,7 +3912,10 @@ func _apri_menu() -> void:
 				_imposta_voce(false)
 			voce.text = _testo_voce()
 			nota.text = _nota_voce()
-			timbro.visible = _voce and _voce_tipo == "gemini")
+			timbro.visible = _voce and _voce_tipo == "gemini"
+			scelta_disp.visible = _voce and _voce_tipo == "dispositivo"
+			scelta_disp.text = _testo_voce_disp()
+			ritmo.visible = scelta_disp.visible)
 		timbro.pressed.connect(func():
 			var nomi: Array = VoceIA.VOCI.keys()
 			_voce_ia.voce = nomi[(nomi.find(_voce_ia.voce) + 1) % nomi.size()]
@@ -3896,6 +3923,8 @@ func _apri_menu() -> void:
 			_imposta_voce(true))
 		colonna.add_child(voce)
 		colonna.add_child(timbro)
+		colonna.add_child(scelta_disp)
+		colonna.add_child(ritmo)
 		colonna.add_child(nota)
 	if _telefono:
 		var cambia: Button = Stile.bottone("Cambia investigatore", "normale", Vector2(300, 52))
@@ -3916,6 +3945,41 @@ func _apri_menu() -> void:
 # --- Voce narrante ---------------------------------------------------------
 
 ## Le voci del dispositivo (sul web quelle del browser): solo italiane, se ci sono.
+## Le voci italiane del dispositivo, le migliori prima (premium, migliorate).
+func _voci_disp() -> Array:
+	if not ProjectSettings.get_setting("audio/general/text_to_speech", false) or DisplayServer.get_name() == "headless":
+		return []
+	var voci: Array = DisplayServer.tts_get_voices().filter(func(v): return str(v.get("language", "")).to_lower().begins_with("it"))
+	var punti := func(v: Dictionary) -> int:
+		var n: String = str(v.get("name", "")).to_lower()
+		return 2 if (n.contains("premium") or n.contains("siri")) else (1 if (n.contains("enhanced") or n.contains("migliorat") or n.contains("natural") or n.contains("google")) else 0)
+	voci.sort_custom(func(a, b): return punti.call(a) > punti.call(b))
+	return voci
+
+
+## La voce scelta, se c'e' ancora; altrimenti la migliore disponibile.
+func _voce_scelta() -> String:
+	var voci: Array = _voci_disp()
+	for v in voci:
+		if str(v["id"]) == _voce_disp:
+			return _voce_disp
+	return str(voci[0]["id"]) if not voci.is_empty() else ""
+
+
+func _testo_voce_disp() -> String:
+	var id: String = _voce_scelta()
+	for v in _voci_disp():
+		if str(v["id"]) == id:
+			return "Voce del dispositivo: %s" % str(v.get("name", id))
+	return "Voce del dispositivo: tocca per scegliere"
+
+
+func _prova_voce_disp() -> void:
+	_zittisci()
+	_ultimo_letto = ""
+	_parla_dispositivo("Buonasera. Questa è la voce che vi racconterà la storia.")
+
+
 func _voci_italiane() -> PackedStringArray:
 	if not ProjectSettings.get_setting("audio/general/text_to_speech", false) or DisplayServer.get_name() == "headless":
 		return PackedStringArray()
@@ -3928,6 +3992,8 @@ func _carica_voce() -> void:
 		return
 	_voce = bool(letto.get("accesa", false))
 	_voce_tipo = str(letto.get("tipo", "dispositivo"))
+	_voce_disp = str(letto.get("dispositivo", ""))
+	_ritmo = float(letto.get("ritmo", 0.95)) if RITMI.has(float(letto.get("ritmo", 0.95))) else 0.95
 	if _voce_ia != null and VoceIA.VOCI.has(str(letto.get("timbro", ""))):
 		_voce_ia.voce = str(letto["timbro"])
 
@@ -3936,7 +4002,7 @@ func _imposta_voce(accesa: bool) -> void:
 	_voce = accesa
 	var f := FileAccess.open(VOCE_FILE, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"accesa": accesa, "tipo": _voce_tipo, "timbro": _voce_ia.voce if _voce_ia != null else ""}))
+		f.store_string(JSON.stringify({"accesa": accesa, "tipo": _voce_tipo, "timbro": _voce_ia.voce if _voce_ia != null else "", "dispositivo": _voce_disp, "ritmo": _ritmo}))
 	_ultimo_letto = ""
 	_zittisci()
 	if accesa:
@@ -3970,6 +4036,8 @@ func _nota_voce() -> String:
 		return nota + "\n" + _voce_ia.stato()
 	if _voce and _voci_italiane().is_empty():
 		return "Questo dispositivo non ha una voce italiana: legge con quella che trova."
+	if _voce and _voce_tipo == "dispositivo":
+		return "Le voci italiane migliorate o premium suonano molto più naturali. Su Mac e iPad si scaricano da Impostazioni, Accessibilità, Contenuti letti ad alta voce, Voci, Italiano; poi ricarica la pagina e sceglile qui sopra."
 	if _voce and _chiave_gemini().is_empty():
 		return "Per la voce di Gemini scegli Google Gemini come Custode IA e scrivi la chiave."
 	return ""
@@ -4019,15 +4087,14 @@ func _leggi_ad_alta_voce() -> void:
 
 
 func _parla_dispositivo(testo: String) -> void:
-	var voci: PackedStringArray = _voci_italiane()
-	var voce: String = voci[0] if not voci.is_empty() else ""
+	var voce: String = _voce_scelta()
 	if voce.is_empty():
 		var tutte: Array = DisplayServer.tts_get_voices()
 		if tutte.is_empty():
 			return
 		voce = tutte[0].get("id", "")
 	DisplayServer.tts_stop()
-	DisplayServer.tts_speak(testo, voce, 100, 1.0, 0.95)
+	DisplayServer.tts_speak(testo, voce, 100, 1.0, _ritmo)
 
 
 ## Solo il racconto: niente tiri, danni, spostamenti, azioni scelte, nuovi
