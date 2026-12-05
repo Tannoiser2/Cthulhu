@@ -3868,6 +3868,9 @@ func _apri_menu() -> void:
 	var colonna: VBoxContainer = _apri_velo("Menu")
 	var dove: String = "nella stanza %s, online" % stanza if not stanza.is_empty() else "su questo dispositivo"
 	colonna.add_child(Stile.a_capo(Stile.etichetta("La partita si salva da sola a ogni mossa, %s." % dove, 15, Stile.TENUE, 280 if _telefono else 500)))
+	var versione: String = _versione_gioco()
+	if not versione.is_empty():
+		colonna.add_child(Stile.a_capo(Stile.etichetta(versione, 13, Stile.TENUE, 280 if _telefono else 500)))
 	if not _telefono:
 		# Voce narrante: spenta, del dispositivo (gratis) o di Gemini (con la chiave).
 		var voce: Button = Stile.bottone(_testo_voce(), "normale", Vector2(400, 52))
@@ -3941,6 +3944,16 @@ func _imposta_voce(accesa: bool) -> void:
 
 
 ## La chiave Gemini del Custode IA, se e' quello il servizio scelto.
+## La versione pubblicata (scritta dalla pubblicazione su Pages), per capire se il browser e' aggiornato.
+func _versione_gioco() -> String:
+	if not FileAccess.file_exists("res://versione.json"):
+		return ""
+	var dati: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://versione.json"))
+	if typeof(dati) != TYPE_DICTIONARY:
+		return ""
+	return "Versione %s del %s" % [str(dati.get("commit", "")), str(dati.get("data", ""))]
+
+
 func _chiave_gemini() -> String:
 	return ia.chiave.strip_edges() if ia != null and ia.servizio == "gemini" else ""
 

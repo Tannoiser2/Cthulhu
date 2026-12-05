@@ -39,9 +39,15 @@ jobs:
           "$RUNNER_TEMP/godot" --headless --path . -s prove/esegui_prove.gd
       - name: Esporta per il web
         run: |
+          printf '{"commit": "%s", "data": "%s"}' "${GITHUB_SHA::7}" "$(TZ=Europe/Rome date +'%d/%m/%Y %H:%M')" > versione.json
           mkdir -p export/web
           "$RUNNER_TEMP/godot" --headless --path . --export-release "Web" export/web/index.html
           test -s export/web/index.wasm
+          # Il pacchetto del gioco cambia nome a ogni pubblicazione: nessun browser
+          # puo' tenersi in memoria la versione vecchia.
+          mv export/web/index.pck "export/web/index-${GITHUB_SHA::7}.pck"
+          sed -i "s/\"index.pck\":/\"index-${GITHUB_SHA::7}.pck\":/; s/\"focusCanvas\":/\"mainPack\":\"index-${GITHUB_SHA::7}.pck\",\"focusCanvas\":/" export/web/index.html
+          grep -q "index-${GITHUB_SHA::7}.pck" export/web/index.html
           touch export/web/.nojekyll
       - name: Carica sul ramo gh-pages
         run: |
