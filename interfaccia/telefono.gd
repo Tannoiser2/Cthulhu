@@ -281,7 +281,8 @@ func _disegna_scoperte() -> void:
 				area.add_child(b)
 			"impressioni":
 				# Quello che sai solo tu: vero o falso, non lo sai. Puoi raccontarlo.
-				var riquadro: Control = _riquadro(null, "", str(v["testo"]), "Già raccontato al gruppo" if v["raccontato"] else "Lo sai solo tu")
+				var nota: String = "Non era reale" if v.get("smascherata", false) else ("Già raccontato al gruppo" if v["raccontato"] else "Lo sai solo tu")
+				var riquadro: Control = _riquadro(null, "", str(v["testo"]), nota)
 				area.add_child(riquadro)
 				if not v["raccontato"]:
 					var dillo: Button = Stile.bottone("Racconta al gruppo", "normale", Vector2(200, 40))

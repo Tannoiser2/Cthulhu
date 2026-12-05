@@ -37,6 +37,8 @@ var dialogo: Dictionary = {}
 ## L'illustrazione della scena: {"titolo", "file", "luogo"}. Resta finche'
 ## qualcuno e' in quel luogo.
 var scena: Dictionary = {}
+## Abituarsi all'orrore: Sanita' gia' persa oggi per ogni fonte, {nome: {fonte: punti}}.
+var abituati: Dictionary = {}
 var orologi: Dictionary = {}
 var azioni_fatte: Dictionary = {}
 var eventi_scattati: Dictionary = {}
@@ -417,6 +419,8 @@ func muovi(inv: Investigatore, verso: String, con_il_gruppo: bool = true) -> boo
 			mostra_scena(str(luogo(verso)["scena"]), verso)
 		elif not primo_arrivo and luogo(verso).has("breve"):
 			_scrivi("narrazione", luogo(verso)["breve"], {"luogo": verso})
+		for arrivato in in_viaggio:
+			_mente_all_arrivo(arrivato, verso)
 	impegna(in_viaggio, int(scelta.get("minuti", 1)), inv)
 	if not dialogo.is_empty() and presenti(str(dialogo.get("luogo", ""))).is_empty():
 		dialogo = {}
@@ -800,6 +804,7 @@ func avanza_tempo(quanti: int, inv: Investigatore = null) -> void:
 		if minuti / 1440 > giorno_prima:
 			for membro in gruppo:
 				membro.nuovo_giorno()
+				abituati.erase(membro.nome)
 		for membro in gruppo:
 			if membro.follia_temporanea and membro.follia_fino >= 0 and minuti >= membro.follia_fino:
 				Sanita.rinsavisci(membro)
@@ -883,7 +888,7 @@ func esegui(id_azione: String, inv: Investigatore, abilita_scelta: String = "") 
 		aiuto = str(inv.get_meta("dado_bonus_magia"))
 		inv.remove_meta("dado_bonus_magia")
 		bonus += 1
-	var penalita: int = int(prova.get("penalita", 0)) + inv.penalita_follia(minuti) + stanchezza(inv)
+	var penalita: int = int(prova.get("penalita", 0)) + penalita_mente(inv, azione) + stanchezza(inv)
 	var r: Dictionary = Prove.tiro_abilita(dadi, inv.valore(nome_abilita), difficolta, bonus, penalita)
 	r["abilita"] = nome_abilita
 	r["chi"] = inv.nome
@@ -1149,7 +1154,7 @@ func impressioni(inv: Investigatore) -> Array:
 	var elenco: Array = []
 	for i in range(diario.size() - 1, -1, -1):
 		if str(diario[i].get("privato", "")) == inv.nome:
-			elenco.append({"indice": i, "testo": diario[i]["testo"], "raccontato": diario[i].get("raccontato", false)})
+			elenco.append({"indice": i, "testo": diario[i]["testo"], "raccontato": diario[i].get("raccontato", false), "smascherata": diario[i].get("smascherata", false)})
 	return elenco
 
 
@@ -1217,6 +1222,15 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 			inv.oggetti.append(e["oggetto"])
 			_scrivi("oggetto", e["oggetto"], {"chi": inv.nome})
 		if e.has("sanita"):
+			# La fonte dell'orrore: dichiarata, o le creature dello scontro che
+			# segue nello stesso elenco di effetti.
+			var fonte: String = str(e.get("fonte", ""))
+			if fonte.is_empty():
+				for altro in effetti:
+					if typeof(altro) == TYPE_DICTIONARY and altro.has("scontro"):
+						var tipi: Array = avventura.get("scontri", {}).get(str(altro["scontro"]), {}).get("creature", []).map(func(c): return str(c.get("tipo", "")))
+						tipi.sort()
+						fonte = "scontro:" + ",".join(tipi)
 			for bersaglio in _bersagli(e.get("chi", "presenti"), inv):
 				var formula: String = e["sanita"]
 				# Perdita diversa per un investigatore specifico (per professione).
@@ -1224,7 +1238,20 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 				if speciali.has(bersaglio.professione):
 					formula = speciali[bersaglio.professione]
 				var gia_pazzo: bool = bersaglio.pazzo()
-				var s: Dictionary = Sanita.tiro(dadi, bersaglio, formula, ambientazione)
+				# Abituarsi all'orrore: per la stessa fonte, in un giorno, non si
+				# perde piu' del massimo che quella vista puo' togliere.
+				var tetto: int = -1
+				if not fonte.is_empty():
+					var gia: int = int(abituati.get(bersaglio.nome, {}).get(fonte, 0))
+					var parti: PackedStringArray = formula.split("/")
+					tetto = maxi(Dadi.massimo(parti[parti.size() - 1]) - gia, 0)
+				var s: Dictionary = Sanita.tiro(dadi, bersaglio, formula, ambientazione, tetto)
+				if not fonte.is_empty():
+					var conto: Dictionary = abituati.get(bersaglio.nome, {})
+					conto[fonte] = int(conto.get(fonte, 0)) + int(s["perdita"])
+					abituati[bersaglio.nome] = conto
+					if tetto == 0:
+						_scrivi("narrazione", "%s l'ha già visto: non lo scuote più come la prima volta." % bersaglio.nome, {"chi": bersaglio.nome})
 				_scrivi("sanita", "Tiro Sanità di %s: %d su %d, perde %d" % [bersaglio.nome, s["tiro"], s["san_prima"], s["perdita"]], {"chi": bersaglio.nome, "esito": s})
 				_dopo_sanita(bersaglio, s, gia_pazzo, bool(e.get("miti", false)))
 		if e.has("danno"):
@@ -1623,7 +1650,7 @@ func in_dizionario() -> Dictionary:
 		"documenti": documenti, "inseguimento_richiesto": inseguimento_richiesto,
 		"sviluppo": sviluppo, "incontrati": incontrati,
 		"indagine_libera": indagine_libera, "scoperte": scoperte, "suggerite": suggerite,
-		"spunte_nascoste": spunte_nascoste, "in_mano": in_mano, "sveglia": sveglia, "dialogo": dialogo, "scena": scena,
+		"spunte_nascoste": spunte_nascoste, "in_mano": in_mano, "sveglia": sveglia, "dialogo": dialogo, "scena": scena, "abituati": abituati,
 	}
 
 
@@ -1656,6 +1683,7 @@ static func da_dizionario(d: Dictionary, dati_avventura: Dictionary, amb: Ambien
 	p.in_mano = d.get("in_mano", {})
 	p.dialogo = d.get("dialogo", {})
 	p.scena = d.get("scena", {})
+	p.abituati = d.get("abituati", {})
 	for nome in d.get("sveglia", {}):
 		p.sveglia[nome] = int(d["sveglia"][nome])
 	p.scontro_richiesto = d.get("scontro_richiesto", "")
@@ -1760,11 +1788,70 @@ func scorri_episodi() -> void:
 
 ## Prova di realta': un tiro Sanita'. Fallisce: -1 SAN e, se e' pazzo, un
 ## altro episodio. Riesce: vede le cose per quello che sono.
+# --- Fobie, manie, allucinazioni ------------------------------------------------
+
+## Le fobie e manie di un investigatore che il testo scatena (nome, luogo,
+## azione), se la Psicoanalisi non le tiene a bada.
+func turbe_scatenate(inv: Investigatore, testo: String) -> Array:
+	if minuti < inv.calma_fino:
+		return []
+	var scatenanti: Dictionary = ambientazione.dati.get("scatenanti", {})
+	var t: String = testo.to_lower()
+	var trovate: Array = []
+	for voce in inv.fobie + inv.manie:
+		var nome: String = str(voce).get_slice(":", 0).strip_edges()
+		for parola in str(scatenanti.get(nome, "")).split("|", false):
+			if t.contains(parola):
+				trovate.append(str(voce))
+				break
+	return trovate
+
+
+func _testo_luogo(id_luogo: String) -> String:
+	var l: Dictionary = luogo(id_luogo)
+	return "%s %s %s" % [l.get("nome", ""), l.get("descrizione", ""), l.get("breve", "")]
+
+
+## Dadi penalita' della mente: un episodio in corso, oppure una fobia che il
+## luogo o l'azione scatenano. Una mania pesa sulle azioni che non la seguono.
+func penalita_mente(inv: Investigatore, azione: Dictionary = {}) -> int:
+	if inv.penalita_follia(minuti) > 0:
+		return 1
+	var qui: String = _testo_luogo(luogo_di(inv))
+	var fare: String = str(azione.get("etichetta", ""))
+	for voce in turbe_scatenate(inv, qui + " " + fare):
+		if inv.fobie.has(voce):
+			return 1
+		# Una mania: chi la asseconda non e' distratto, gli altri si'.
+		if turbe_scatenate(inv, fare).is_empty() and not fare.is_empty():
+			return 1
+	return 0
+
+
+## Arrivando in un luogo: fobie e manie che si risvegliano, e per chi e'
+## pazzo, a volte, qualcosa che non c'e'. Lo sa solo lui.
+func _mente_all_arrivo(inv: Investigatore, id_luogo: String) -> void:
+	for voce in turbe_scatenate(inv, _testo_luogo(id_luogo)):
+		var nome: String = str(voce).get_slice(":", 0)
+		if inv.fobie.has(voce):
+			_scrivi("narrazione", "La tua %s si risveglia: qui ogni gesto ti costa fatica (dado penalità finché resti)." % nome.to_lower(), {"privato": inv.nome})
+		else:
+			_scrivi("narrazione", "La tua %s ti chiama: finché resti qui, tutto ciò che non la asseconda ti riesce peggio." % nome.to_lower(), {"privato": inv.nome})
+	if inv.pazzo() and not inv.follia_permanente and dadi.d(3) == 1:
+		var visioni: Array = ambientazione.dati.get("allucinazioni", [])
+		if not visioni.is_empty():
+			_scrivi("narrazione", str(visioni[dadi.d(visioni.size()) - 1]), {"privato": inv.nome, "allucinazione": true})
+
+
 func _prova_realta(inv: Investigatore) -> void:
 	var t: Dictionary = dadi.d100()
 	if t["valore"] <= inv.san:
 		_scrivi("tiro", "Prova di realtà di %s: %d su %d, riuscita" % [inv.nome, t["valore"], inv.san], {"chi": inv.nome})
 		_scrivi("narrazione", "%s si costringe a guardare meglio: ciò che è reale resta, il resto svanisce." % inv.nome)
+		for i in diario.size():
+			if str(diario[i].get("privato", "")) == inv.nome and diario[i].get("allucinazione", false) and not diario[i].get("smascherata", false):
+				diario[i]["smascherata"] = true
+				_scrivi("narrazione", "Non era reale: %s" % str(diario[i]["testo"]), {"privato": inv.nome})
 	else:
 		inv.san = maxi(inv.san - 1, 0)
 		_scrivi("tiro", "Prova di realtà di %s: %d su %d, fallita: perde 1 Sanità" % [inv.nome, t["valore"], inv.san + 1], {"chi": inv.nome})

@@ -205,14 +205,10 @@ func pazzo() -> bool:
 	return follia_temporanea or follia_indefinita or follia_permanente
 
 
-## Dado penalita' per la follia: durante un episodio, o quando e' pazzo e ha
-## fobie o manie che la Psicoanalisi non sta tenendo a bada.
-func penalita_follia(adesso: int) -> int:
-	if int(episodio.get("turni", 0)) > 0:
-		return 1
-	if pazzo() and not (fobie.is_empty() and manie.is_empty()) and adesso >= calma_fino:
-		return 1
-	return 0
+## Dado penalita' per la follia durante un episodio. Fobie e manie pesano
+## solo davanti a cio' che le scatena: vedi Partita.penalita_mente().
+func penalita_follia(_adesso: int) -> int:
+	return 1 if int(episodio.get("turni", 0)) > 0 else 0
 
 
 func nuovo_round() -> void:

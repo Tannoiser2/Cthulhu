@@ -47,6 +47,7 @@ func _init() -> void:
 	_prove_scena_privata()
 	_prove_sonno()
 	_prove_scene()
+	_prove_mente()
 	uguale(BibliotecaVista.testo_aggiornamento({"modificato": "2026-12-04 12:03"}), "Aggiornato il 4 dicembre 2026 alle 12:03", "data di aggiornamento del modulo")
 	uguale(BibliotecaVista.testo_aggiornamento({"modificato": "2026-03-01"}), "Aggiornato il 1 marzo 2026", "data senza ora")
 	uguale(BibliotecaVista.testo_aggiornamento({}), "", "modulo senza data")
@@ -817,13 +818,14 @@ func _prove_follia_e_cure() -> void:
 	var r: Dictionary = p.episodio(bruno)
 	uguale(r["reale"], false, "da solo l'episodio e' un riassunto")
 	uguale(p.tempo_di(bruno) - prima >= 60, true, "e passano delle ore")
-	# Fobia: penalita' quando e' pazzo.
+	# Fobia: pesa solo davanti a cio' che la scatena.
 	bruno.fobie = ["Nictofobia: paura del buio"]
 	bruno.follia_temporanea = true
 	bruno.episodio = {}
-	uguale(bruno.penalita_follia(p.minuti), 1, "pazzo con una fobia: dado penalita'")
+	uguale(p.penalita_mente(bruno, {"etichetta": "Leggi il giornale"}), 1 if not p.turbe_scatenate(bruno, p._testo_luogo(p.luogo_di(bruno))).is_empty() else 0, "senza buio niente penalita'")
+	uguale(p.penalita_mente(bruno, {"etichetta": "Scendi nel buio della cantina"}), 1, "il buio scatena la nictofobia: dado penalita'")
 	bruno.calma_fino = p.minuti + 60
-	uguale(bruno.penalita_follia(p.minuti), 0, "la Psicoanalisi la tiene a bada")
+	uguale(p.penalita_mente(bruno, {"etichetta": "Scendi nel buio della cantina"}), 0, "la Psicoanalisi la tiene a bada")
 	# Cure.
 	p.posizioni["Bruno"] = p.luogo_di(ada)
 	# Le ore passate hanno fatto scattare lo scontro dell'avventura di prova.
@@ -1537,6 +1539,35 @@ func _prove_scene() -> void:
 	uguale(p.scena_per(a), {}, "lasciato il luogo la scena sparisce e non torna")
 	p.applica([{"scena": "mare"}], a)
 	uguale(p.scena_per(a).get("titolo", ""), "Il mare", "un effetto puo' mostrare una scena")
+
+
+func _prove_mente() -> void:
+	var av: Dictionary = {"id": "mente", "titolo": "Mente", "inizio": {"luogo": "sala", "ora": "10:00"},
+		"luoghi": {"sala": {"nome": "Sala", "descrizione": "Una sala luminosa.", "uscite": [{"verso": "cantina", "minuti": 1}]},
+			"cantina": {"nome": "Cantina", "descrizione": "Una cantina umida piena di ragnatele.", "uscite": [{"verso": "sala", "minuti": 1}]}},
+		"scontri": {"s": {"creature": [{"tipo": "ghoul"}]}}, "creature": {"ghoul": {"nome": "Ghoul"}}}
+	var a: Investigatore = _inv({"nome": "Ada", "car": {"POT": 99}})
+	a.san = 99
+	var p: Partita = Partita.nuova(av, _amb, [a], Dadi.new(5))
+	a.fobie = ["Aracnofobia: paura dei ragni"]
+	uguale(p.penalita_mente(a), 0, "nella sala nessun ragno")
+	p.muovi(a, "cantina")
+	uguale(p.penalita_mente(a), 1, "in cantina l'aracnofobia pesa")
+	uguale(p.impressioni(a).any(func(x): return str(x["testo"]).contains("aracnofobia")), true, "lo sa solo lui")
+	# Abituarsi: la stessa fonte non toglie piu' del massimo nello stesso giorno.
+	for i in 4:
+		p.applica([{"sanita": "1D6/1D6", "chi": "attivo"}, {"scontro": "s"}], a)
+		p.scontro_richiesto = ""
+	uguale(int(p.abituati["Ada"].values()[0]) <= 6, true, "non oltre 6 punti per lo stesso orrore")
+	# Allucinazioni: chi e' pazzo a volte vede cose; la prova di realta' le smaschera.
+	a.follia_temporanea = true
+	for i in 12:
+		p.muovi(a, "sala" if p.luogo_di(a) == "cantina" else "cantina")
+	var false_viste: Array = p.diario.filter(func(v): return v.get("allucinazione", false))
+	uguale(false_viste.is_empty(), false, "qualcosa che non c'e'")
+	a.san = 99
+	p._prova_realta(a)
+	uguale(p.impressioni(a).any(func(x): return x["smascherata"]), true, "la prova di realta' riuscita le smaschera")
 
 
 func _prove_tempo_e_orari() -> void:

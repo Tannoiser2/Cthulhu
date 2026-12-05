@@ -1662,7 +1662,7 @@ func _aggiorna_azioni() -> void:
 					bonus += 1
 				# Quante probabilita' ha questo investigatore: la piu' alta si evidenzia.
 				# Stanchezza e follia tolgono dadi, come nel tiro vero.
-				bonus -= partita.stanchezza(inv) + inv.penalita_follia(partita.minuti)
+				bonus -= partita.stanchezza(inv) + partita.penalita_mente(inv, a)
 				probabilita = Prove.probabilita(inv.valore(abilita), partita._difficolta(difficolta), maxi(bonus, 0), maxi(-bonus, 0))
 				sotto += ", %d%%" % roundi(probabilita * 100.0)
 				if partita.tiro_nascosto(a, abilita):
@@ -2099,8 +2099,9 @@ func _aggiorna_scheda() -> void:
 		stati.append("Avvelenato")
 	if int(inv.episodio.get("turni", 0)) > 0:
 		stati.append("Episodio: %s" % str(inv.episodio.get("nome", "")).to_lower())
-	if inv.penalita_follia(partita.minuti) > 0 and int(inv.episodio.get("turni", 0)) == 0:
-		stati.append("dado penalità per fobie e manie")
+	if int(inv.episodio.get("turni", 0)) == 0:
+		for voce in partita.turbe_scatenate(inv, partita._testo_luogo(partita.luogo_di(inv))):
+			stati.append(str(voce).get_slice(":", 0) + " (qui ti pesa)")
 	if not stati.is_empty():
 		_scheda.add_child(Stile.a_capo(Stile.etichetta(", ".join(stati), 14, Stile.ACCENTO, 240)))
 	_scheda.add_child(Stile.intestazione("ABILITÀ MIGLIORI", 13, Stile.TENUE, 200))

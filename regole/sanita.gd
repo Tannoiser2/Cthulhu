@@ -5,7 +5,7 @@ extends RefCounted
 
 ## Tiro Sanita'. "perdita" e' nella forma "1/1D4+1": prima della sbarra la
 ## perdita se il tiro riesce, dopo la sbarra se fallisce.
-static func tiro(dadi: Dadi, inv: Investigatore, perdita: String, ambientazione: Ambientazione = null) -> Dictionary:
+static func tiro(dadi: Dadi, inv: Investigatore, perdita: String, ambientazione: Ambientazione = null, tetto: int = -1) -> Dictionary:
 	var parti: PackedStringArray = perdita.split("/")
 	var se_riesce: String = parti[0]
 	var se_fallisce: String = parti[1] if parti.size() > 1 else parti[0]
@@ -26,6 +26,8 @@ static func tiro(dadi: Dadi, inv: Investigatore, perdita: String, ambientazione:
 		persi = Dadi.massimo(se_fallisce)
 	else:
 		persi = dadi.tira(se_fallisce)["totale"]
+	if tetto >= 0:
+		persi = mini(persi, tetto)
 	persi = clampi(persi, 0, inv.san)
 	inv.san -= persi
 	inv.san_persa_giorno += persi
