@@ -20,6 +20,7 @@ var _passo: int = 0
 var _pagina: int = 0
 ## Il testo per cercare fra le professioni (sono oltre cento).
 var _filtro: String = ""
+var _campi_tirabili: Dictionary = {}
 var _scelta: String = ""
 var _stato: Label
 var _corpo: VBoxContainer
@@ -518,6 +519,7 @@ func _interessi() -> void:
 # --- Passo 5: trascorsi --------------------------------------------------------
 
 func _trascorsi() -> void:
+	_campi_tirabili = {}
 	var riga := HBoxContainer.new()
 	riga.add_theme_constant_override("separation", 10)
 	_corpo.add_child(riga)
@@ -579,11 +581,32 @@ func _trascorsi() -> void:
 		col.add_child(Stile.etichetta(voce[1].to_upper(), 11, Stile.TENUE, 200))
 		var campo := LineEdit.new()
 		campo.text = str(c.trascorsi.get(voce[0], ""))
-		campo.custom_minimum_size = Vector2(260, 40)
+		campo.custom_minimum_size = Vector2(200, 40)
+		campo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var chiave: String = voce[0]
 		campo.text_changed.connect(func(t): c.trascorsi[chiave] = t)
-		col.add_child(campo)
+		var riga_campo := HBoxContainer.new()
+		riga_campo.add_theme_constant_override("separation", 6)
+		riga_campo.add_child(campo)
+		# Le voci con una tabella nel manuale si possono tirare (1D10).
+		if not c.tira_trascorso(chiave).is_empty():
+			var tira: Button = Stile.bottone("Tira", "piatto", Vector2(64, 40))
+			tira.pressed.connect(func():
+				campo.text = c.tira_trascorso(chiave)
+				c.trascorsi[chiave] = campo.text)
+			riga_campo.add_child(tira)
+			_campi_tirabili[chiave] = campo
+		col.add_child(riga_campo)
 		griglia.add_child(col)
+	var tutti: Button = Stile.bottone("Tira a caso i trascorsi ancora vuoti", "normale", Vector2(340, 44))
+	tutti.pressed.connect(func():
+		for k in _campi_tirabili:
+			var cc: LineEdit = _campi_tirabili[k]
+			if cc.text.strip_edges().is_empty():
+				cc.text = c.tira_trascorso(k)
+				c.trascorsi[k] = cc.text)
+	_corpo.add_child(tutti)
+	_corpo.add_child(Stile.a_capo(Stile.etichetta("Il tiro dà uno spunto dalle tabelle del manuale: correggilo e rendilo personale, per esempio dando un nome alle persone e ai luoghi.", 13, Stile.TENUE, 300)))
 	var ogg := VBoxContainer.new()
 	_corpo.add_child(ogg)
 	ogg.add_child(Stile.etichetta("EQUIPAGGIAMENTO (separato da virgole)", 11, Stile.TENUE, 200))

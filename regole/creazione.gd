@@ -532,3 +532,26 @@ func scheda() -> Dictionary:
 		"movimento": d["movimento"], "bonus_danno": d["bonus_danno"], "struttura": d["struttura"],
 		"oggetti": oggetti.duplicate(), "trascorsi": trascorsi.duplicate(), "denaro": denaro(),
 		"pedina": pedina, "creato": true}
+
+
+## Un trascorso a caso dalle tabelle del manuale (1D10 per voce); il
+## giocatore poi lo rende suo. "" per i campi senza tabella.
+func tira_trascorso(chiave: String) -> String:
+	var t: Dictionary = amb.dati.get("trascorsi_tabelle", {})
+	var pesca := func(lista: Array) -> String: return "" if lista.is_empty() else str(lista[dadi.d(lista.size()) - 1])
+	match chiave:
+		"descrizione":
+			var agg: Array = t.get("descrizione", [])
+			if agg.size() < 2:
+				return ""
+			var a: String = pesca.call(agg)
+			var b: String = pesca.call(agg)
+			while b == a:
+				b = pesca.call(agg)
+			return "%s, %s" % [a, b.to_lower()]
+		"persone":
+			var chi: String = pesca.call(t.get("persone_chi", []))
+			return "" if chi.is_empty() else "%s. %s" % [chi, pesca.call(t.get("persone_perche", []))]
+		_:
+			return pesca.call(t.get(chiave, []))
+
