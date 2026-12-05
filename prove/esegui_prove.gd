@@ -49,6 +49,7 @@ func _init() -> void:
 	_prove_scene()
 	_prove_mente()
 	_prove_scontro_extra()
+	_prove_inseguimento_auto()
 	uguale(BibliotecaVista.testo_aggiornamento({"modificato": "2026-12-04 12:03"}), "Aggiornato il 4 dicembre 2026 alle 12:03", "data di aggiornamento del modulo")
 	uguale(BibliotecaVista.testo_aggiornamento({"modificato": "2026-03-01"}), "Aggiornato il 1 marzo 2026", "data senza ora")
 	uguale(BibliotecaVista.testo_aggiornamento({}), "", "modulo senza data")
@@ -1588,6 +1589,29 @@ func _prove_scontro_extra() -> void:
 	var prima: int = s.colpi_rimasti(a, op.filter(func(o): return o.get("azione", "") == "raffica")[0]["arma"])
 	s.scegli(op.filter(func(o): return o.get("azione", "") == "raffica")[0])
 	uguale(prima - s.colpi_rimasti(a, "Mitra Thompson") >= 3 or s.finito, true, "la raffica consuma almeno tre colpi")
+
+
+func _prove_inseguimento_auto() -> void:
+	var av: Dictionary = {"id": "auto", "titolo": "Auto", "inizio": {"luogo": "strada", "ora": "22:00"},
+		"luoghi": {"strada": {"nome": "Strada", "uscite": []}},
+		"creature": {"gangster": {"nome": "Gangster", "car": {"FOR": 50, "COS": 50, "TAG": 50, "DES": 50, "POT": 50}, "pf": 12, "abilita": {"Guidare Auto": 50}}},
+		"inseguimenti": {"fuga": {"fuga": true, "veicolo": {"nome": "Ford T", "mov": 13, "struttura": 4}, "lunghezza": 6,
+			"inseguitori": [{"tipo": "gangster", "numero": 1, "veicolo": {"nome": "Packard", "mov": 14, "struttura": 5}}]}}}
+	var a: Investigatore = _inv({"nome": "Ada", "abilita": {"Guidare Auto": 70}})
+	var b: Investigatore = _inv({"nome": "Bea", "abilita": {"Armi da Fuoco (Pistola)": 60}})
+	b.oggetti = ["Revolver .38"]
+	var p: Partita = Partita.nuova(av, _amb, [a, b], Dadi.new(3))
+	var s: Inseguimento = Inseguimento.avvia(p, "fuga")
+	var noi: Array = s.partecipanti.filter(func(v): return not v["creatura"])
+	uguale([noi.size(), noi[0]["chi"].nome, noi[0]["veicolo"]["nome"]], [1, "Ada", "Ford T"], "in macchina guida chi e' piu' bravo, gli altri sono a bordo")
+	uguale(s._voce("Bea") == noi[0], true, "Bea e' passeggera")
+	var giri: int = 0
+	while not s.finito and giri < 40:
+		var op: Array = s.opzioni()
+		var spara: Array = op.filter(func(o): return o.get("azione", "") == "spara")
+		s.scegli(spara[0] if not spara.is_empty() else (op[0] if not op.is_empty() else {"azione": "corri"}))
+		giri += 1
+	uguale(s.finito, true, "l'inseguimento in auto finisce")
 
 
 func _prove_tempo_e_orari() -> void:

@@ -2820,6 +2820,8 @@ func _voci_inseguimento() -> Array:
 	var inv: Investigatore = _inv()
 	var v: Dictionary = inseguimento._voce(inv.nome)
 	_guida.text = "Inseguimento, round %d: %s ha %d %s di movimento." % [inseguimento.numero_round, inv.nome, int(v.get("azioni", 1)), "azione" if int(v.get("azioni", 1)) == 1 else "azioni"]
+	if v.has("veicolo"):
+		_guida.text += " %s: struttura %d su %d." % [v["veicolo"].get("nome", "Automobile"), maxi(int(v["veicolo"].get("struttura", 0)), 0), int(v["veicolo"].get("struttura_max", 0))]
 	for o in inseguimento.opzioni():
 		var scelta: Dictionary = o
 		match o["azione"]:
@@ -2829,6 +2831,8 @@ func _voci_inseguimento() -> Array:
 				voci.append({"titolo": "Avanza con prudenza", "sotto": "Un'azione in più per un dado bonus sul pericolo", "tipo": "normale", "fai": func(): _corri(scelta)})
 			"affronta":
 				voci.append({"titolo": "Fermati e affrontali", "sotto": "Finisce la fuga, comincia lo scontro", "tipo": "normale", "fai": func(): _corri(scelta)})
+			"spara":
+				voci.append({"titolo": "%s spara a %s" % [o["chi"], o["bersaglio"]], "sotto": "Dal finestrino, con un dado penalità; poi si guida", "tipo": "normale", "fai": func(): _corri(scelta)})
 	return voci
 
 

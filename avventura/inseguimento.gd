@@ -20,6 +20,17 @@ const PERICOLI := [
 	{"testo": "Un carretto che sbuca da un vicolo", "abilita": ["Schivare"], "danno": "1D4"},
 ]
 
+## Pericoli della strada per gli inseguimenti in automobile: li supera chi
+## guida (Guidare Auto); chi fallisce danneggia la macchina e perde terreno.
+const PERICOLI_AUTO := [
+	{"testo": "Un carro che attraversa all'improvviso", "abilita": ["Guidare Auto"], "danno_veicolo": "1"},
+	{"testo": "Una curva stretta sul selciato bagnato", "abilita": ["Guidare Auto"], "danno_veicolo": "1"},
+	{"testo": "Pedoni che invadono la strada", "abilita": ["Guidare Auto"], "danno_veicolo": "1"},
+	{"testo": "Un tram che sbarra l'incrocio", "abilita": ["Guidare Auto"], "danno_veicolo": "1D2"},
+	{"testo": "Un vicolo stretto fra due muri", "abilita": ["Guidare Auto"], "danno_veicolo": "1D2"},
+	{"testo": "Lavori in corso e buche", "abilita": ["Guidare Auto"], "danno_veicolo": "1"},
+]
+
 var partita: Partita
 var id: String = ""
 var definizione: Dictionary = {}
@@ -43,8 +54,15 @@ static func avvia(p: Partita, id_inseguimento: String) -> Inseguimento:
 	s.definizione = p.avventura.get("inseguimenti", {}).get(id_inseguimento, {})
 	s.fuga = s.definizione.get("fuga", true)
 	s.lunghezza = int(s.definizione.get("lunghezza", 8))
-	for inv in p.gruppo:
-		if inv.puo_agire():
+	# In automobile il gruppo viaggia insieme: guida chi e' piu' bravo, gli
+	# altri sono passeggeri (e possono sparare dal finestrino).
+	var auto: Dictionary = s.definizione.get("veicolo", {})
+	var a_bordo: Array = p.gruppo.filter(func(i): return i.puo_agire())
+	if not auto.is_empty() and not a_bordo.is_empty():
+		a_bordo.sort_custom(func(x, y): return x.valore("Guidare Auto") > y.valore("Guidare Auto"))
+		s.partecipanti.append({"chi": a_bordo[0], "creatura": false, "veicolo": auto.duplicate(), "passeggeri": a_bordo.slice(1)})
+	else:
+		for inv in a_bordo:
 			s.partecipanti.append({"chi": inv, "creatura": false})
 	for schiera in s.definizione.get("inseguitori", s.definizione.get("fuggitivi", [])):
 		var tipo: Dictionary = p.avventura.get("creature", {}).get(str(schiera.get("tipo", "")), {})
@@ -52,7 +70,10 @@ static func avvia(p: Partita, id_inseguimento: String) -> Inseguimento:
 		for i in range(quante):
 			var dati: Dictionary = tipo.duplicate(true)
 			dati["nome"] = str(tipo.get("nome", "Inseguitore")) if quante == 1 else "%s %d" % [tipo.get("nome", "Inseguitore"), i + 1]
-			s.partecipanti.append({"chi": Investigatore.crea(dati, p.ambientazione), "creatura": true})
+			var voce: Dictionary = {"chi": Investigatore.crea(dati, p.ambientazione), "creatura": true}
+			if schiera.has("veicolo"):
+				voce["veicolo"] = Dictionary(schiera["veicolo"]).duplicate()
+			s.partecipanti.append(voce)
 	s._tiro_velocita()
 	if not s.finito:
 		s._disponi()
@@ -74,12 +95,18 @@ func _tiro_velocita() -> void:
 	var righe: Array = []
 	for v in partecipanti:
 		var c: Investigatore = v["chi"]
-		var r: Dictionary = Prove.tiro_abilita(partita.dadi, c.car("COS"))
-		var mov: int = c.movimento + (1 if r["riuscito"] and r["livello"] >= Prove.ESTREMO else 0) - (0 if r["riuscito"] else 1)
+		# A piedi conta la COS; al volante, Guidare Auto e il MOV della macchina.
+		var veicolo: Dictionary = v.get("veicolo", {})
+		var r: Dictionary = Prove.tiro_abilita(partita.dadi, c.car("COS") if veicolo.is_empty() else maxi(c.valore("Guidare Auto"), 20))
+		var base: int = c.movimento if veicolo.is_empty() else int(veicolo.get("mov", 13))
+		var mov: int = base + (1 if r["riuscito"] and r["livello"] >= Prove.ESTREMO else 0) - (0 if r["riuscito"] else 1)
+		if not veicolo.is_empty():
+			veicolo["struttura_max"] = int(veicolo.get("struttura", 4))
+			veicolo["struttura"] = int(veicolo.get("struttura", 4))
 		v["mov"] = maxi(mov, 1)
 		v["pos"] = 0
 		v["fuori"] = false
-		righe.append("%s MOV %d" % [c.nome, v["mov"]])
+		righe.append("%s MOV %d" % [c.nome if veicolo.is_empty() else "%s (%s alla guida)" % [veicolo.get("nome", "l'automobile"), c.nome], v["mov"]])
 	_nota("Tiro Velocità: " + ", ".join(righe))
 	var lepri: Array = partecipanti.filter(func(v): return scappano(v))
 	var cani: Array = partecipanti.filter(func(v): return not scappano(v))
@@ -112,7 +139,7 @@ func _disponi() -> void:
 	for v in lepri:
 		v["pos"] = vicino + 2 + (v["mov"] - lepre_lenta)
 	var fine: int = vicino + 2 + lunghezza
-	var propri: Array = definizione.get("pericoli", [])
+	var propri: Array = definizione.get("pericoli", PERICOLI_AUTO if definizione.has("veicolo") else [])
 	luoghi = []
 	for i in range(fine + 1):
 		var t: int = partita.dadi.d(100)
@@ -173,7 +200,77 @@ func opzioni() -> Array:
 		elenco.append({"azione": "prudenza"})
 	if fuga and definizione.has("raggiunti"):
 		elenco.append({"azione": "affronta"})
+	# Dalla macchina: un passeggero (o chi guida, se e' solo) spara a chi e'
+	# vicino, poi si guida lo stesso.
+	if v.has("veicolo"):
+		var tiratore: Dictionary = _tiratore(v)
+		var bersaglio: Dictionary = _avversario_vicino(v)
+		if not tiratore.is_empty() and not bersaglio.is_empty():
+			elenco.append({"azione": "spara", "chi": tiratore["chi"].nome, "arma": tiratore["arma"], "bersaglio": bersaglio["chi"].nome})
 	return elenco
+
+
+## Chi a bordo puo' sparare: un passeggero armato, se no chi guida.
+func _tiratore(v: Dictionary) -> Dictionary:
+	for chi in v.get("passeggeri", []) + [v["chi"]]:
+		for o in chi.oggetti:
+			var arma: Dictionary = partita.arma_di(str(o))
+			if not arma.is_empty() and not arma.get("mischia", true):
+				return {"chi": chi, "arma": str(o)}
+	return {}
+
+
+## L'avversario piu' vicino entro due luoghi.
+func _avversario_vicino(v: Dictionary) -> Dictionary:
+	var migliore: Dictionary = {}
+	for w in partecipanti:
+		if w["creatura"] == v["creatura"] or w["fuori"]:
+			continue
+		var distanza: int = absi(w["pos"] - v["pos"])
+		if distanza <= 2 and (migliore.is_empty() or distanza < absi(migliore["pos"] - v["pos"])):
+			migliore = w
+	return migliore
+
+
+## Un colpo alla macchina (pericolo o proiettili): sotto zero e' fuori strada,
+## e chi e' a bordo si fa male.
+func _urto(v: Dictionary, formula: String, testo: String, r: Dictionary = {}) -> void:
+	var veicolo: Dictionary = v["veicolo"]
+	var punti: int = maxi(partita.dadi.tira(formula)["totale"], 1)
+	veicolo["struttura"] = int(veicolo["struttura"]) - punti
+	_nota("%s: perde %d di struttura (resta %d)." % [testo, punti, maxi(int(veicolo["struttura"]), 0)], r)
+	if int(veicolo["struttura"]) > 0:
+		return
+	v["fuori"] = true
+	_nota("%s finisce fuori strada e si ferma in un groviglio di lamiere." % veicolo.get("nome", "La macchina"))
+	for chi in [v["chi"]] + v.get("passeggeri", []):
+		var danno: int = partita.dadi.tira(str(definizione.get("danno_incidente", "1D6")))["totale"]
+		Combattimento.applica_danno(partita.dadi, chi, danno)
+		_nota("%s: %d danni nell'incidente." % [chi.nome, danno])
+
+
+func _spara_dal_finestrino(v: Dictionary, o: Dictionary) -> void:
+	var tiratore: Investigatore = null
+	for chi in [v["chi"]] + v.get("passeggeri", []):
+		if chi.nome == str(o.get("chi", "")):
+			tiratore = chi
+	var bersaglio: Dictionary = _voce(str(o.get("bersaglio", "")))
+	if tiratore == null or bersaglio.is_empty():
+		return
+	var arma: Dictionary = partita.arma_di(str(o["arma"]))
+	# Da una macchina in corsa si spara con un dado penalita'.
+	var r: Dictionary = Prove.tiro_abilita(partita.dadi, tiratore.valore(str(arma.get("abilita", "Armi da Fuoco (Pistola)"))), Prove.NORMALE, 0, 1)
+	if not r["riuscito"]:
+		_nota("%s spara dal finestrino contro %s, ma manca." % [tiratore.nome, bersaglio["chi"].nome], r)
+		return
+	if bersaglio.has("veicolo"):
+		_urto(bersaglio, "2" if r["livello"] >= Prove.ESTREMO else "1", "%s colpisce %s" % [tiratore.nome, bersaglio["veicolo"].get("nome", "la loro macchina")], r)
+	else:
+		var d: int = Combattimento.danno(partita.dadi, str(arma.get("danno", "1D10")), "0", r["livello"] >= Prove.ESTREMO, true)
+		Combattimento.applica_danno(partita.dadi, bersaglio["chi"], d)
+		_nota("%s colpisce %s: %d danni." % [tiratore.nome, bersaglio["chi"].nome, d], r)
+		if not bersaglio["chi"].puo_agire():
+			bersaglio["fuori"] = true
 
 
 func scegli(o: Dictionary) -> void:
@@ -188,6 +285,10 @@ func scegli(o: Dictionary) -> void:
 			return
 		"prudenza":
 			_muovi(v, true)
+		"spara":
+			_spara_dal_finestrino(v, o)
+			if not v["fuori"]:
+				_muovi(v, false)
 		_:
 			_muovi(v, false)
 	avanza()
@@ -197,6 +298,10 @@ func _voce(nome: String) -> Dictionary:
 	for v in partecipanti:
 		if v["chi"].nome == nome:
 			return v
+	for v in partecipanti:
+		for passeggero in v.get("passeggeri", []):
+			if passeggero.nome == nome:
+				return v
 	return {}
 
 
@@ -225,6 +330,12 @@ func _muovi(v: Dictionary, prudente: bool) -> void:
 			var valore: int = c.valore(abilita) if not v["creatura"] else maxi(c.valore(abilita), c.car("DES") / 2)
 			var livelli := {"normale": Prove.NORMALE, "arduo": Prove.ARDUO, "estremo": Prove.ESTREMO}
 			var r: Dictionary = Prove.tiro_abilita(partita.dadi, valore, livelli.get(str(pericolo.get("difficolta", "normale")), Prove.NORMALE), bonus)
+			if not r["riuscito"] and v.has("veicolo"):
+				_urto(v, str(pericolo.get("danno_veicolo", "1")), "%s: %s (%s %d su %d)" % [v["veicolo"].get("nome", "L'automobile"), str(pericolo["testo"]).to_lower(), abilita, r["tiro"], r["soglia"]], r)
+				if v["fuori"]:
+					return
+				v["azioni"] = maxi(v["azioni"] - partita.dadi.d(2), 0)
+				continue
 			if not r["riuscito"]:
 				var danno: int = partita.dadi.tira(str(pericolo.get("danno", "1D3")))["totale"]
 				Combattimento.applica_danno(partita.dadi, c, danno)
