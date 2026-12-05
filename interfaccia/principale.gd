@@ -3987,21 +3987,37 @@ func _zittisci() -> void:
 func _leggi_ad_alta_voce() -> void:
 	if not _voce or _telefono or _testo == null or DisplayServer.get_name() == "headless":
 		return
-	var testo: String = _testo.get_parsed_text().strip_edges()
+	var testo: String = _testo_narrato(_testo.text)
 	if testo.is_empty() or testo == _ultimo_letto:
 		return
 	_ultimo_letto = testo
 	_zittisci()
 	if _voce_tipo == "gemini" and not _chiave_gemini().is_empty():
 		_voce_ia.chiave = _chiave_gemini()
-		var suono: AudioStreamWAV = await _voce_ia.parla(testo)
-		# Nel frattempo la pagina puo' essere cambiata: si legge solo l'ultima.
-		if _ultimo_letto != testo or not _voce:
-			return
-		if suono != null:
+		# A pezzi: il primo e' corto, cosi' la voce parte subito; mentre uno
+		# suona, il successivo si sta gia' preparando.
+		var pezzi: PackedStringArray = VoceIA.pezzi(testo)
+		for i in pezzi.size():
+			if i + 1 < pezzi.size():
+				_voce_ia.prepara(pezzi[i + 1])
+			var suono: AudioStreamWAV = await _voce_ia.parla(pezzi[i])
+			# Nel frattempo la pagina puo' essere cambiata: si legge solo l'ultima.
+			if _ultimo_letto != testo or not _voce:
+				return
+			if suono == null:
+				# Gemini non risponde: il resto lo legge la voce del dispositivo.
+				_parla_dispositivo(" ".join(pezzi.slice(i)))
+				return
 			_lettore.stream = suono
 			_lettore.play()
-			return
+			await _lettore.finished
+			if _ultimo_letto != testo or not _voce:
+				return
+		return
+	_parla_dispositivo(testo)
+
+
+func _parla_dispositivo(testo: String) -> void:
 	var voci: PackedStringArray = _voci_italiane()
 	var voce: String = voci[0] if not voci.is_empty() else ""
 	if voce.is_empty():
@@ -4011,6 +4027,21 @@ func _leggi_ad_alta_voce() -> void:
 		voce = tutte[0].get("id", "")
 	DisplayServer.tts_stop()
 	DisplayServer.tts_speak(testo, voce, 100, 1.0, 0.95)
+
+
+## Solo il racconto: niente tiri, danni, spostamenti, azioni scelte, nuovi
+## personaggi, indizi e documenti trovati (le righe tecniche della pagina).
+static func _testo_narrato(pagina: String) -> String:
+	var tecniche := RegEx.create_from_string("\\[font_size=15\\].*?\\[/font_size\\]|\\[i\\]\\[color=#6e5b45\\].*?\\[/color\\]\\[/i\\]")
+	var marcatori := RegEx.create_from_string("\\[[^\\]]*\\]")
+	var righe: PackedStringArray = []
+	for riga in pagina.split("\n"):
+		if riga.contains("]TROVATO["):
+			break
+		var pulita: String = marcatori.sub(tecniche.sub(riga.replace("[lb]", "\u0001"), "", true), "", true).replace("\u0001", "[").strip_edges()
+		if not pulita.is_empty():
+			righe.append(pulita)
+	return "\n".join(righe)
 
 
 # --- Schermate di prova ---------------------------------------------------

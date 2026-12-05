@@ -11,7 +11,11 @@ const CACHE := "user://voce_cache"
 ## Il modello piu' economico prima; se non risponde si prova l'altro.
 const MODELLI := ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"]
 const VOCI := {"Charon": "Grave e pacata", "Algenib": "Roca", "Gacrux": "Matura", "Sulafat": "Calda", "Kore": "Femminile, ferma"}
-const ISTRUZIONI := "Leggi in italiano come il narratore di un racconto dell'orrore degli anni Venti: voce bassa, ritmo lento, pause sulle frasi inquietanti. Testo:\n\n"
+## I pezzi in cui si divide una pagina: il primo corto, gli altri piu' lunghi.
+const PRIMO := 160
+const PEZZO := 420
+
+signal pronto(percorso: String)
 
 var chiave: String = ""
 var voce: String = "Charon"
@@ -30,18 +34,79 @@ func pronta() -> bool:
 
 
 func _file(testo: String) -> String:
-	return "%s/%s_%s.pcm" % [CACHE, voce, testo.sha256_text().substr(0, 24)]
+	return "%s/%s_v2_%s.pcm" % [CACHE, voce, testo.sha256_text().substr(0, 24)]
+
+
+## Divide il testo in pezzi a fine frase: il primo corto perche' la voce
+## parta presto, gli altri piu' lunghi.
+static func pezzi(testo: String) -> PackedStringArray:
+	var frasi: PackedStringArray = []
+	var corrente: String = ""
+	for i in testo.length():
+		var c: String = testo[i]
+		corrente += c
+		if c in [".", "!", "?", "\n"] and (i + 1 >= testo.length() or testo[i + 1] in [" ", "\n", "'", "\""]):
+			if not corrente.strip_edges().is_empty():
+				frasi.append(corrente.strip_edges())
+			corrente = ""
+	if not corrente.strip_edges().is_empty():
+		frasi.append(corrente.strip_edges())
+	var fuori: PackedStringArray = []
+	var pezzo: String = ""
+	for f in frasi:
+		var limite: int = PRIMO if fuori.is_empty() else PEZZO
+		if not pezzo.is_empty() and pezzo.length() + f.length() + 1 > limite:
+			fuori.append(pezzo)
+			pezzo = ""
+		pezzo = f if pezzo.is_empty() else pezzo + " " + f
+	if not pezzo.is_empty():
+		fuori.append(pezzo)
+	return fuori
+
+
+var _in_corso: Dictionary = {}
+
+
+## Comincia a preparare un pezzo senza aspettarlo (mentre suona il precedente).
+func prepara(testo: String) -> void:
+	var percorso: String = _file(testo)
+	if FileAccess.file_exists(percorso) or _in_corso.has(percorso) or not pronta():
+		return
+	_genera(testo)
 
 
 ## Lo stream da suonare per questo testo, o null se Gemini non l'ha dato.
 func parla(testo: String) -> AudioStreamWAV:
 	var percorso: String = _file(testo)
+	while _in_corso.has(percorso):
+		await pronto
 	if FileAccess.file_exists(percorso):
 		return _stream(FileAccess.get_file_as_bytes(percorso))
 	if not pronta():
 		return null
+	var pcm: PackedByteArray = await _genera(testo)
+	return _stream(pcm) if not pcm.is_empty() else null
+
+
+## Chiede l'audio a Gemini e lo salva sul dispositivo. Solo il testo da
+## leggere: niente istruzioni, che la voce leggerebbe ad alta voce.
+func _genera(testo: String) -> PackedByteArray:
+	var percorso: String = _file(testo)
+	_in_corso[percorso] = true
+	var pcm: PackedByteArray = await _chiedi(testo)
+	if not pcm.is_empty():
+		var f := FileAccess.open(percorso, FileAccess.WRITE)
+		if f != null:
+			f.store_buffer(pcm)
+			f.close()
+	_in_corso.erase(percorso)
+	pronto.emit(percorso)
+	return pcm
+
+
+func _chiedi(testo: String) -> PackedByteArray:
 	var corpo := {
-		"contents": [{"parts": [{"text": ISTRUZIONI + testo}]}],
+		"contents": [{"parts": [{"text": testo}]}],
 		"generationConfig": {"responseModalities": ["AUDIO"],
 			"speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voce}}}},
 	}
@@ -53,25 +118,21 @@ func parla(testo: String) -> AudioStreamWAV:
 			var dati: String = _audio(r["dati"])
 			if dati.is_empty():
 				ultimo_errore = "Gemini non ha restituito l'audio."
-				return null
-			var pcm: PackedByteArray = Marshalls.base64_to_raw(dati)
-			var f := FileAccess.open(percorso, FileAccess.WRITE)
-			if f != null:
-				f.store_buffer(pcm)
+				return PackedByteArray()
 			ultimo_errore = ""
-			return _stream(pcm)
+			return Marshalls.base64_to_raw(dati)
 		if r["codice"] == 429:
 			ultimo_errore = "Il piano gratuito di Gemini per oggi è esaurito: legge la voce del dispositivo."
 			_pausa_fino = Time.get_ticks_msec() / 1000.0 + 600.0
-			return null
+			return PackedByteArray()
 		if r["codice"] in [401, 403]:
 			ultimo_errore = "La chiave Gemini non è valida per la voce."
 			_pausa_fino = Time.get_ticks_msec() / 1000.0 + 600.0
-			return null
+			return PackedByteArray()
 		# 404 o altro: si prova l'altro modello.
 	ultimo_errore = "La voce Gemini non risponde: legge la voce del dispositivo."
 	_pausa_fino = Time.get_ticks_msec() / 1000.0 + 120.0
-	return null
+	return PackedByteArray()
 
 
 static func _audio(dati: Variant) -> String:
