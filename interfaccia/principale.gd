@@ -239,7 +239,7 @@ func _leggi_json(percorso: String) -> Dictionary:
 
 func _pulisci() -> void:
 	for figlio in get_children():
-		if (figlio is ColorRect and figlio.get_index() == 0) or figlio is Rete or figlio == ia or figlio == _tastiera or figlio == _sorveglianza:
+		if (figlio is ColorRect and figlio.get_index() == 0) or figlio is Rete or figlio == ia or figlio == _tastiera or figlio == _sorveglianza or figlio == _voce_ia or figlio == _lettore:
 			continue
 		remove_child(figlio)
 		figlio.queue_free()
