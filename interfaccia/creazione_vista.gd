@@ -18,6 +18,8 @@ var c: Creazione
 var amb: Ambientazione
 var _passo: int = 0
 var _pagina: int = 0
+## Il testo per cercare fra le professioni (sono oltre cento).
+var _filtro: String = ""
 var _scelta: String = ""
 var _stato: Label
 var _corpo: VBoxContainer
@@ -291,8 +293,27 @@ func _casella(nome: String, valore: String) -> Control:
 # --- Passo 2: professione ----------------------------------------------------
 
 func _professione() -> void:
-	var nomi: Array = c.professioni().keys()
+	var cerca := LineEdit.new()
+	cerca.placeholder_text = "Cerca una professione (per esempio: medico, giornalista)"
+	cerca.text = _filtro
+	cerca.custom_minimum_size = Vector2(300, 44)
+	cerca.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cerca.clear_button_enabled = true
+	cerca.text_changed.connect(func(t):
+		_filtro = t
+		_pagina = 0
+		_ridisegna_corpo()
+		# Il campo si ricrea: torna a scrivere dove si era.
+		for figlio in _corpo.get_children():
+			if figlio is LineEdit:
+				figlio.grab_focus()
+				figlio.caret_column = figlio.text.length())
+	_corpo.add_child(cerca)
+	var nomi: Array = c.professioni().keys().filter(func(n): return _filtro.strip_edges().is_empty() or str(n).to_lower().contains(_filtro.strip_edges().to_lower()))
 	nomi.sort()
+	if nomi.is_empty():
+		_corpo.add_child(Stile.etichetta("Nessuna professione con questo nome.", 15, Stile.TENUE, 300))
+		return
 	var pagine: int = ceili(float(nomi.size()) / PROFESSIONI_PER_PAGINA)
 	_pagina = clampi(_pagina, 0, pagine - 1)
 	var griglia := GridContainer.new()
