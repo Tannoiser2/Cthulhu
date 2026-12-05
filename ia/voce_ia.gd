@@ -12,8 +12,11 @@ const CACHE := "user://voce_cache"
 const MODELLI := ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"]
 const VOCI := {"Charon": "Grave e pacata", "Algenib": "Roca", "Gacrux": "Matura", "Sulafat": "Calda", "Kore": "Femminile, ferma"}
 ## I pezzi in cui si divide una pagina: il primo corto, gli altri piu' lunghi.
-const PRIMO := 160
-const PEZZO := 420
+## Pochi pezzi per pagina: ogni pezzo e' una richiesta, e il piano gratuito
+## ne concede poche al minuto.
+const PRIMO := 220
+const PEZZO := 1200
+const CONSUMO := "user://voce_consumo.json"
 
 signal pronto(percorso: String)
 
@@ -23,10 +26,73 @@ var ultimo_errore: String = ""
 ## Fino a quando (in secondi di gioco) non riprovare dopo un errore.
 var _pausa_fino: float = 0.0
 var _modello: int = 0
+## Il limite raggiunto: "" (nessuno), "minuto" o "giorno".
+var limite: String = ""
+## Pezzi e caratteri letti oggi con Gemini (generati, non quelli gia' in memoria).
+var oggi: Dictionary = {"data": "", "pezzi": 0, "caratteri": 0}
 
 
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(CACHE)
+	if FileAccess.file_exists(CONSUMO):
+		var letto: Variant = JSON.parse_string(FileAccess.get_file_as_string(CONSUMO))
+		if typeof(letto) == TYPE_DICTIONARY:
+			oggi.merge(letto, true)
+
+
+func _conta(caratteri: int) -> void:
+	var data: String = Time.get_date_string_from_system()
+	if oggi.get("data", "") != data:
+		oggi = {"data": data, "pezzi": 0, "caratteri": 0}
+	oggi["pezzi"] = int(oggi["pezzi"]) + 1
+	oggi["caratteri"] = int(oggi["caratteri"]) + caratteri
+	var f := FileAccess.open(CONSUMO, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(oggi))
+
+
+## Una riga per il menu: come sta la voce Gemini e quanto ha letto oggi.
+func stato() -> String:
+	var adesso: float = Time.get_ticks_msec() / 1000.0
+	var riga: String
+	if adesso < _pausa_fino and limite == "giorno":
+		riga = "Limite giornaliero gratuito raggiunto: fino all'azzeramento (alle 9 del mattino, ora italiana) legge la voce del dispositivo."
+	elif adesso < _pausa_fino and limite == "minuto":
+		riga = "Troppe richieste in un minuto: fra %d secondi torna la voce di Gemini." % ceili(_pausa_fino - adesso)
+	elif adesso < _pausa_fino:
+		riga = ultimo_errore
+	else:
+		riga = "Voce di Gemini attiva."
+	var pezzi_oggi: int = int(oggi.get("pezzi", 0)) if oggi.get("data", "") == Time.get_date_string_from_system() else 0
+	var caratteri_oggi: int = int(oggi.get("caratteri", 0)) if pezzi_oggi > 0 else 0
+	return "%s Oggi: %d richieste a Gemini, %d caratteri letti." % [riga, pezzi_oggi, caratteri_oggi]
+
+
+## Secondi fino all'azzeramento delle quote di Google (mezzanotte in California).
+static func _fino_ad_azzeramento() -> float:
+	var ora_pacifico: int = (int(Time.get_unix_time_from_system()) - 8 * 3600) % 86400
+	return float(86400 - ora_pacifico)
+
+
+## Il 429 di Google dice quale quota e' finita e fra quanto riprovare.
+func _limite_da(dati: Variant) -> void:
+	limite = "minuto"
+	var attesa: float = 60.0
+	if typeof(dati) == TYPE_DICTIONARY:
+		for d in dati.get("error", {}).get("details", []):
+			if typeof(d) != TYPE_DICTIONARY:
+				continue
+			for v in d.get("violations", []):
+				if str(v.get("quotaId", "")).contains("PerDay"):
+					limite = "giorno"
+			if d.has("retryDelay"):
+				attesa = maxf(5.0, str(d["retryDelay"]).trim_suffix("s").to_float())
+	if limite == "giorno":
+		_pausa_fino = Time.get_ticks_msec() / 1000.0 + _fino_ad_azzeramento()
+		ultimo_errore = "Limite giornaliero gratuito di Gemini raggiunto."
+	else:
+		_pausa_fino = Time.get_ticks_msec() / 1000.0 + attesa
+		ultimo_errore = "Troppe richieste in un minuto."
 
 
 func pronta() -> bool:
@@ -120,17 +186,20 @@ func _chiedi(testo: String) -> PackedByteArray:
 				ultimo_errore = "Gemini non ha restituito l'audio."
 				return PackedByteArray()
 			ultimo_errore = ""
+			limite = ""
+			_conta(testo.length())
 			return Marshalls.base64_to_raw(dati)
 		if r["codice"] == 429:
-			ultimo_errore = "Il piano gratuito di Gemini per oggi è esaurito: legge la voce del dispositivo."
-			_pausa_fino = Time.get_ticks_msec() / 1000.0 + 600.0
+			_limite_da(r["dati"])
 			return PackedByteArray()
 		if r["codice"] in [401, 403]:
 			ultimo_errore = "La chiave Gemini non è valida per la voce."
+			limite = ""
 			_pausa_fino = Time.get_ticks_msec() / 1000.0 + 600.0
 			return PackedByteArray()
 		# 404 o altro: si prova l'altro modello.
-	ultimo_errore = "La voce Gemini non risponde: legge la voce del dispositivo."
+	ultimo_errore = "La voce Gemini non risponde: per due minuti legge la voce del dispositivo."
+	limite = ""
 	_pausa_fino = Time.get_ticks_msec() / 1000.0 + 120.0
 	return PackedByteArray()
 

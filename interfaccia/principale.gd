@@ -3967,7 +3967,7 @@ func _testo_voce() -> String:
 func _nota_voce() -> String:
 	if _voce and _voce_tipo == "gemini":
 		var nota: String = "Usa la tua chiave Gemini: gratis entro il limite giornaliero, poi legge la voce del dispositivo. Ogni pagina si genera una volta sola e resta su questo dispositivo. Con il piano gratuito Google può usare i testi per migliorare i suoi servizi."
-		return nota + ("\n" + _voce_ia.ultimo_errore if not _voce_ia.ultimo_errore.is_empty() else "")
+		return nota + "\n" + _voce_ia.stato()
 	if _voce and _voci_italiane().is_empty():
 		return "Questo dispositivo non ha una voce italiana: legge con quella che trova."
 	if _voce and _chiave_gemini().is_empty():
@@ -3976,7 +3976,8 @@ func _nota_voce() -> String:
 
 
 func _zittisci() -> void:
-	if _voce and DisplayServer.get_name() != "headless" and ProjectSettings.get_setting("audio/general/text_to_speech", false):
+	# Anche a voce appena spenta: la voce del dispositivo va fermata comunque.
+	if DisplayServer.get_name() != "headless" and ProjectSettings.get_setting("audio/general/text_to_speech", false):
 		DisplayServer.tts_stop()
 	if _lettore != null:
 		_lettore.stop()
