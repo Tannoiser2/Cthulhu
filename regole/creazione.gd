@@ -25,6 +25,7 @@ var scelte: Array = []
 var punti_professione: Dictionary = {}
 var punti_interesse: Dictionary = {}
 var nome: String = ""
+var pedina: String = ""
 var trascorsi: Dictionary = {}
 var oggetti: Array = []
 
@@ -530,4 +531,4 @@ func scheda() -> Dictionary:
 		"pf_max": d["pf"], "pm_max": d["pm"], "san": d["san"], "fortuna": d["fortuna"],
 		"movimento": d["movimento"], "bonus_danno": d["bonus_danno"], "struttura": d["struttura"],
 		"oggetti": oggetti.duplicate(), "trascorsi": trascorsi.duplicate(), "denaro": denaro(),
-		"creato": true}
+		"pedina": pedina, "creato": true}

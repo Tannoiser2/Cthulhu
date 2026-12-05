@@ -9,7 +9,15 @@ const TOKEN := {
 	"Antiquario": "cassetta", "Bibliotecario": "cassetta", "Dilettante": "cassetta",
 	"Clero, Persona del": "crocifisso", "Missionario": "crocifisso", "Fanatico": "crocifisso",
 	"Contadino": "secchio", "Membro della Tribù": "secchio",
+	"Dottore in Medicina": "medico", "Professore": "professore", "Parapsicologo": "professore",
+	"Soldato": "soldato", "Ufficiale Militare": "soldato", "Avvocato": "avvocato", "Ingegnere": "avvocato",
+	"Pilota": "pilota", "Atleta": "atleta",
 }
+
+## Tutte le pedine, nell'ordine in cui si sfogliano nella creazione.
+const TUTTE := ["taccuino", "giornalista_donna", "tavolozza", "artista_donna", "pistola", "investigatrice",
+	"cassetta", "professore", "professoressa", "medico", "medico_donna", "crocifisso", "secchio",
+	"avvocato", "soldato", "pilota", "aviatrice", "atleta"]
 
 const FIGURA := {
 	"Antiquario": "antiquario", "Dilettante": "archeologo",
@@ -25,6 +33,17 @@ const FIGURA := {
 ## Le professioni dei moduli non sempre sono quelle del manuale
 ## ("Agente Federale", "Mercante di Antichità"): si cerca una parola chiave.
 const PAROLE_TOKEN := [
+	["investigatric|detective donna", "investigatrice"],
+	["aviatric", "aviatrice"],
+	["infermier|dottoressa", "medico_donna"],
+	["attric|artista donna", "artista_donna"],
+	["professoress|studios|bibliotecaria", "professoressa"],
+	["medic|dottor|chirurg", "medico"],
+	["professor|docente|scienz|parapsicolog|fisic|matemat", "professore"],
+	["soldat|militar|ufficiale", "soldato"],
+	["avvocat|ingegner|notai", "avvocato"],
+	["pilota|aviat", "pilota"],
+	["atlet|sport|pugil", "atleta"],
 	["agente|polizi|investigat|detective|ispettore|federale|criminal|gangster|soldato|militare", "pistola"],
 	["antic|antiqu|mercante|biblio|collezion|dilettant", "cassetta"],
 	["giornal|reporter|scritt|autor", "taccuino"],
@@ -63,6 +82,24 @@ static func _carica(percorso: String) -> Texture2D:
 	if not _cache.has(percorso):
 		_cache[percorso] = load(percorso) if ResourceLoader.exists(percorso) else null
 	return _cache[percorso]
+
+
+## La pedina di un investigatore: quella scelta, se c'e', se no dalla professione.
+static func di(inv: Investigatore) -> Texture2D:
+	if not inv.pedina.is_empty():
+		var scelta: Texture2D = immagine(inv.pedina)
+		if scelta != null:
+			return scelta
+	return token(inv.professione)
+
+
+static func immagine(nome: String) -> Texture2D:
+	return _carica("res://interfaccia/immagini/pedine/%s.png" % nome)
+
+
+## Il nome della pedina che toccherebbe a questa professione.
+static func nome_per(professione: String) -> String:
+	return _cerca(professione, TOKEN, PAROLE_TOKEN)
 
 
 ## La pedina dall'alto per questa professione, null se non c'e'.

@@ -62,6 +62,8 @@ var campagne: Dictionary = {}
 ## giocatore), "ritratto" il percorso di un'immagine del modulo.
 var foto: String = ""
 var ritratto: String = ""
+## La pedina dall'alto scelta (nome in interfaccia/immagini/pedine), "" = dalla professione.
+var pedina: String = ""
 var risposte_round: int = 0
 var in_copertura: bool = false
 var salta_prossimo_attacco: bool = false
@@ -113,6 +115,7 @@ static func crea(dati: Dictionary, ambientazione: Ambientazione = null) -> Inves
 	inv.campagne = dati.get("campagne", {}).duplicate(true)
 	inv.foto = str(dati.get("foto", ""))
 	inv.ritratto = str(dati.get("ritratto", ""))
+	inv.pedina = str(dati.get("pedina", ""))
 	return inv
 
 
@@ -237,7 +240,7 @@ func in_dizionario() -> Dictionary:
 		"eta": eta, "trascorsi": trascorsi, "denaro": denaro,
 		"follia_fino": follia_fino, "episodi_miti": episodi_miti, "calma_fino": calma_fino, "cure": cure,
 		"incantesimi": incantesimi, "incantesimi_provati": incantesimi_provati, "credente": credente, "letture": letture,
-		"creato": creato, "id": id, "archivio": archivio, "campagne": campagne, "foto": foto, "ritratto": ritratto,
+		"creato": creato, "id": id, "archivio": archivio, "campagne": campagne, "foto": foto, "ritratto": ritratto, "pedina": pedina,
 	}
 
 

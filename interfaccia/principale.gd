@@ -1564,7 +1564,7 @@ func _aggiorna_mappa() -> void:
 	for i in range(partita.gruppo.size()):
 		var membro: Investigatore = partita.gruppo[i]
 		if not membro.morto and not _nascosto_qui(membro):
-			pedine.append({"sigla": _sigla(membro.nome), "colore": Stile.PEDINE[i % Stile.PEDINE.size()], "luogo": partita.luogo_di(membro), "volto": _volto_di(membro), "token": Pedine.token(membro.professione)})
+			pedine.append({"sigla": _sigla(membro.nome), "colore": Stile.PEDINE[i % Stile.PEDINE.size()], "luogo": partita.luogo_di(membro), "volto": _volto_di(membro), "token": Pedine.di(membro)})
 	_mappa.riempi = bool(scelta.get("riempi", false)) or _telefono
 	_mappa.mostra(immagine, segnaposti, pedine, scelta.get("etichette", "sotto"), partita.nebbie(id_mappa))
 

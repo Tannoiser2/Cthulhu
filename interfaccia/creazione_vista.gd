@@ -523,6 +523,30 @@ func _trascorsi() -> void:
 			chiave_scelta.select(k)
 	chiave_scelta.item_selected.connect(func(k): c.trascorsi["chiave"] = chiave_scelta.get_item_metadata(k))
 	riga.add_child(chiave_scelta)
+	# La pedina sulla mappa: proposta dalla professione, si sfoglia.
+	if c.pedina.is_empty():
+		c.pedina = Pedine.nome_per(c.professione)
+	var riga_pedina := HBoxContainer.new()
+	riga_pedina.add_theme_constant_override("separation", 10)
+	_corpo.add_child(riga_pedina)
+	riga_pedina.add_child(Stile.etichetta("Pedina", 15, Stile.TENUE, 120))
+	var figura := TextureRect.new()
+	figura.custom_minimum_size = Vector2(64, 64)
+	figura.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	figura.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	figura.texture = Pedine.immagine(c.pedina) if not c.pedina.is_empty() else null
+	var sfoglia := func(verso: int):
+		var tutte: Array = Pedine.TUTTE
+		c.pedina = tutte[(tutte.find(c.pedina) + verso + tutte.size()) % tutte.size()]
+		figura.texture = Pedine.immagine(c.pedina)
+	var prima: Button = Stile.bottone("Prima", "piatto", Vector2(100, 44))
+	prima.pressed.connect(func(): sfoglia.call(-1))
+	var dopo: Button = Stile.bottone("Dopo", "piatto", Vector2(100, 44))
+	dopo.pressed.connect(func(): sfoglia.call(1))
+	riga_pedina.add_child(prima)
+	riga_pedina.add_child(figura)
+	riga_pedina.add_child(dopo)
+	riga_pedina.add_child(Stile.a_capo(Stile.etichetta("Come appare sulla mappa.", 13, Stile.TENUE, 200)))
 	var griglia := GridContainer.new()
 	griglia.columns = 2
 	griglia.add_theme_constant_override("h_separation", 16)
