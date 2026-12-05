@@ -130,6 +130,24 @@ static func pezzi(testo: String) -> PackedStringArray:
 	return fuori
 
 
+## Frasi singole (al massimo ~200 caratteri), per la voce del dispositivo.
+static func pezzi_brevi(testo: String) -> PackedStringArray:
+	var fuori: PackedStringArray = []
+	var corrente: String = ""
+	for i in testo.length():
+		var c: String = testo[i]
+		corrente += c
+		var fine_frase: bool = c in [".", "!", "?", "\n"] and (i + 1 >= testo.length() or testo[i + 1] in [" ", "\n"])
+		var troppo: bool = corrente.length() > 200 and c in [",", ";", ":"]
+		if fine_frase or troppo:
+			if not corrente.strip_edges().is_empty():
+				fuori.append(corrente.strip_edges())
+			corrente = ""
+	if not corrente.strip_edges().is_empty():
+		fuori.append(corrente.strip_edges())
+	return fuori
+
+
 var _in_corso: Dictionary = {}
 
 

@@ -3952,7 +3952,11 @@ func _voci_disp() -> Array:
 	var voci: Array = DisplayServer.tts_get_voices().filter(func(v): return str(v.get("language", "")).to_lower().begins_with("it"))
 	var punti := func(v: Dictionary) -> int:
 		var n: String = str(v.get("name", "")).to_lower()
-		return 2 if (n.contains("premium") or n.contains("siri")) else (1 if (n.contains("enhanced") or n.contains("migliorat") or n.contains("natural") or n.contains("google")) else 0)
+		# Le voci premium e migliorate sono sul dispositivo; quelle "Google" di
+		# Chrome passano dalla rete e spesso tacciono: in fondo.
+		if n.contains("google") or n.contains("online"):
+			return -1
+		return 2 if n.contains("premium") else (1 if (n.contains("enhanced") or n.contains("migliorat") or n.contains("natural")) else 0)
 	voci.sort_custom(func(a, b): return punti.call(a) > punti.call(b))
 	return voci
 
@@ -4094,7 +4098,14 @@ func _parla_dispositivo(testo: String) -> void:
 			return
 		voce = tutte[0].get("id", "")
 	DisplayServer.tts_stop()
-	DisplayServer.tts_speak(testo, voce, 100, 1.0, _ritmo)
+	# Chrome perde la frase se la si chiede subito dopo averlo zittito, e
+	# tronca quelle lunghe: si aspetta un attimo e si legge frase per frase.
+	var mio: String = _ultimo_letto
+	await get_tree().create_timer(0.25).timeout
+	if mio != _ultimo_letto:
+		return
+	for frase in VoceIA.pezzi_brevi(testo):
+		DisplayServer.tts_speak(frase, voce, 100, 1.0, _ritmo)
 
 
 ## Solo il racconto: niente tiri, danni, spostamenti, azioni scelte, nuovi
