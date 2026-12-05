@@ -1284,6 +1284,9 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 			sincronizza()
 		if e.has("scontro"):
 			scontro_richiesto = e["scontro"]
+			# {"scontro": id, "sorpresa": "creature"|"investigatori"}: chi e' colto alla sprovvista.
+			if e.has("sorpresa"):
+				fatti["sorpresa:" + str(e["scontro"])] = str(e["sorpresa"])
 			_scrivi("scontro", e["scontro"])
 		if e.has("inseguimento"):
 			inseguimento_richiesto = e["inseguimento"]

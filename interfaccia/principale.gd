@@ -1789,6 +1789,20 @@ func _voci_scontro() -> Array:
 				peso = 2 if o["colpi"] == 1 else 7 + o["colpi"]
 				if o.get("mirato", false):
 					peso += 1
+			"mira":
+				if o["bersaglio"] != _bersaglio:
+					continue
+				titolo = "Prendi la mira"
+				sotto = "Al prossimo colpo singolo un dado bonus"
+				peso = 4
+			"raffica":
+				if o["bersaglio"] != _bersaglio:
+					continue
+				var mitra: Dictionary = scontro._arma(inv, o["arma"])
+				var quanti: int = mini(maxi(inv.valore(str(mitra.get("abilita", ""))) / 10, 3), scontro.colpi_rimasti(inv, o["arma"]))
+				titolo = "Raffica: %d colpi" % quanti
+				sotto = "Un tiro solo, a segno metà dei colpi (tutti con un Estremo)"
+				peso = 3
 			"libera":
 				titolo = "Stacca %s" % o["creatura"]
 				sotto = "FOR %d, successo Arduo" % inv.valore("FOR")

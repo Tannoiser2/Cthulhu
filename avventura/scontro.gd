@@ -33,6 +33,10 @@ var _tipi: Dictionary = {}
 var _id_tipi: Dictionary = {}
 ## PNG che combattono con gli investigatori: agiscono da soli.
 var alleati: Array = []
+## Chi e' colto di sorpresa nel primo round: non reagisce e si offre a un dado bonus.
+var sorpresi: Dictionary = {}
+## Chi ha preso la mira: {nome: id arma}. Il prossimo colpo singolo ha un dado bonus.
+var mira: Dictionary = {}
 var _caso := RandomNumberGenerator.new()
 
 ## Frasi di riserva, per le creature che non ne hanno di proprie.
@@ -97,7 +101,14 @@ static func avvia(p: Partita, id_scontro: String) -> Scontro:
 			var alleato: Investigatore = Investigatore.crea(scheda, p.ambientazione)
 			alleato.set_meta("arma", scheda.get("arma", {}))
 			s.alleati.append(alleato)
+	# Sorpresa: dichiarata dallo scontro o dall'effetto che l'ha fatto partire.
+	var chi_sorpreso: String = str(p.fatti.get("sorpresa:" + id_scontro, s.definizione.get("sorpresa", "")))
+	p.fatti.erase("sorpresa:" + id_scontro)
+	for c in (s.creature if chi_sorpreso == "creature" else s.investigatori if chi_sorpreso == "investigatori" else []):
+		s.sorpresi[c.nome] = true
 	s._nuovo_round()
+	if not s.sorpresi.is_empty():
+		s._nota("%s colti di sorpresa: per questo round non possono reagire." % ("Gli avversari sono" if chi_sorpreso == "creature" else "Gli investigatori sono"))
 	s.avanza()
 	return s
 
@@ -187,6 +198,10 @@ func opzioni() -> Array:
 					elenco.append(base.merged({"azione": "attacca", "mirato": true}))
 			else:
 				var massimo: int = mini(int(voce["arma"].get("colpi_round", 1)), colpi_rimasti(inv, voce["id"]))
+				if massimo > 0 and mira.get(inv.nome, "") != str(voce["id"]):
+					elenco.append(base.merged({"azione": "mira"}))
+				if voce["arma"].get("automatica", false) and colpi_rimasti(inv, voce["id"]) >= 3:
+					elenco.append(base.merged({"azione": "raffica"}))
 				for n in range(1, massimo + 1):
 					elenco.append(base.merged({"azione": "spara", "colpi": n}))
 					if mirato:
@@ -265,6 +280,11 @@ func scegli(opzione: Dictionary) -> void:
 				_attacca(inv, opzione)
 			"spara":
 				_spara(inv, opzione)
+			"mira":
+				mira[inv.nome] = str(opzione["arma"])
+				_nota("%s prende la mira su %s." % [inv.nome, opzione["bersaglio"]])
+			"raffica":
+				_raffica(inv, opzione)
 			"libera":
 				_libera(inv, opzione["creatura"])
 			"incantesimo":
@@ -287,6 +307,8 @@ func scegli(opzione: Dictionary) -> void:
 func _nuovo_round() -> void:
 	partita.scorri_episodi()
 	numero_round += 1
+	if numero_round > 1:
+		sorpresi = {}
 	var partecipanti: Array = []
 	for inv in investigatori:
 		inv.nuovo_round()
@@ -378,6 +400,9 @@ func _turno_creatura(c: Investigatore) -> void:
 		_spina_usata[c.nome] = true
 		_spina(c, bersaglio, speciali["spina"])
 		return
+	if sorpresi.has(bersaglio.nome):
+		_morso(c, bersaglio, {"risposta": Combattimento.NESSUNA})
+		return
 	attesa = {"tipo": "risposta", "chi": bersaglio.nome, "attaccante": c.nome}
 
 
@@ -412,7 +437,7 @@ func _morso(c: Investigatore, bersaglio: Investigatore, scelta: Dictionary) -> v
 	var arma := {"nome": "Morso", "danno": tipo.get("danno", "1D3"), "abilita": "Combattere (Rissa)", "trafigge": false}
 	var arma_difesa: Dictionary = _arma(bersaglio, scelta.get("arma", "disarmato"))
 	var r: Dictionary = Combattimento.attacco_mischia(partita.dadi, c, bersaglio, arma, scelta.get("risposta", Combattimento.SCHIVATA), {
-		"penalita": _limita(penalita_di(c, true)), "penalita_difensore": _limita(penalita_di(bersaglio, false)),
+		"penalita": _limita(penalita_di(c, true)), "bonus": 1 if sorpresi.has(bersaglio.nome) else 0, "penalita_difensore": _limita(penalita_di(bersaglio, false)),
 		"arma_difensore": arma_difesa, "danno_estremo": not tipo.get("speciali", {}).has("avvinghiare"),
 	})
 	match r["esito"]:
@@ -449,8 +474,9 @@ func _attacca(inv: Investigatore, o: Dictionary) -> void:
 	var c: Investigatore = _creatura(o["bersaglio"])
 	var mirato: bool = o.get("mirato", false)
 	# Le creature contrattaccano sempre, tranne quando sono avvinghiate.
-	var risposta: String = Combattimento.NESSUNA if avvinghiati.has(c.nome) else _tipo_di(c).get("risposta", Combattimento.CONTRATTACCO)
+	var risposta: String = Combattimento.NESSUNA if avvinghiati.has(c.nome) or sorpresi.has(c.nome) else _tipo_di(c).get("risposta", Combattimento.CONTRATTACCO)
 	var r: Dictionary = Combattimento.attacco_mischia(partita.dadi, inv, c, _arma(inv, o["arma"]), risposta, {
+		"bonus": 1 if sorpresi.has(c.nome) else 0,
 		"penalita": _limita(penalita_di(inv, false) + (1 if mirato else 0)),
 		"penalita_difensore": _limita(penalita_di(c, true)), "ignora_armatura": mirato,
 		"arma_difensore": {"danno": _tipo_di(c).get("danno", "1D3"), "abilita": "Combattere (Rissa)"},
@@ -480,8 +506,11 @@ func _spara(inv: Investigatore, o: Dictionary) -> void:
 	var c: Investigatore = _creatura(o["bersaglio"])
 	var mirato: bool = o.get("mirato", false)
 	var colpi: int = mini(int(o.get("colpi", 1)), colpi_rimasti(inv, o["arma"]))
+	# Mira presa nel round prima e un colpo solo: un dado bonus. Sorpresa: un altro.
+	var bonus_tiro: int = (1 if mira.get(inv.nome, "") == str(o["arma"]) and colpi == 1 else 0) + (1 if sorpresi.has(c.nome) else 0)
+	mira.erase(inv.nome)
 	var r: Dictionary = Combattimento.spara(partita.dadi, inv, c, _arma(inv, o["arma"]), {
-		"colpi": colpi, "ignora_armatura": mirato,
+		"colpi": colpi, "ignora_armatura": mirato, "bonus": bonus_tiro,
 		"penalita": maxi(_limita(penalita_di(inv, false) + (1 if mirato else 0) + (1 if colpi > 1 else 0)) - (1 if colpi > 1 else 0), 0),
 	})
 	partita.munizioni[inv.nome + "|" + o["arma"]] = colpi_rimasti(inv, o["arma"]) - r["colpi"].size()
@@ -498,6 +527,34 @@ func _spara(inv: Investigatore, o: Dictionary) -> void:
 		_racconta("ferito", c, inv, "%s: %d danni" % [spari, r["danno_totale"]], r)
 	else:
 		_racconta("assorbito", c, inv, "%s: %d contro corazza %d" % [spari, lordo, c.armatura], r)
+	_caduta(c)
+
+
+## Raffica di un'arma automatica: un tiro solo per tutta la raffica (tanti
+## colpi quanti un decimo dell'abilita', almeno 3). Riesce: va a segno meta'
+## dei colpi; con un successo Estremo tutti.
+func _raffica(inv: Investigatore, o: Dictionary) -> void:
+	var c: Investigatore = _creatura(o["bersaglio"])
+	var arma: Dictionary = _arma(inv, o["arma"])
+	var abilita: String = str(arma.get("abilita", "Armi da Fuoco (Mitra)"))
+	var colpi: int = mini(maxi(inv.valore(abilita) / 10, 3), colpi_rimasti(inv, o["arma"]))
+	partita.munizioni[inv.nome + "|" + o["arma"]] = colpi_rimasti(inv, o["arma"]) - colpi
+	var r: Dictionary = Prove.tiro_abilita(partita.dadi, inv.valore(abilita), Prove.NORMALE, 1 if sorpresi.has(c.nome) else 0, _limita(penalita_di(inv, false)))
+	mira.erase(inv.nome)
+	if not r["riuscito"]:
+		_racconta("mancato", c, inv, "raffica di %d colpi, nessuno a segno" % colpi, r)
+		return
+	var a_segno: int = colpi if r["livello"] >= Prove.ESTREMO else maxi(colpi / 2, 1)
+	var totale: int = 0
+	for i in a_segno:
+		if c.morto:
+			break
+		var d: int = Combattimento.danno(partita.dadi, str(arma.get("danno", "1D10")), "0", false, false)
+		totale += int(Combattimento.applica_danno(partita.dadi, c, d)["danno"])
+	if totale > 0:
+		_racconta("ferito", c, inv, "raffica di %d colpi, %d a segno: %d danni" % [colpi, a_segno, totale], r)
+	else:
+		_racconta("assorbito", c, inv, "raffica di %d colpi, %d a segno, fermati dalla corazza" % [colpi, a_segno], r)
 	_caduta(c)
 
 

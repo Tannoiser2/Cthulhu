@@ -48,6 +48,7 @@ func _init() -> void:
 	_prove_sonno()
 	_prove_scene()
 	_prove_mente()
+	_prove_scontro_extra()
 	uguale(BibliotecaVista.testo_aggiornamento({"modificato": "2026-12-04 12:03"}), "Aggiornato il 4 dicembre 2026 alle 12:03", "data di aggiornamento del modulo")
 	uguale(BibliotecaVista.testo_aggiornamento({"modificato": "2026-03-01"}), "Aggiornato il 1 marzo 2026", "data senza ora")
 	uguale(BibliotecaVista.testo_aggiornamento({}), "", "modulo senza data")
@@ -1568,6 +1569,25 @@ func _prove_mente() -> void:
 	a.san = 99
 	p._prova_realta(a)
 	uguale(p.impressioni(a).any(func(x): return x["smascherata"]), true, "la prova di realta' riuscita le smaschera")
+
+
+func _prove_scontro_extra() -> void:
+	var av: Dictionary = {"id": "sc", "titolo": "Sc", "inizio": {"luogo": "vicolo", "ora": "22:00"},
+		"luoghi": {"vicolo": {"nome": "Vicolo", "uscite": []}},
+		"creature": {"ghoul": {"nome": "Ghoul", "car": {"FOR": 50, "COS": 50, "TAG": 50, "DES": 50, "POT": 50}, "pf": 30, "danno": "1D6", "abilita": {"Combattere (Rissa)": 40}}},
+		"scontri": {"s": {"creature": [{"tipo": "ghoul", "numero": 1}]}}}
+	var a: Investigatore = _inv({"nome": "Ada", "abilita": {"Armi da Fuoco (Mitra)": 60, "Armi da Fuoco (Pistola)": 50}})
+	a.oggetti = ["Mitra Thompson", "Revolver .38"]
+	var p: Partita = Partita.nuova(av, _amb, [a], Dadi.new(9))
+	p.applica([{"scontro": "s", "sorpresa": "creature"}], a)
+	var s: Scontro = Scontro.avvia(p, "s")
+	uguale(s.sorpresi.size(), 1, "il ghoul e' colto di sorpresa")
+	var op: Array = s.opzioni()
+	uguale(op.any(func(o): return o.get("azione", "") == "raffica"), true, "il mitra puo' sparare a raffica")
+	uguale(op.any(func(o): return o.get("azione", "") == "mira"), true, "si puo' prendere la mira")
+	var prima: int = s.colpi_rimasti(a, op.filter(func(o): return o.get("azione", "") == "raffica")[0]["arma"])
+	s.scegli(op.filter(func(o): return o.get("azione", "") == "raffica")[0])
+	uguale(prima - s.colpi_rimasti(a, "Mitra Thompson") >= 3 or s.finito, true, "la raffica consuma almeno tre colpi")
 
 
 func _prove_tempo_e_orari() -> void:

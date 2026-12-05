@@ -4942,7 +4942,8 @@
     "mischia": false,
     "trafigge": true,
     "colpi_round": 1,
-    "munizioni": 20
+    "munizioni": 20,
+    "automatica": true
    }
   },
   {
