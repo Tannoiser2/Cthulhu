@@ -63,6 +63,10 @@ var sviluppo: Dictionary = {}
 var incontrati: Dictionary = {}
 ## Indagine libera: le azioni "nascoste" si scoprono scrivendo o riflettendo.
 var indagine_libera: bool = false
+## Tiri a voce: le azioni con un tiro non hanno pulsante finche' il giocatore
+## non le scrive; il Custode IA riconosce il gesto, dice che tiro serve e
+## l'azione compare. Restano i pulsanti senza tiro e quelli delle regole.
+var tiri_a_voce: bool = false
 var scoperte: Dictionary = {}
 var suggerite: Dictionary = {}
 
@@ -208,7 +212,14 @@ func svelata(n: Dictionary) -> bool:
 # si mostrano gia' al primo, perche' l'avventura non si blocchi.
 
 func nascosta(a: Dictionary) -> bool:
-	return indagine_libera and a.get("nascosta", false) and not scoperte.has(a["id"])
+	if scoperte.has(a["id"]):
+		return false
+	return (indagine_libera and a.get("nascosta", false)) or a_voce(a)
+
+
+## Un'azione col tiro che, con i tiri a voce, va scritta per comparire.
+func a_voce(a: Dictionary) -> bool:
+	return tiri_a_voce and a.has("prova") and not a.get("regola", false) and not scoperte.has(a["id"])
 
 
 ## Le azioni da mostrare come pulsanti: le disponibili meno quelle nascoste.
@@ -222,7 +233,7 @@ func da_scoprire(inv: Investigatore) -> int:
 
 
 func _rifletti(inv: Investigatore) -> void:
-	var candidate: Array = azioni_disponibili(inv).filter(func(a): return nascosta(a))
+	var candidate: Array = azioni_disponibili(inv).filter(func(a): return nascosta(a) and a.get("nascosta", false))
 	if candidate.is_empty():
 		_scrivi("narrazione", "Avete guardato bene: qui non c'è altro.")
 		return
@@ -1652,7 +1663,7 @@ func in_dizionario() -> Dictionary:
 		"munizioni": munizioni, "scontro_richiesto": scontro_richiesto, "branco": branco,
 		"documenti": documenti, "inseguimento_richiesto": inseguimento_richiesto,
 		"sviluppo": sviluppo, "incontrati": incontrati,
-		"indagine_libera": indagine_libera, "scoperte": scoperte, "suggerite": suggerite,
+		"indagine_libera": indagine_libera, "tiri_a_voce": tiri_a_voce, "scoperte": scoperte, "suggerite": suggerite,
 		"spunte_nascoste": spunte_nascoste, "in_mano": in_mano, "sveglia": sveglia, "dialogo": dialogo, "scena": scena, "abituati": abituati,
 	}
 
@@ -1680,6 +1691,7 @@ static func da_dizionario(d: Dictionary, dati_avventura: Dictionary, amb: Ambien
 	p.sviluppo = d.get("sviluppo", {})
 	p.incontrati = d.get("incontrati", {})
 	p.indagine_libera = bool(d.get("indagine_libera", false))
+	p.tiri_a_voce = bool(d.get("tiri_a_voce", false))
 	p.scoperte = d.get("scoperte", {})
 	p.suggerite = d.get("suggerite", {})
 	p.spunte_nascoste = d.get("spunte_nascoste", {})
@@ -1940,7 +1952,7 @@ func azioni_di_regola(inv: Investigatore) -> Array:
 	if inv.pazzo():
 		elenco.append({"id": "_realta", "luogo": "", "regola": true, "minuti": 1, "una_volta": false,
 			"etichetta": "Prova di realtà", "esiti": {"sempre": [{"prova_realta": true}]}})
-	if indagine_libera and avventura.get("azioni", []).any(func(a): return nascosta(a) and (a.get("luogo", "") == "" or a["luogo"] == luogo_di(inv)) and valuta(a.get("condizione", {}), inv) and not (a.get("una_volta", true) and azioni_fatte.has(a["id"]))):
+	if indagine_libera and avventura.get("azioni", []).any(func(a): return a.get("nascosta", false) and not scoperte.has(a["id"]) and (a.get("luogo", "") == "" or a["luogo"] == luogo_di(inv)) and valuta(a.get("condizione", {}), inv) and not (a.get("una_volta", true) and azioni_fatte.has(a["id"]))):
 		elenco.append({"id": "_rifletti", "luogo": "", "regola": true, "minuti": 10, "una_volta": false,
 			"etichetta": "Fermati a riflettere (tiro Idea)",
 			"prova": {"abilita": ["INT"], "difficolta": "normale"},

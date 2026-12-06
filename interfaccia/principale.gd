@@ -72,6 +72,7 @@ var _scontro_altrui: bool = false
 var _senza_salvare: bool = false
 var _costo_ia: Label
 var _indagine_libera: bool = true
+var _tiri_a_voce: bool = false
 var _documento_da_leggere: String = ""
 # Plancia: la scheda dell'investigatore si apre a richiesta; la mappa si
 # allarga a tutta la finestra quando serve.
@@ -374,6 +375,7 @@ func _avvia(dati: Dictionary, seme: int) -> void:
 				"abilita": {"Individuare": 55, "Combattere (Rissa)": 50, "Schivare": 40, "Primo Soccorso": 45, "Ascoltare": 40, "Seguire Tracce": 30}}, amb))
 	partita = Partita.nuova(dati, amb, gruppo, dadi)
 	partita.indagine_libera = bool(dati.get("indagine_libera", false))
+	partita.tiri_a_voce = bool(dati.get("tiri_a_voce", false))
 	_veterani_a = -1
 	attivo = 0
 	pagine = [_testo_voci(0)]
@@ -1629,7 +1631,9 @@ func _aggiorna_azioni() -> void:
 				if m.puo_agire() and partita.luogo_di(m) != partita.luogo_di(inv):
 					altrove.append("%s alle %s" % [m.nome, partita.ora_di(m)])
 			_guida.text += ", alle %s (%s)" % [partita.ora_di(inv), ", ".join(altrove)]
-		if partita.indagine_libera and partita.da_scoprire(inv) > 0:
+		if partita.tiri_a_voce:
+			_guida.text += ". Per un'azione col tiro, scrivi che cosa fai"
+		elif partita.indagine_libera and partita.da_scoprire(inv) > 0:
 			_guida.text += ". Qui c'è ancora qualcosa da scoprire."
 		var fatica: int = partita.stanchezza(inv)
 		if fatica > 0:
@@ -3735,6 +3739,17 @@ func _scegli_gruppo(avventura: Dictionary, avvia: Callable, scelti: Array = []) 
 		libera.add_theme_font_size_override("font_size", 15)
 		libera.toggled.connect(func(v): _indagine_libera = v)
 		colonna.add_child(libera)
+	var voce := CheckButton.new()
+	voce.text = "Tiri a voce: le azioni con un tiro non hanno pulsante. Scrivi che cosa fai, il Custode IA ti dice che tiro serve e l'azione compare"
+	voce.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	voce.custom_minimum_size = Vector2(520, 0)
+	voce.button_pressed = _tiri_a_voce and ia.pronta()
+	voce.disabled = not ia.pronta()
+	if voce.disabled:
+		voce.text += " (serve il Custode IA: Biblioteca, Custode IA)"
+	voce.add_theme_font_size_override("font_size", 15)
+	voce.toggled.connect(func(v): _tiri_a_voce = v)
+	colonna.add_child(voce)
 	var tasti := HBoxContainer.new()
 	tasti.add_theme_constant_override("separation", 8)
 	colonna.add_child(tasti)
@@ -3751,6 +3766,7 @@ func _scegli_gruppo(avventura: Dictionary, avvia: Callable, scelti: Array = []) 
 			gruppo.append(scelto)
 		dati["investigatori"] = gruppo
 		dati["indagine_libera"] = _indagine_libera and avventura.get("azioni", []).any(func(a): return a.get("nascosta", false))
+		dati["tiri_a_voce"] = _tiri_a_voce and ia.pronta()
 		_chiudi_velo()
 		avvia.call(dati))
 	tasti.add_child(gioca)

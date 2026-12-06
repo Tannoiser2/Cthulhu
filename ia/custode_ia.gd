@@ -273,7 +273,9 @@ static func messaggi(partita: Partita, inv: Investigatore, testo: String) -> Arr
 	righe.append("ULTIMI EVENTI:\n" + "\n".join(recenti))
 	var azioni: Array = []
 	for a in partita.azioni_disponibili(inv):
-		if partita.nascosta(a):
+		if partita.a_voce(a):
+			azioni.append("- %s: %s [col tiro: sceglila se il giocatore descrive questo gesto, anche con altre parole]" % [a["id"], a.get("etichetta", "")])
+		elif partita.nascosta(a):
 			# Il giocatore non la vede: va scelta solo se la descrive davvero.
 			azioni.append("- %s: %s [SEGRETA: sceglila solo se il giocatore descrive proprio questo gesto o questa domanda, non per un'intenzione generica]" % [a["id"], a.get("etichetta", "")])
 		else:

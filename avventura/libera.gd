@@ -16,6 +16,13 @@ static func applica(partita: Partita, inv: Investigatore, richiesta: String, ris
 		"azione":
 			var id: String = str(risposta.get("id", ""))
 			for a in partita.azioni_disponibili(inv):
+				if a["id"] == id and partita.a_voce(a):
+					# Tiri a voce: il Custode dice che tiro serve, e l'azione compare.
+					partita.scoperte[id] = true
+					if not _pulito(risposta.get("testo", "")).is_empty():
+						partita._scrivi("narrazione", _pulito(risposta["testo"]), {"ia": true})
+					partita._scrivi("narrazione", "Il Custode: %s. Serve un tiro di %s%s: l'azione è tra le tue scelte." % [str(a.get("etichetta", id)), partita.migliore_abilita(inv, a["prova"].get("abilita", [])), {"arduo": " (successo Arduo)", "estremo": " (successo Estremo)"}.get(str(a["prova"].get("difficolta", "normale")), "")], {"chi": inv.nome, "ia": true})
+					return {"ok": true, "tipo": "scoperta"}
 				if a["id"] == id:
 					var esito: Dictionary = partita.esegui(id, inv)
 					return {"ok": true, "tipo": "azione", "in_sospeso": esito.get("in_sospeso", false)}

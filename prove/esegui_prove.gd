@@ -1302,6 +1302,21 @@ func _prove_indagine_libera() -> void:
 	uguale(q.fatti.has("cenere_vista"), true, "scritta al Custode IA, l'azione nascosta si fa")
 	var r: Partita = Partita.da_dizionario(q.in_dizionario(), av, _amb)
 	uguale([r.indagine_libera, r.scoperte.has("cenere")], [true, true], "la modalita' e le scoperte si salvano")
+	# Tiri a voce: spariscono i pulsanti col tiro, restano gli altri.
+	var av2: Dictionary = _avventura()
+	av2["azioni"].append({"id": "cassetto", "luogo": luogo, "etichetta": "Fruga nel cassetto", "minuti": 5,
+		"prova": {"abilita": ["Individuare"], "difficolta": "normale"}, "esiti": {"successo": [{"fatto": "cassetto"}]}})
+	av2["azioni"].append({"id": "sedia", "luogo": luogo, "etichetta": "Siediti", "minuti": 5, "esiti": {"sempre": [{"fatto": "seduto"}]}})
+	var s: Partita = Partita.nuova(av2, _amb, [_inv({"nome": "Cleo"})], Dadi.new(3))
+	s.scontro_richiesto = ""
+	s.tiri_a_voce = true
+	var cleo: Investigatore = s.gruppo[0]
+	uguale([ids.call(s.azioni_visibili(cleo)).has("cassetto"), ids.call(s.azioni_visibili(cleo)).has("sedia")], [false, true], "tiri a voce: il tiro non ha pulsante, il resto si'")
+	uguale(ids.call(s.azioni_visibili(cleo)).has("_rifletti"), false, "tiri a voce: niente tiro Idea")
+	var esito: Dictionary = TestoLibero.applica(s, cleo, "apro il cassetto", {"tipo": "azione", "id": "cassetto"})
+	uguale([esito["tipo"], s.fatti.has("cassetto"), ids.call(s.azioni_visibili(cleo)).has("cassetto")], ["scoperta", false, true], "scritta, il Custode chiede il tiro e l'azione compare")
+	var s2: Partita = Partita.da_dizionario(s.in_dizionario(), av2, _amb)
+	uguale([s2.tiri_a_voce, ids.call(s2.azioni_visibili(s2.gruppo[0])).has("cassetto")], [true, true], "i tiri a voce si salvano")
 
 
 ## L'attrezzatura giusta da' un dado bonus all'abilita' che aiuta.
