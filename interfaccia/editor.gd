@@ -40,6 +40,11 @@ var _menu: VBoxContainer
 var _lista: VBoxContainer
 var _dettaglio: VBoxContainer
 var _titolo_finestra: Label
+## Nei luoghi: "contenuto" (che cosa c'e' nel luogo) o "modifica".
+var _vista_luogo: String = "contenuto"
+## Nelle azioni: solo quelle di un luogo ("" = tutte).
+var _filtro_luogo: String = ""
+var _collaudo: Collaudo
 
 
 func _init(p: Pacchetto, collegamento: Rete, ambientazione: Ambientazione) -> void:
@@ -101,7 +106,7 @@ func _disegna() -> void:
 	for s in SEZIONI:
 		var b: Button = Stile.bottone(s["nome"], "primario" if s["id"] == _sezione else "piatto", Vector2(170, 40))
 		var id: String = s["id"]
-		b.pressed.connect(func(): _sezione = id; _scelto = ""; _pagina = 0; _disegna())
+		b.pressed.connect(func(): _sezione = id; _scelto = ""; _pagina = 0; _filtro_luogo = ""; _disegna())
 		_menu.add_child(b)
 	Stile.svuota(_lista)
 	Stile.svuota(_dettaglio)
@@ -150,6 +155,8 @@ func _elementi() -> Array:
 	else:
 		for i in range(contenitore.size()):
 			var v: Dictionary = contenitore[i]
+			if _sezione == "azioni" and not _filtro_luogo.is_empty() and str(v.get("luogo", "")) != _filtro_luogo:
+				continue
 			var id: String = str(v.get("id", v.get("nome", "#%d" % (i + 1))))
 			var etichetta: String = str(v.get("etichetta", v.get("nome", v.get("testo", id)))).left(60)
 			if _sezione == "azioni":
@@ -167,6 +174,12 @@ func _elenco() -> void:
 	var conta: Label = Stile.etichetta("%d elementi" % elementi.size(), 13, Stile.TENUE, 120)
 	conta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	testa.add_child(conta)
+	if _sezione == "azioni" and not _filtro_luogo.is_empty():
+		var tutte: Button = Stile.bottone("Tutte", "piatto", Vector2(80, 38))
+		tutte.tooltip_text = "Ora vedi solo le azioni di %s" % _filtro_luogo
+		tutte.pressed.connect(func(): _filtro_luogo = ""; _pagina = 0; _disegna())
+		testa.add_child(tutte)
+		conta.text = "%d in %s" % [elementi.size(), avventura.get("luoghi", {}).get(_filtro_luogo, {}).get("nome", _filtro_luogo)]
 	var nuovo: Button = Stile.bottone("Nuovo", "normale", Vector2(90, 38))
 	nuovo.pressed.connect(_nuovo)
 	testa.add_child(nuovo)
@@ -217,6 +230,18 @@ func _scheda_elemento() -> void:
 		return
 	var s: Dictionary = _sezione_dati()
 	var v: Dictionary = _elemento(_scelto)
+	if _sezione == "luoghi":
+		var schede := HBoxContainer.new()
+		schede.add_theme_constant_override("separation", 6)
+		_dettaglio.add_child(schede)
+		for scheda in [["contenuto", "Che cosa c'è qui"], ["modifica", "Modifica il luogo"]]:
+			var b: Button = Stile.bottone(scheda[1], "primario" if _vista_luogo == scheda[0] else "piatto", Vector2(170, 40))
+			var vista: String = scheda[0]
+			b.pressed.connect(func(): _vista_luogo = vista; _disegna())
+			schede.add_child(b)
+		if _vista_luogo == "contenuto":
+			_contenuto_luogo(_scelto, v)
+			return
 	var riga_id := HBoxContainer.new()
 	riga_id.add_theme_constant_override("separation", 8)
 	_dettaglio.add_child(riga_id)
@@ -269,6 +294,8 @@ func _scheda_elemento() -> void:
 	json.add_theme_font_size_override("font_size", 13)
 	_senza_barra(json)
 	_dettaglio.add_child(json)
+	if _sezione in ["azioni", "eventi", "indizi", "scontri", "creature"]:
+		_luoghi_collegati(_sezione, _scelto, v)
 	var piste: String = _piste(_sezione, _scelto, v)
 	if not piste.is_empty():
 		var info: Label = Stile.a_capo(Stile.etichetta(piste, 13, Stile.ACCENTO, 300))
@@ -287,6 +314,28 @@ func _scheda_elemento() -> void:
 	var elimina: Button = Stile.bottone("Elimina", "piatto", Vector2(110, 44))
 	elimina.pressed.connect(_elimina)
 	tasti.add_child(elimina)
+
+
+## Da un'azione, un indizio, uno scontro o una creatura, i luoghi dove
+## compare, da toccare per tornare al luogo.
+func _luoghi_collegati(sezione: String, id: String, v: Dictionary) -> void:
+	var dove: Array = []
+	for l in avventura.get("luoghi", {}):
+		if sezione == "azioni":
+			if str(v.get("luogo", "")) == l:
+				dove.append(l)
+			continue
+		var c: Dictionary = contenuto_luogo(l)
+		var chiave: String = {"eventi": "eventi", "indizi": "indizi", "scontri": "scontri", "creature": "creature"}[sezione]
+		var elenco: Array = c[chiave]
+		if sezione == "eventi":
+			elenco = elenco.map(func(e): return str(e.get("id", "")))
+		if elenco.has(id):
+			dove.append(l)
+	var nomi: Array = dove.map(func(l): return {"testo": avventura["luoghi"][l].get("nome", l), "sezione": "luoghi", "id": l})
+	if sezione == "azioni" and dove.is_empty():
+		nomi = [{"testo": "ovunque"}]
+	_riga_voci("Luogo" if sezione == "azioni" else "Nei luoghi", nomi)
 
 
 ## Numeri interi senza ".0" (il JSON li legge come decimali).
@@ -504,6 +553,200 @@ func _raccogli(nodo: Variant, esito: Array) -> void:
 			_raccogli(x, esito)
 
 
+# --- Contenuto di un luogo: tutto quello che c'e' e succede li' -------------
+
+const MAX_VOCI := 8
+
+
+## I valori di una chiave dentro una struttura annidata (esiti, effetti).
+func _trova(nodo: Variant, chiave: String, esito: Array) -> void:
+	if typeof(nodo) == TYPE_DICTIONARY:
+		if nodo.has(chiave):
+			var x: Variant = nodo[chiave]
+			if typeof(x) == TYPE_ARRAY:
+				for y in x:
+					esito.append(str(y))
+			elif typeof(x) == TYPE_STRING:
+				esito.append(x)
+		for k in nodo:
+			_trova(nodo[k], chiave, esito)
+	elif typeof(nodo) == TYPE_ARRAY:
+		for y in nodo:
+			_trova(y, chiave, esito)
+
+
+## Le azioni, gli eventi e gli scontri di un luogo, e quello che producono.
+func contenuto_luogo(id: String) -> Dictionary:
+	var azioni: Array = avventura.get("azioni", []).filter(func(a): return str(a.get("luogo", "")) == id)
+	var eventi: Array = []
+	for e in avventura.get("eventi", []):
+		var dove: Array = []
+		_trova(e.get("quando", {}), "qualcuno_in", dove)
+		_trova(e.get("quando", {}), "tutti_in", dove)
+		if dove.has(id):
+			eventi.append(e)
+	var sorgenti: Array = []
+	for a in azioni:
+		sorgenti.append(a.get("esiti", {}))
+	for e in eventi:
+		sorgenti.append(e.get("effetti", []))
+	var scontri: Array = []
+	_trova(sorgenti, "scontro", scontri)
+	scontri = _unici(scontri)
+	for sc in scontri:
+		sorgenti.append(avventura.get("scontri", {}).get(sc, {}))
+	var indizi: Array = []
+	_trova(sorgenti, "indizio", indizi)
+	var documenti: Array = []
+	_trova(sorgenti, "documento", documenti)
+	var persone: Array = []
+	_trova(sorgenti, "incontra", persone)
+	for a in azioni:
+		if a.has("con"):
+			persone.append(str(a["con"]))
+	var creature: Array = []
+	for sc in scontri:
+		var dati: Dictionary = avventura.get("scontri", {}).get(sc, {})
+		if dati.has("creatura"):
+			creature.append(str(dati["creatura"]))
+		for c in dati.get("creature", []):
+			if typeof(c) == TYPE_DICTIONARY:
+				creature.append(str(c.get("tipo", "")))
+	var verso: Array = []
+	var luogo: Dictionary = avventura.get("luoghi", {}).get(id, {})
+	for u in luogo.get("uscite", []):
+		verso.append({"id": str(u.get("verso", "")), "condizione": u.has("condizione"), "minuti": u.get("minuti", 0)})
+	var da: Array = []
+	for l in avventura.get("luoghi", {}):
+		for u in avventura["luoghi"][l].get("uscite", []):
+			if u.get("verso", "") == id:
+				da.append(str(l))
+	return {"azioni": azioni, "eventi": eventi, "scontri": scontri, "indizi": _unici(indizi), "documenti": _unici(documenti),
+		"persone": _unici(persone), "creature": _unici(creature), "verso": verso, "da": _unici(da), "mappe": luogo.get("mappa", {}).keys()}
+
+
+func _contenuto_luogo(id: String, v: Dictionary) -> void:
+	var c: Dictionary = contenuto_luogo(id)
+	_dettaglio.add_child(Stile.titolo(str(v.get("nome", id)), 22, Stile.ACCENTO, 200))
+	var descrizione: Label = Stile.a_capo(Stile.etichetta(str(v.get("descrizione", v.get("breve", ""))), 14, Stile.TENUE, 300))
+	descrizione.max_lines_visible = 3
+	descrizione.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_dettaglio.add_child(descrizione)
+	var luoghi: Dictionary = avventura.get("luoghi", {})
+	var verso_id: Array = c["verso"].map(func(u): return u["id"])
+	_riga_voci("Porta a (%d)" % verso_id.size(), _al_massimo(c["verso"].map(func(u): return {"testo": "%s%s" % [luoghi.get(u["id"], {}).get("nome", u["id"]), " (con condizione)" if u["condizione"] else ""], "sezione": "luoghi", "id": u["id"]}), {"testo": "tutti", "sezione": "collegamenti", "id": ""}))
+	# Gli arrivi che non sono gia' uscite: i passaggi a senso unico.
+	var solo_arrivi: Array = c["da"].filter(func(l): return not verso_id.has(l))
+	_riga_voci("Ci si arriva anche da", _al_massimo(solo_arrivi.map(func(l): return {"testo": luoghi.get(l, {}).get("nome", l), "sezione": "luoghi", "id": l}), {"testo": "tutti", "sezione": "collegamenti", "id": ""}))
+	# Le azioni con la stessa etichetta (dormire, aspettare...) diventano una voce sola.
+	var gruppi: Dictionary = {}
+	for a in c["azioni"]:
+		var et: String = str(a.get("etichetta", a["id"])).left(44) + (" [tiro]" if a.has("prova") else "")
+		if not gruppi.has(et):
+			gruppi[et] = []
+		gruppi[et].append(str(a["id"]))
+	var azioni: Array = []
+	for et in gruppi:
+		if gruppi[et].size() == 1:
+			azioni.append({"testo": et, "sezione": "azioni", "id": gruppi[et][0]})
+		else:
+			azioni.append({"testo": "%s (%d varianti)" % [et, gruppi[et].size()], "filtro": id})
+	_riga_voci("Azioni (%d)" % c["azioni"].size(), _al_massimo(azioni, {"testo": "tutte", "filtro": id}))
+	_riga_voci("Indizi che si trovano qui", c["indizi"].map(func(i): return {"testo": avventura.get("indizi", {}).get(i, {}).get("titolo", i), "sezione": "indizi", "id": i}))
+	_riga_voci("Eventi", c["eventi"].map(func(e): return {"testo": str(e.get("id", "")), "sezione": "eventi", "id": str(e.get("id", ""))}))
+	_riga_voci("Scontri", c["scontri"].map(func(x): return {"testo": avventura.get("scontri", {}).get(x, {}).get("nome", x), "sezione": "scontri", "id": x}))
+	_riga_voci("Creature", c["creature"].map(func(x): return {"testo": avventura.get("creature", {}).get(x, {}).get("nome", x), "sezione": "creature", "id": x}))
+	_riga_voci("Persone", c["persone"].map(func(x): return {"testo": avventura.get("png", {}).get(x, {}).get("nome", x)}))
+	_riga_voci("Sulle mappe", c["mappe"].map(func(x): return {"testo": x, "sezione": "mappe", "id": x}))
+	# Documenti e illustrazioni: le immagini, piccole, da toccare.
+	var documenti: Dictionary = avventura.get("documenti", {})
+	if not c["documenti"].is_empty():
+		var riga := HBoxContainer.new()
+		riga.add_theme_constant_override("separation", 8)
+		_dettaglio.add_child(riga)
+		riga.add_child(Stile.etichetta("Documenti e immagini", 13, Stile.TENUE, 150))
+		var flusso := HFlowContainer.new()
+		flusso.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		riga.add_child(flusso)
+		for d in c["documenti"]:
+			var dati: Dictionary = documenti.get(d, {})
+			var file: String = str(dati.get("file", ""))
+			var t: Texture2D = pacchetto.immagine(file) if not file.is_empty() else null
+			var b := Button.new()
+			b.custom_minimum_size = Vector2(84, 84)
+			b.tooltip_text = str(dati.get("titolo", d))
+			if t != null:
+				b.icon = t
+				b.expand_icon = true
+			else:
+				b.text = str(dati.get("titolo", d)).left(12)
+			var nome: String = file
+			b.pressed.connect(func():
+				for k in pacchetto.file:
+					if str(k).ends_with(nome) and not nome.is_empty():
+						_sezione = "immagini"
+						_scelto = k
+				_disegna())
+			flusso.add_child(b)
+	var tasti := HBoxContainer.new()
+	tasti.add_theme_constant_override("separation", 8)
+	_dettaglio.add_child(tasti)
+	var nuova: Button = Stile.bottone("Nuova azione qui", "normale", Vector2(180, 44))
+	nuova.pressed.connect(func():
+		_sezione = "azioni"
+		_filtro_luogo = id
+		_nuovo()
+		var ultima: Dictionary = avventura["azioni"][-1]
+		ultima["luogo"] = id
+		_disegna())
+	tasti.add_child(nuova)
+
+
+## Al massimo MAX_VOCI voci; le altre in una voce sola che apre l'elenco.
+func _al_massimo(voci: Array, altre: Dictionary) -> Array:
+	if voci.size() <= MAX_VOCI:
+		return voci
+	var esito: Array = voci.slice(0, MAX_VOCI - 1)
+	var ultima: Dictionary = altre.duplicate()
+	ultima["testo"] = "e altre %d: %s" % [voci.size() - MAX_VOCI + 1, altre["testo"]]
+	esito.append(ultima)
+	return esito
+
+
+## Una riga dell'elenco di un luogo: etichetta e voci da toccare.
+func _riga_voci(titolo: String, voci: Array) -> void:
+	if voci.is_empty():
+		return
+	var riga := HBoxContainer.new()
+	riga.add_theme_constant_override("separation", 8)
+	_dettaglio.add_child(riga)
+	var t: Label = Stile.etichetta(titolo, 13, Stile.TENUE, 150)
+	t.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	riga.add_child(t)
+	var flusso := HFlowContainer.new()
+	flusso.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	flusso.add_theme_constant_override("h_separation", 6)
+	flusso.add_theme_constant_override("v_separation", 6)
+	riga.add_child(flusso)
+	for voce in voci:
+		var b: Button = Stile.bottone(str(voce["testo"]), "normale", Vector2(0, 32))
+		b.add_theme_font_size_override("font_size", 12)
+		# Le voci si allargano col testo e vanno a capo nella riga.
+		b.clip_text = false
+		if voce.has("filtro"):
+			var f: String = voce["filtro"]
+			b.pressed.connect(func(): _sezione = "azioni"; _filtro_luogo = f; _scelto = ""; _pagina = 0; _disegna())
+		elif voce.has("sezione"):
+			var sez: String = voce["sezione"]
+			var id: String = voce["id"]
+			b.pressed.connect(func(): _sezione = sez; _scelto = id; _pagina = 0; _vista_luogo = "contenuto"; _filtro_luogo = ""; _disegna())
+			if sez == "collegamenti":
+				b.pressed.connect(func(): _scelto = "", CONNECT_DEFERRED)
+		else:
+			b.disabled = true
+		flusso.add_child(b)
+
+
 # --- Panoramica -------------------------------------------------------------
 
 func _panoramica() -> void:
@@ -569,7 +812,7 @@ func _collegamenti() -> void:
 	_dettaglio.add_child(Stile.a_capo(Stile.etichetta("I luoghi e le uscite. Le linee tratteggiate sono uscite con una condizione. Il numero è quante azioni ci sono nel luogo. Tocca un luogo per aprirlo.", 14, Stile.TENUE, 300)))
 	var grafo := GrafoLuoghi.new(avventura)
 	grafo.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	grafo.luogo_scelto.connect(func(id): _sezione = "luoghi"; _scelto = id; _disegna())
+	grafo.luogo_scelto.connect(func(id): _sezione = "luoghi"; _scelto = id; _vista_luogo = "contenuto"; _disegna())
 	_dettaglio.add_child(grafo)
 
 
@@ -724,23 +967,72 @@ func _controllo() -> void:
 	if problemi.size() > 8:
 		_dettaglio.add_child(Stile.etichetta("E altri %d." % (problemi.size() - 8), 14, Stile.ACCENTO, 300))
 	_dettaglio.add_child(Stile.titolo("Partite di prova", 20, Stile.TESTO, 200))
-	_dettaglio.add_child(Stile.a_capo(Stile.etichetta("Il gioco fa cento partite con scelte a caso e segnala che cosa non si raggiunge mai e come finiscono.", 14, Stile.TENUE, 300)))
+	_dettaglio.add_child(Stile.a_capo(Stile.etichetta("Il gioco fa molte partite con scelte a caso: dice come finiscono, che cosa non si raggiunge mai o quasi mai, dove le partite si fermano. Il rapporto completo si scarica in JSON, da dare a Claude per correggere l'avventura.", 14, Stile.TENUE, 300)))
 	var esito: Label = Stile.a_capo(Stile.etichetta("", 14, Stile.TESTO, 300))
-	var avvia: Button = Stile.bottone("Gioca cento partite", "primario", Vector2(220, 44))
-	avvia.pressed.connect(func():
-		avvia.disabled = true
-		esito.text = "In corso"
-		await get_tree().process_frame
-		var r: Dictionary = Collaudo.esegui(avventura, amb, 100)
-		var righe: Array = []
-		for chiusura in r["chiusure"]:
-			righe.append("%d: %s" % [r["chiusure"][chiusura], chiusura])
-		righe.append("Durata media: %d minuti di gioco." % r["minuti_medi"])
-		righe.append("Mai raggiunti: " + (", ".join(r["mai"]) if not r["mai"].is_empty() else "niente"))
-		esito.text = "\n".join(righe)
-		avvia.disabled = false)
-	_dettaglio.add_child(avvia)
+	esito.max_lines_visible = 12
+	esito.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var tasti := HBoxContainer.new()
+	tasti.add_theme_constant_override("separation", 8)
+	_dettaglio.add_child(tasti)
+	var scarica: Button = Stile.bottone("Scarica il rapporto (JSON)", "normale", Vector2(240, 44))
+	var copia: Button = Stile.bottone("Copia il rapporto", "piatto", Vector2(170, 44))
+	scarica.disabled = _collaudo == null
+	copia.disabled = _collaudo == null
+	var avvii: Array = []
+	for n in [100, 500, 1000]:
+		var avvia: Button = Stile.bottone("%d partite" % n, "primario" if n == 500 else "normale", Vector2(130, 44))
+		avvii.append(avvia)
+		var quante: int = n
+		avvia.pressed.connect(func():
+			for x in avvii:
+				x.disabled = true
+			scarica.disabled = true
+			copia.disabled = true
+			var c := Collaudo.new(avventura, amb)
+			var inizio: int = Time.get_ticks_msec()
+			for i in range(quante):
+				c.gioca(i + 1)
+				# Una pausa ogni tanto, perche' la finestra resti viva.
+				if Time.get_ticks_msec() - inizio > 120:
+					esito.text = "Partita %d di %d" % [i + 1, quante]
+					await get_tree().process_frame
+					inizio = Time.get_ticks_msec()
+					if not is_inside_tree():
+						return
+			_collaudo = c
+			esito.text = _testo_collaudo(c)
+			for x in avvii:
+				x.disabled = false
+			scarica.disabled = false
+			copia.disabled = false)
+		tasti.add_child(avvia)
+	var tasti_rapporto := HBoxContainer.new()
+	tasti_rapporto.add_theme_constant_override("separation", 8)
+	_dettaglio.add_child(tasti_rapporto)
+	scarica.pressed.connect(func():
+		var nome: String = "collaudo_%s.json" % pacchetto.id()
+		_stato.text = "Rapporto scaricato: %s" % SceltaFile.scarica(JSON.stringify(_collaudo.rapporto(), "\t").to_utf8_buffer(), nome, "application/json"))
+	tasti_rapporto.add_child(scarica)
+	copia.pressed.connect(func():
+		DisplayServer.clipboard_set(JSON.stringify(_collaudo.rapporto(), "\t"))
+		_stato.text = "Rapporto copiato: incollalo nella chat con Claude.")
+	tasti_rapporto.add_child(copia)
+	if _collaudo != null:
+		esito.text = _testo_collaudo(_collaudo)
 	_dettaglio.add_child(esito)
+
+
+func _testo_collaudo(c: Collaudo) -> String:
+	var r: Dictionary = c.riassunto()
+	var righe: Array = ["%d partite, durata media %d minuti di gioco." % [r["partite"], r["minuti_medi"]]]
+	var chiusure: Array = r["chiusure"].keys()
+	chiusure.sort_custom(func(a, b): return r["chiusure"][a] > r["chiusure"][b])
+	for chiusura in chiusure:
+		righe.append("%d%%  %s" % [roundi(100.0 * r["chiusure"][chiusura] / maxi(r["partite"], 1)), chiusura])
+	righe.append("Mai raggiunti (%d): %s" % [r["mai"].size(), ", ".join(r["mai"]) if not r["mai"].is_empty() else "niente"])
+	if not r["rari"].is_empty():
+		righe.append("Di rado (%d): %s" % [r["rari"].size(), ", ".join(r["rari"])])
+	return "\n".join(righe)
 
 
 # --- Salvataggio ---------------------------------------------------------------

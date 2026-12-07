@@ -90,9 +90,9 @@ static func _di_sistema(pulsante: Button, accetta: String, ancora: Callable) -> 
 
 
 ## Fa scaricare dei byte come file. Fuori dal browser li salva in Download.
-static func scarica(byte: PackedByteArray, nome: String) -> String:
+static func scarica(byte: PackedByteArray, nome: String, tipo: String = "application/zip") -> String:
 	if OS.has_feature("web"):
-		JavaScriptBridge.download_buffer(byte, nome, "application/zip")
+		JavaScriptBridge.download_buffer(byte, nome, tipo)
 		return nome
 	var cartella: String = OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS)
 	var percorso: String = cartella.path_join(nome)

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Controlla un'avventura (file JSON o zip) e la gioca a caso molte volte:
-##   godot --headless --path . -s strumenti/prova_avventura.gd -- /percorso/avventura.json [partite]
+##   godot --headless --path . -s strumenti/prova_avventura.gd -- /percorso/avventura.json [partite] [rapporto.json]
 
 
 func _init() -> void:
@@ -23,11 +23,21 @@ func _init() -> void:
 	var problemi: Array = Partita.controlla(avventura)
 	for riga in problemi:
 		print("PROBLEMA  " + riga)
-	var esito: Dictionary = Collaudo.esegui(avventura, amb, int(argomenti[1]) if argomenti.size() > 1 else 300)
+	var collaudo := Collaudo.new(avventura, amb)
+	for i in range(int(argomenti[1]) if argomenti.size() > 1 else 300):
+		collaudo.gioca(i + 1)
+	var esito: Dictionary = collaudo.riassunto()
+	if argomenti.size() > 2:
+		var f := FileAccess.open(argomenti[2], FileAccess.WRITE)
+		f.store_string(JSON.stringify(collaudo.rapporto(), "\t"))
+		f.close()
+		print("Rapporto salvato in %s" % argomenti[2])
 	print("\nPartite giocate a caso: %d, durata media %d minuti di gioco" % [esito["partite"], esito["minuti_medi"]])
 	for chiusura in esito["chiusure"]:
 		print("  %4d  %s" % [esito["chiusure"][chiusura], chiusura])
 	for riga in esito["mai"]:
 		print("MAI RAGGIUNTO  " + riga)
+	for riga in esito["rari"]:
+		print("RARO  " + riga)
 	print("Riferimenti rotti: %d, contenuti mai raggiunti: %d" % [problemi.size(), esito["mai"].size()])
 	quit(1 if problemi.size() > 0 else 0)
