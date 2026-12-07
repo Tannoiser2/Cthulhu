@@ -1565,14 +1565,15 @@ func _aggiorna_mappa() -> void:
 		var angolo: float = k * TAU / maxi(fuori_mappa.size(), 6)
 		var pos: Vector2 = (centro + Vector2(cos(angolo), sin(angolo)) * 0.16).clamp(Vector2(0.06, 0.06), Vector2(0.94, 0.94))
 		var id_f: String = fuori_mappa[k]
-		segnaposti.append({"id": id_f, "nome": "%s, %s" % [partita.luogo(id_f).get("nome", id_f), Partita.durata(raggiungibili[id_f])], "pos": pos, "stato": "uscita"})
+		segnaposti.append({"id": id_f, "nome": "%s, %s" % [partita.luogo(id_f).get("nome", id_f), Partita.durata(raggiungibili[id_f])], "pos": pos, "stato": "uscita", "fuori_mappa": true})
 	var pedine: Array = []
 	for i in range(partita.gruppo.size()):
 		var membro: Investigatore = partita.gruppo[i]
 		if not membro.morto and not _nascosto_qui(membro):
 			pedine.append({"sigla": _sigla(membro.nome), "colore": Stile.PEDINE[i % Stile.PEDINE.size()], "luogo": partita.luogo_di(membro), "volto": _volto_di(membro), "token": Pedine.di(membro)})
 	_mappa.riempi = bool(scelta.get("riempi", false)) or _telefono
-	_mappa.mostra(immagine, segnaposti, pedine, scelta.get("etichette", "sotto"), partita.nebbie(id_mappa))
+	# Ogni mappa e' coperta finche' non la si esplora, salvo "velo": false.
+	_mappa.mostra(immagine, segnaposti, pedine, scelta.get("etichette", "sotto"), partita.nebbie(id_mappa), scelta.get("velo", true))
 
 
 func _sigla(nome: String) -> String:

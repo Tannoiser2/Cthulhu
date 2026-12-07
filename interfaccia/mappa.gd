@@ -43,7 +43,7 @@ func _init() -> void:
 ## segnaposti: [{id, nome, pos: Vector2 tra 0 e 1, stato: "qui"|"uscita"|"visto"}]
 ## pedine: [{sigla, colore, luogo}]
 ## nebbie: le zone ancora nascoste (vedi Partita.nebbie).
-func mostra(immagine: Texture2D, segnaposti: Array, pedine: Array, etichette: String = "sotto", nebbie: Array = []) -> void:
+func mostra(immagine: Texture2D, segnaposti: Array, pedine: Array, etichette: String = "sotto", nebbie: Array = [], velo: Variant = null) -> void:
 	var nuova: Vector2 = immagine.get_size() if immagine != null else Vector2(400, 400)
 	if nuova != _dimensione or _immagine.texture != immagine:
 		_da_adattare = true
@@ -53,6 +53,7 @@ func mostra(immagine: Texture2D, segnaposti: Array, pedine: Array, etichette: St
 	_immagine.size = _dimensione
 	_contenuto.size = _dimensione
 	_nebbia.imposta(nebbie, _dimensione)
+	_imposta_velo(velo, segnaposti)
 	for figlio in _contenuto.get_children():
 		if figlio != _immagine and figlio != _nebbia:
 			_contenuto.remove_child(figlio)
@@ -307,3 +308,24 @@ func _limita() -> void:
 	var bordo: Vector2 = size * 0.25
 	_contenuto.position.x = clampf(_contenuto.position.x, bordo.x - estesa.x, size.x - bordo.x)
 	_contenuto.position.y = clampf(_contenuto.position.y, bordo.y - estesa.y, size.y - bordo.y)
+
+
+## Il velo: la mappa e' coperta, tranne attorno ai luoghi che si conoscono.
+## velo: null o false = mappa scoperta; true o {"raggio": r, "uscite": r2}
+## con i raggi in frazioni del lato lungo dell'immagine. Dove si e' stati la
+## mappa resta scoperta; dove si puo' andare se ne intravede l'imbocco.
+func _imposta_velo(velo: Variant, segnaposti: Array) -> void:
+	if velo == null or (typeof(velo) == TYPE_BOOL and not velo):
+		_nebbia.imposta_velo(false, [], _dimensione)
+		return
+	var conf: Dictionary = velo if typeof(velo) == TYPE_DICTIONARY else {}
+	var lato: float = maxf(_dimensione.x, _dimensione.y)
+	var r_visto: float = float(conf.get("raggio", 0.11)) * lato
+	var r_uscita: float = float(conf.get("uscite", 0.05)) * lato
+	var fori: Array = []
+	for s in segnaposti:
+		if s.get("fuori_mappa", false):
+			continue
+		var stato: String = s["stato"]
+		fori.append({"id": s["id"], "pos": Vector2(s["pos"]) * _dimensione, "raggio": r_uscita if stato == "uscita" else r_visto, "forza": 0.5 if stato == "uscita" else 1.0})
+	_nebbia.imposta_velo(true, fori, _dimensione)
