@@ -20,6 +20,9 @@ func _vai() -> void:
 	await _foto(args[2] + "_luogo.png")
 	e._vista_luogo = "contenuto"; e._sezione = "azioni"; e._filtro_luogo = args[1]; e._scelto = ""; e._disegna()
 	await _foto(args[2] + "_azioni.png")
+	if args.size() > 3:
+		e._sezione = "mappe"; e._scelto = args[3]; e._stanza = "stanza_" + args[1]; e._filtro_luogo = ""; e._disegna()
+		await _foto(args[2] + "_stanze.png")
 	e._sezione = "controllo"; e._scelto = ""; e._filtro_luogo = ""
 	var c := Collaudo.new(p.avventura, amb)
 	for i in range(40): c.gioca(i + 1)

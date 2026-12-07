@@ -23,6 +23,9 @@ uniform vec2 dim = vec2(100.0);
 uniform int n = 0;
 uniform vec4 fori[64];
 uniform float opacita = 0.985;
+uniform sampler2D maschera : filter_linear, hint_default_black;
+uniform bool con_maschera = false;
+uniform vec2 passo_maschera = vec2(0.002);
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float rumore(vec2 p) {
@@ -43,14 +46,41 @@ void fragment() {
 		float v = 1.0 - smoothstep(f.z * 0.55, f.z, d);
 		vis = max(vis, v * f.w);
 	}
+	if (con_maschera) {
+		// Le stanze scoperte, con i bordi un po' sfumati.
+		float m = 0.0;
+		for (int dx = -2; dx <= 2; dx++) {
+			for (int dy = -2; dy <= 2; dy++) {
+				m += texture(maschera, UV + vec2(float(dx), float(dy)) * passo_maschera).r;
+			}
+		}
+		vis = max(vis, m / 25.0);
+	}
 	float a = opacita * (1.0 - vis);
 	COLOR = vec4(vec3(0.035, 0.028, 0.022) + r1 * 0.025, a);
 }
 """
 
 
+## Le stanze scoperte si disegnano, bianche su nero, in una vista a parte
+## che fa da maschera al velo.
+var _vista_stanze: SubViewport
+var _poligoni: Dictionary = {}   # id stanza -> Polygon2D
+const LATO_MASCHERA := 768.0
+
+
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vista_stanze = SubViewport.new()
+	_vista_stanze.transparent_bg = false
+	_vista_stanze.disable_3d = true
+	_vista_stanze.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_vista_stanze.size = Vector2i(64, 64)
+	var fondo := ColorRect.new()
+	fondo.color = Color.BLACK
+	fondo.size = Vector2(4096, 4096)
+	_vista_stanze.add_child(fondo)
+	add_child(_vista_stanze)
 	_velo = ColorRect.new()
 	_velo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var materiale := ShaderMaterial.new()
@@ -67,6 +97,9 @@ func _init() -> void:
 func azzera() -> void:
 	_zone = {}
 	_fori = {}
+	for id in _poligoni:
+		_poligoni[id].queue_free()
+	_poligoni = {}
 	queue_redraw()
 
 
@@ -94,6 +127,46 @@ func imposta_velo(attivo: bool, fori: Array, dimensione: Vector2) -> void:
 	_fori = nuovi
 	_aggiorna_velo()
 	set_process(true)
+
+
+## Le stanze scoperte: [{id, punti: [[x, y] in frazioni]}]. Le nuove si
+## accendono piano; senza stanze la maschera non si usa.
+func imposta_stanze(stanze: Array, dimensione: Vector2) -> void:
+	var m: ShaderMaterial = _velo.material
+	var scala: float = LATO_MASCHERA / maxf(maxf(dimensione.x, dimensione.y), 1.0)
+	var lato := Vector2i(maxi(1, int(dimensione.x * scala)), maxi(1, int(dimensione.y * scala)))
+	if _vista_stanze.size != lato:
+		_vista_stanze.size = lato
+	m.set_shader_parameter("passo_maschera", Vector2(2.0 / lato.x, 2.0 / lato.y))
+	var restano: Dictionary = {}
+	for s in stanze:
+		var id: String = str(s.get("id", ""))
+		restano[id] = true
+		var poligono: Polygon2D = _poligoni.get(id)
+		if poligono == null:
+			poligono = Polygon2D.new()
+			poligono.color = Color.WHITE
+			# Le stanze gia' scoperte quando si apre la mappa non si accendono.
+			poligono.modulate.a = 0.0 if not _poligoni.is_empty() else 1.0
+			_vista_stanze.add_child(poligono)
+			_poligoni[id] = poligono
+			if poligono.modulate.a < 1.0 and is_inside_tree():
+				create_tween().tween_property(poligono, "modulate:a", 1.0, 0.9)
+		var punti := PackedVector2Array()
+		for p in s.get("punti", []):
+			punti.append(Vector2(float(p[0]) * lato.x, float(p[1]) * lato.y))
+		poligono.polygon = punti
+	for id in _poligoni.keys():
+		if not restano.has(id):
+			_poligoni[id].queue_free()
+			_poligoni.erase(id)
+	m.set_shader_parameter("con_maschera", not stanze.is_empty() or not _poligoni.is_empty())
+	m.set_shader_parameter("maschera", _vista_stanze.get_texture())
+
+
+## Quante stanze sono scoperte (per le prove).
+func stanze_aperte() -> Array:
+	return _poligoni.keys()
 
 
 ## Quanti fori sono aperti, e quanto (per le prove).

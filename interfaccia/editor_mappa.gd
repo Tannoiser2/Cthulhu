@@ -6,6 +6,20 @@ extends Control
 
 signal zona_disegnata(area: Array)
 signal zona_scelta(id: String)
+## Stanze: i muri della mappa. Si sceglie una stanza toccandola, si
+## trascinano i suoi vertici, si aggiunge un vertice toccando un "+" a meta'
+## di un lato; trascinando sul vuoto si disegna una stanza nuova.
+signal stanza_scelta(id: String)
+signal stanza_disegnata(area: Array)
+signal stanze_cambiate
+
+## "zone" (nebbia a rettangoli) o "stanze" (muri).
+var modo: String = "zone"
+var stanze: Array = []
+var stanza: String = ""
+var vertice: int = -1
+var _trascina_vertice: int = -1
+const PRESA := 20.0
 
 var immagine: Texture2D
 ## [{id, nome, pos: Vector2 in frazioni}]
@@ -44,7 +58,9 @@ func _draw() -> void:
 	if immagine != null:
 		draw_texture_rect(immagine, q, false)
 	var carattere: Font = Stile.INTERFACCIA
-	for n in nebbia:
+	if modo == "stanze":
+		_disegna_stanze(q, carattere)
+	for n in (nebbia if modo == "zone" else []):
 		var punti: PackedVector2Array = NebbiaMappa.punti_di(n, q.size)
 		for k in range(punti.size()):
 			punti[k] += q.position
@@ -75,7 +91,77 @@ func _draw() -> void:
 		draw_rect(r, Stile.ACCENTO, false, 2.0)
 
 
+func _punti_stanza(st: Dictionary, q: Rect2) -> PackedVector2Array:
+	var punti := PackedVector2Array()
+	for p in st.get("punti", []):
+		punti.append(q.position + Vector2(float(p[0]), float(p[1])) * q.size)
+	return punti
+
+
+func _stanza_scelta() -> Dictionary:
+	for st in stanze:
+		if str(st.get("id", "")) == stanza:
+			return st
+	return {}
+
+
+func _disegna_stanze(q: Rect2, carattere: Font) -> void:
+	for st in stanze:
+		var punti: PackedVector2Array = _punti_stanza(st, q)
+		if punti.size() < 3:
+			continue
+		var scelta_qui: bool = str(st.get("id", "")) == stanza
+		draw_colored_polygon(punti, Color(Stile.ACCENTO, 0.3) if scelta_qui else Color(0.35, 0.55, 0.75, 0.22))
+		var bordo: PackedVector2Array = punti.duplicate()
+		bordo.append(punti[0])
+		draw_polyline(bordo, Stile.ACCENTO if scelta_qui else Color(0.3, 0.5, 0.75, 0.95), 3.0 if scelta_qui else 2.0)
+		if scelta_qui:
+			for i in range(punti.size()):
+				var medio: Vector2 = (punti[i] + punti[(i + 1) % punti.size()]) * 0.5
+				draw_circle(medio, 6, Color(Stile.SU_ACCENTO, 0.85))
+				draw_line(medio - Vector2(4, 0), medio + Vector2(4, 0), Stile.ACCENTO, 2.0)
+				draw_line(medio - Vector2(0, 4), medio + Vector2(0, 4), Stile.ACCENTO, 2.0)
+			for i in range(punti.size()):
+				draw_circle(punti[i], 8 if i == vertice else 6, Stile.ACCENTO if i == vertice else Stile.TESTO)
+				draw_circle(punti[i], 8 if i == vertice else 6, Stile.SU_ACCENTO, false, 2.0)
+
+
+## Stanze: tocco, trascinamento di un vertice, "+" sui lati, stanza nuova.
+func _tocco_stanze(premuto: bool, rilasciato: bool, dove: Vector2) -> bool:
+	var q: Rect2 = _quadro()
+	var st: Dictionary = _stanza_scelta()
+	if premuto and not st.is_empty():
+		var punti: PackedVector2Array = _punti_stanza(st, q)
+		for i in range(punti.size()):
+			if punti[i].distance_to(dove) < PRESA:
+				vertice = i
+				_trascina_vertice = i
+				queue_redraw()
+				return true
+		for i in range(punti.size()):
+			var medio: Vector2 = (punti[i] + punti[(i + 1) % punti.size()]) * 0.5
+			if medio.distance_to(dove) < PRESA:
+				var p: Vector2 = _in_frazioni(dove)
+				st["punti"].insert(i + 1, [snappedf(p.x, 0.0001), snappedf(p.y, 0.0001)])
+				vertice = i + 1
+				_trascina_vertice = i + 1
+				queue_redraw()
+				return true
+	if rilasciato and _trascina_vertice >= 0:
+		_trascina_vertice = -1
+		stanze_cambiate.emit()
+		return true
+	return false
+
+
 func _gui_input(evento: InputEvent) -> void:
+	if modo == "stanze" and _trascina_vertice >= 0 and ((evento is InputEventMouseMotion and evento.button_mask & MOUSE_BUTTON_MASK_LEFT) or (evento is InputEventScreenDrag and evento.index == 0)):
+		var p: Vector2 = _in_frazioni(evento.position)
+		var st: Dictionary = _stanza_scelta()
+		if not st.is_empty() and _trascina_vertice < st["punti"].size():
+			st["punti"][_trascina_vertice] = [snappedf(p.x, 0.0001), snappedf(p.y, 0.0001)]
+			queue_redraw()
+		return
 	var premuto: bool = false
 	var rilasciato: bool = false
 	var dove: Vector2 = Vector2.ZERO
@@ -94,6 +180,8 @@ func _gui_input(evento: InputEvent) -> void:
 		return
 	else:
 		return
+	if modo == "stanze" and _tocco_stanze(premuto, rilasciato, dove):
+		return
 	if premuto:
 		_inizio = dove
 		_ora = dove
@@ -103,7 +191,23 @@ func _gui_input(evento: InputEvent) -> void:
 		_inizio = Vector2(-1, -1)
 		_ora = Vector2(-1, -1)
 		queue_redraw()
-		if absf(a.x - b.x) > 0.02 and absf(a.y - b.y) > 0.02:
+		if absf(a.x - b.x) > 0.02 and absf(a.y - b.y) > 0.02 and modo == "stanze":
+			stanza_disegnata.emit([snappedf(minf(a.x, b.x), 0.001), snappedf(minf(a.y, b.y), 0.001), snappedf(maxf(a.x, b.x), 0.001), snappedf(maxf(a.y, b.y), 0.001)])
+		elif modo == "stanze":
+			# Un tocco: la stanza sotto il dito (la piu' piccola, se si sovrappongono).
+			var q: Rect2 = _quadro()
+			var trovata: String = ""
+			var area_min: float = INF
+			for st in stanze:
+				var punti: PackedVector2Array = _punti_stanza(st, q)
+				if punti.size() >= 3 and Geometry2D.is_point_in_polygon(dove, punti):
+					var area: float = absf(_area(punti))
+					if area < area_min:
+						area_min = area
+						trovata = str(st.get("id", ""))
+			vertice = -1
+			stanza_scelta.emit(trovata)
+		elif absf(a.x - b.x) > 0.02 and absf(a.y - b.y) > 0.02:
 			zona_disegnata.emit([snappedf(minf(a.x, b.x), 0.001), snappedf(minf(a.y, b.y), 0.001), snappedf(maxf(a.x, b.x), 0.001), snappedf(maxf(a.y, b.y), 0.001)])
 		else:
 			# Un tocco: si sceglie la zona sotto il dito (l'ultima disegnata sta sopra).
@@ -114,3 +218,11 @@ func _gui_input(evento: InputEvent) -> void:
 					zona_scelta.emit(str(nebbia[i].get("id", "")))
 					return
 			zona_scelta.emit("")
+
+
+static func _area(punti: PackedVector2Array) -> float:
+	var a: float = 0.0
+	for i in range(punti.size()):
+		var j: int = (i + 1) % punti.size()
+		a += punti[i].x * punti[j].y - punti[j].x * punti[i].y
+	return a * 0.5

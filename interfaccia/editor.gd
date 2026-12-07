@@ -821,6 +821,9 @@ func _collegamenti() -> void:
 # --- Mappe e nebbia: le zone che i giocatori non hanno ancora scoperto ------
 
 var _zona: String = ""
+var _modo_mappa: String = "stanze"
+var _stanza: String = ""
+var _vertice: int = -1
 
 
 func _mappe() -> void:
@@ -831,15 +834,26 @@ func _mappe() -> void:
 		_scelto = mappe.keys()[0] if not mappe.is_empty() else ""
 		_zona = ""
 	for id in mappe:
-		var b: Button = Stile.bottone("%s (%d zone)" % [id, mappe[id].get("nebbia", []).size()], "primario" if id == _scelto else "normale", Vector2(280, 40))
+		var b: Button = Stile.bottone("%s (%d stanze, %d zone)" % [id, mappe[id].get("stanze", []).size(), mappe[id].get("nebbia", []).size()], "primario" if id == _scelto else "normale", Vector2(280, 40))
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var scelto: String = id
-		b.pressed.connect(func(): _scelto = scelto; _zona = ""; _disegna())
+		b.pressed.connect(func(): _scelto = scelto; _zona = ""; _stanza = ""; _vertice = -1; _disegna())
 		_lista.add_child(b)
 	if _scelto.is_empty():
 		_dettaglio.add_child(Stile.a_capo(Stile.etichetta("Il modulo non ha mappe.", 15, Stile.TENUE, 300)))
 		return
 	var mappa: Dictionary = mappe[_scelto]
+	var schede := HBoxContainer.new()
+	schede.add_theme_constant_override("separation", 6)
+	_dettaglio.add_child(schede)
+	for scheda in [["stanze", "Stanze e muri"], ["zone", "Zone di nebbia"]]:
+		var b: Button = Stile.bottone(scheda[1], "primario" if _modo_mappa == scheda[0] else "piatto", Vector2(170, 40))
+		var m: String = scheda[0]
+		b.pressed.connect(func(): _modo_mappa = m; _disegna())
+		schede.add_child(b)
+	if _modo_mappa == "stanze":
+		_stanze_mappa(mappa)
+		return
 	var nebbia: Array = mappa.get("nebbia", [])
 	_dettaglio.add_child(Stile.a_capo(Stile.etichetta("Trascina sulla mappa per coprire una zona: resta scura (buio) o tagliata via (ritaglio) finché qualcuno non entra in uno dei suoi luoghi. Tocca una zona per modificarla.", 13, Stile.TENUE, 300)))
 	var vista := EditorMappa.new()
@@ -903,6 +917,86 @@ func _mappe() -> void:
 	via.pressed.connect(func():
 		nebbia.erase(zona)
 		_zona = ""
+		_segna_modificato()
+		_disegna())
+	riga.add_child(via)
+
+
+## Le stanze: ogni stanza resta al buio finche' qualcuno non entra in uno
+## dei suoi luoghi. La prima versione la ricava lo strumento stanze.py dalla
+## mappa; qui si correggono i muri.
+func _stanze_mappa(mappa: Dictionary) -> void:
+	var stanze: Array = mappa.get("stanze", [])
+	mappa["stanze"] = stanze
+	_dettaglio.add_child(Stile.a_capo(Stile.etichetta("Tocca una stanza per sceglierla; trascina i suoi punti per spostare i muri, tocca un + per aggiungere un punto. Trascina sul vuoto per una stanza nuova.", 13, Stile.TENUE, 300)))
+	var vista := EditorMappa.new()
+	vista.modo = "stanze"
+	vista.immagine = pacchetto.immagine(str(mappa.get("file", "")))
+	vista.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vista.custom_minimum_size = Vector2(300, 260)
+	vista.stanze = stanze
+	vista.stanza = _stanza
+	vista.vertice = _vertice
+	for id_luogo in avventura.get("luoghi", {}):
+		var dove: Dictionary = avventura["luoghi"][id_luogo].get("mappa", {})
+		if dove.has(_scelto):
+			vista.luoghi.append({"id": id_luogo, "nome": avventura["luoghi"][id_luogo].get("nome", id_luogo), "pos": Vector2(dove[_scelto][0], dove[_scelto][1])})
+	vista.stanza_scelta.connect(func(id): _stanza = id; _vertice = -1; _disegna())
+	vista.stanze_cambiate.connect(func(): _vertice = vista.vertice; _segna_modificato())
+	vista.stanza_disegnata.connect(func(area: Array):
+		var dentro: Array = []
+		for l in vista.luoghi:
+			if l["pos"].x >= area[0] and l["pos"].x <= area[2] and l["pos"].y >= area[1] and l["pos"].y <= area[3]:
+				dentro.append(l["id"])
+		var nuovo_id: String = "stanza_" + (dentro[0] if not dentro.is_empty() else str(stanze.size() + 1))
+		while stanze.any(func(n): return n.get("id", "") == nuovo_id):
+			nuovo_id += "b"
+		stanze.append({"id": nuovo_id, "punti": [[area[0], area[1]], [area[2], area[1]], [area[2], area[3]], [area[0], area[3]]], "luoghi": dentro})
+		_stanza = nuovo_id
+		_segna_modificato()
+		_disegna())
+	_dettaglio.add_child(vista)
+	var st: Dictionary = {}
+	for n in stanze:
+		if n.get("id", "") == _stanza:
+			st = n
+	if st.is_empty():
+		return
+	var riga := HBoxContainer.new()
+	riga.add_theme_constant_override("separation", 8)
+	_dettaglio.add_child(riga)
+	var nome := LineEdit.new()
+	nome.text = str(st.get("id", ""))
+	nome.custom_minimum_size = Vector2(150, 40)
+	riga.add_child(nome)
+	var luoghi := LineEdit.new()
+	luoghi.text = ", ".join(st.get("luoghi", []))
+	luoghi.placeholder_text = "luoghi che la scoprono"
+	luoghi.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	luoghi.custom_minimum_size = Vector2(160, 40)
+	riga.add_child(luoghi)
+	var applica: Button = Stile.bottone("Applica", "primario", Vector2(90, 40))
+	applica.pressed.connect(func():
+		st["id"] = nome.text.strip_edges().replace(" ", "_")
+		st["luoghi"] = Array(luoghi.text.split(",", false)).map(func(x): return x.strip_edges()).filter(func(x): return not x.is_empty())
+		_stanza = st["id"]
+		_segna_modificato()
+		_disegna())
+	riga.add_child(applica)
+	var togli: Button = Stile.bottone("Togli punto", "normale", Vector2(110, 40))
+	togli.disabled = vista.vertice < 0 or st.get("punti", []).size() <= 3
+	togli.pressed.connect(func():
+		if vista.vertice >= 0 and st["punti"].size() > 3:
+			st["punti"].remove_at(vista.vertice)
+			_vertice = -1
+			_segna_modificato()
+			_disegna())
+	vista.stanze_cambiate.connect(func(): togli.disabled = vista.vertice < 0 or st.get("punti", []).size() <= 3)
+	riga.add_child(togli)
+	var via: Button = Stile.bottone("Elimina stanza", "piatto", Vector2(130, 40))
+	via.pressed.connect(func():
+		stanze.erase(st)
+		_stanza = ""
 		_segna_modificato()
 		_disegna())
 	riga.add_child(via)

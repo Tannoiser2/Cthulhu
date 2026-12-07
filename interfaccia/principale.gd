@@ -1580,7 +1580,7 @@ func _aggiorna_mappa() -> void:
 			pedine.append({"sigla": _sigla(membro.nome), "colore": Stile.PEDINE[i % Stile.PEDINE.size()], "luogo": partita.luogo_di(membro), "volto": _volto_di(membro), "token": Pedine.di(membro)})
 	_mappa.riempi = bool(scelta.get("riempi", false)) or _telefono
 	# Ogni mappa e' coperta finche' non la si esplora, salvo "velo": false.
-	_mappa.mostra(immagine, segnaposti, pedine, scelta.get("etichette", "sotto"), partita.nebbie(id_mappa), scelta.get("velo", true))
+	_mappa.mostra(immagine, segnaposti, pedine, scelta.get("etichette", "sotto"), partita.nebbie(id_mappa), scelta.get("velo", true), partita.stanze_svelate(id_mappa))
 
 
 func _sigla(nome: String) -> String:

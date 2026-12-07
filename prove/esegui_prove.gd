@@ -39,6 +39,7 @@ func _init() -> void:
 	_prove_sorteggi()
 	_prove_indagine_libera()
 	_prove_nessuno_agisce()
+	_prove_stanze()
 	_prove_equipaggiamento()
 	_prove_bestiario()
 	_prove_incantesimi_in_scontro()
@@ -1703,3 +1704,17 @@ func _prove_nessuno_agisce() -> void:
 	bea.morente = true
 	q.sblocca()
 	uguale([bea.morto, q.finale], [true, "_perduti"], "solo moribondi: l'avventura finisce")
+
+
+## Le stanze di una mappa si scoprono quando qualcuno entra in un loro luogo.
+func _prove_stanze() -> void:
+	var av: Dictionary = _avventura()
+	var luogo: String = av["inizio"]["luogo"]
+	av["mappe"] = {"m": {"file": "x.png", "stanze": [
+		{"id": "qui", "punti": [[0, 0], [0.5, 0], [0.5, 0.5]], "luoghi": [luogo]},
+		{"id": "altrove", "punti": [[0.5, 0.5], [1, 0.5], [1, 1]], "luoghi": ["nessuno"]},
+		{"id": "svelabile", "punti": [[0, 0.5], [0.5, 0.5], [0, 1]], "luoghi": []}]}}
+	var p: Partita = Partita.nuova(av, _amb, [_inv({"nome": "Ada"})], Dadi.new(3))
+	uguale(p.stanze_svelate("m").map(func(n): return n["id"]), ["qui"], "si vede solo la stanza dove si e'")
+	p.fatti["nebbia_svelata:svelabile"] = true
+	uguale(p.stanze_svelate("m").map(func(n): return n["id"]), ["qui", "svelabile"], "una stanza si svela come una zona di nebbia")

@@ -189,6 +189,13 @@ func nebbie(id_mappa: String) -> Array:
 	return elenco
 
 
+## Le stanze di una mappa (muri ricavati dall'immagine o disegnati
+## nell'editor): una stanza si scopre come una zona di nebbia, quando
+## qualcuno entra in uno dei suoi luoghi, con "rivela" o con {"svela": id}.
+func stanze_svelate(id_mappa: String) -> Array:
+	return avventura.get("mappe", {}).get(id_mappa, {}).get("stanze", []).filter(func(n): return svelata(n))
+
+
 ## Un luogo mai visitato che sta su una mappa di interni con le uscite
 ## anonime: chi gioca non deve sapere che cosa c'e', solo dove porta.
 func anonimo(id_luogo: String) -> bool:

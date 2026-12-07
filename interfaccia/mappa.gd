@@ -43,7 +43,7 @@ func _init() -> void:
 ## segnaposti: [{id, nome, pos: Vector2 tra 0 e 1, stato: "qui"|"uscita"|"visto"}]
 ## pedine: [{sigla, colore, luogo}]
 ## nebbie: le zone ancora nascoste (vedi Partita.nebbie).
-func mostra(immagine: Texture2D, segnaposti: Array, pedine: Array, etichette: String = "sotto", nebbie: Array = [], velo: Variant = null) -> void:
+func mostra(immagine: Texture2D, segnaposti: Array, pedine: Array, etichette: String = "sotto", nebbie: Array = [], velo: Variant = null, stanze: Array = []) -> void:
 	var nuova: Vector2 = immagine.get_size() if immagine != null else Vector2(400, 400)
 	if nuova != _dimensione or _immagine.texture != immagine:
 		_da_adattare = true
@@ -54,6 +54,7 @@ func mostra(immagine: Texture2D, segnaposti: Array, pedine: Array, etichette: St
 	_contenuto.size = _dimensione
 	_nebbia.imposta(nebbie, _dimensione)
 	_imposta_velo(velo, segnaposti)
+	_nebbia.imposta_stanze(stanze, _dimensione)
 	for figlio in _contenuto.get_children():
 		if figlio != _immagine and figlio != _nebbia:
 			_contenuto.remove_child(figlio)
