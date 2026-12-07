@@ -283,7 +283,10 @@ static func messaggi(partita: Partita, inv: Investigatore, testo: String) -> Arr
 	righe.append("AZIONI DISPONIBILI:\n" + ("\n".join(azioni) if not azioni.is_empty() else "- nessuna"))
 	var uscite: Array = []
 	for u in partita.uscite(inv):
-		uscite.append("- %s: %s" % [u["verso"], partita.luogo(u["verso"]).get("nome", u["verso"])])
+		if partita.anonimo(u["verso"]):
+			uscite.append("- %s: un passaggio verso un luogo mai visto (non nominarlo e non descriverlo)" % u["verso"])
+		else:
+			uscite.append("- %s: %s" % [u["verso"], partita.luogo(u["verso"]).get("nome", u["verso"])])
 	righe.append("LUOGHI RAGGIUNGIBILI:\n" + ("\n".join(uscite) if not uscite.is_empty() else "- nessuno"))
 	righe.append("RICHIESTA DEL GIOCATORE: " + testo)
 	return [{"role": "system", "content": ISTRUZIONI}, {"role": "user", "content": "\n".join(righe)}]

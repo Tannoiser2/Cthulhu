@@ -189,6 +189,17 @@ func nebbie(id_mappa: String) -> Array:
 	return elenco
 
 
+## Un luogo mai visitato che sta su una mappa di interni con le uscite
+## anonime: chi gioca non deve sapere che cosa c'e', solo dove porta.
+func anonimo(id_luogo: String) -> bool:
+	if visitati.has(id_luogo):
+		return false
+	for m in luogo(id_luogo).get("mappa", {}):
+		if avventura.get("mappe", {}).get(m, {}).get("uscite_anonime", false):
+			return true
+	return false
+
+
 func svelata(n: Dictionary) -> bool:
 	var id: String = str(n.get("id", ""))
 	if fatti.has("nebbia_coperta:" + id):

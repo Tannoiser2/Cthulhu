@@ -1539,6 +1539,8 @@ func _aggiorna_mappa() -> void:
 			_uscite.add_child(va)
 		return
 	var segnaposti: Array = []
+	# Negli interni, dove non si e' ancora stati si legge solo la direzione.
+	var anonime: bool = bool(scelta.get("uscite_anonime", false))
 	for id in partita.avventura.get("luoghi", {}):
 		var dove: Dictionary = partita.luogo(id).get("mappa", {})
 		if not dove.has(id_mappa):
@@ -1550,6 +1552,8 @@ func _aggiorna_mappa() -> void:
 			continue
 		var stato: String = "qui" if id == qui else ("uscita" if raggiungibili.has(id) else "visto")
 		var nome_luogo: String = partita.luogo(id).get("nome", id)
+		if stato == "uscita" and anonime and not partita.visitati.has(id):
+			nome_luogo = _uscita_anonima(id, qui, id_mappa)
 		if stato == "uscita":
 			nome_luogo += ", " + Partita.durata(raggiungibili[id])
 		segnaposti.append({"id": id, "nome": nome_luogo, "pos": Vector2(dove[id_mappa][0], dove[id_mappa][1]), "stato": stato})
@@ -1565,7 +1569,10 @@ func _aggiorna_mappa() -> void:
 		var angolo: float = k * TAU / maxi(fuori_mappa.size(), 6)
 		var pos: Vector2 = (centro + Vector2(cos(angolo), sin(angolo)) * 0.16).clamp(Vector2(0.06, 0.06), Vector2(0.94, 0.94))
 		var id_f: String = fuori_mappa[k]
-		segnaposti.append({"id": id_f, "nome": "%s, %s" % [partita.luogo(id_f).get("nome", id_f), Partita.durata(raggiungibili[id_f])], "pos": pos, "stato": "uscita", "fuori_mappa": true})
+		var nome_f: String = partita.luogo(id_f).get("nome", id_f)
+		if anonime and not partita.visitati.has(id_f):
+			nome_f = str(partita.luogo(id_f).get("uscita_anonima", "Un altro passaggio"))
+		segnaposti.append({"id": id_f, "nome": "%s, %s" % [nome_f, Partita.durata(raggiungibili[id_f])], "pos": pos, "stato": "uscita", "fuori_mappa": true})
 	var pedine: Array = []
 	for i in range(partita.gruppo.size()):
 		var membro: Investigatore = partita.gruppo[i]
@@ -2856,6 +2863,26 @@ func _corri(scelta: Dictionary) -> void:
 	_pagina_azioni = 0
 	_nuova_pagina(prima)
 	_aggiorna()
+
+
+## Un'uscita verso un luogo mai visto, su una mappa di interni: solo la
+## direzione rispetto a dove si e' ("Passaggio a nord-ovest"), o il testo
+## "uscita_anonima" del luogo ("Giù, in fondo al pozzo").
+func _uscita_anonima(verso: String, qui: String, id_mappa: String) -> String:
+	var proprio: String = str(partita.luogo(verso).get("uscita_anonima", ""))
+	if not proprio.is_empty():
+		return proprio
+	var a: Array = partita.luogo(qui).get("mappa", {}).get(id_mappa, [])
+	var b: Array = partita.luogo(verso).get("mappa", {}).get(id_mappa, [])
+	if a.size() < 2 or b.size() < 2:
+		return "Un passaggio"
+	var d := Vector2(float(b[0]) - float(a[0]), float(b[1]) - float(a[1]))
+	if d.length() < 0.03:
+		return "Un passaggio qui vicino"
+	# Nord in alto: l'asse y dell'immagine scende verso sud.
+	var nomi: Array = ["est", "sud-est", "sud", "sud-ovest", "ovest", "nord-ovest", "nord", "nord-est"]
+	var settore: int = int(round(fposmod(d.angle(), TAU) / (TAU / 8.0))) % 8
+	return "Passaggio a " + nomi[settore]
 
 
 func _gioca(mossa: Callable) -> void:
