@@ -1611,6 +1611,9 @@ func _aggiorna_azioni() -> void:
 		voci.append({"titolo": "Accetta il fallimento", "sotto": "", "tipo": "normale", "fai": func(): _gioca(func(): partita.accetta_sospeso())})
 	elif not inv.puo_agire():
 		_guida.text = "%s non può agire. Scegli un altro investigatore." % inv.nome
+		if partita.ferma() and scontro == null and inseguimento == null:
+			_guida.text = "%s non può agire, e nessun altro può farlo per lui." % inv.nome
+			(func(): if partita != null and partita.ferma(): _gioca(func(): partita.sblocca())).call_deferred()
 	elif partita.gruppo.size() > 1 and not partita.di_turno(inv):
 		# Gruppo diviso: tocca a chi e' piu' indietro nell'orario.
 		var tocca: Investigatore = partita.prossimo_di_turno()

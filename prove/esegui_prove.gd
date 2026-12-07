@@ -38,6 +38,7 @@ func _init() -> void:
 	_prove_personaggi()
 	_prove_sorteggi()
 	_prove_indagine_libera()
+	_prove_nessuno_agisce()
 	_prove_equipaggiamento()
 	_prove_bestiario()
 	_prove_incantesimi_in_scontro()
@@ -1680,3 +1681,25 @@ func _prove_tempo_e_orari() -> void:
 	uguale([ids.has("compra"), ids.has("_aspetta_apertura")], [false, true], "nel luogo chiuso solo l'attesa")
 	p2.esegui("_aspetta_apertura", c)
 	uguale([p2.giorno(), p2.ora(), p2.chiuso("negozio")], [2, "09:00", false], "si aspetta l'apertura")
+
+
+## Se l'unico investigatore e' bloccato da un episodio di follia, la
+## partita non resta ferma; se restano solo moribondi, finisce.
+func _prove_nessuno_agisce() -> void:
+	var ada: Investigatore = _inv({"nome": "Ada"})
+	var p: Partita = Partita.nuova(_avventura(), _amb, [ada], Dadi.new(3))
+	p.scontro_richiesto = ""
+	ada.episodio = {"numero": 6, "nome": "Isteria", "turni": 5, "reale": true}
+	uguale([ada.puo_agire(), p.ferma()], [false, true], "isteria da solo: la partita e' ferma")
+	var prima: int = p.minuti
+	p.sblocca()
+	uguale([ada.puo_agire(), p.ferma(), p.minuti > prima, p.finale], [true, false, true, ""], "l'episodio si placa dopo qualche minuto")
+	ada.svenuto = true
+	p.sblocca()
+	uguale([ada.puo_agire(), ada.pf >= 1], [true, true], "chi e' svenuto da solo rinviene")
+	var bea: Investigatore = _inv({"nome": "Bea"})
+	var q: Partita = Partita.nuova(_avventura(), _amb, [bea], Dadi.new(3))
+	q.scontro_richiesto = ""
+	bea.morente = true
+	q.sblocca()
+	uguale([bea.morto, q.finale], [true, "_perduti"], "solo moribondi: l'avventura finisce")

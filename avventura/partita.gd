@@ -862,6 +862,64 @@ func _controlla_eventi(inv: Investigatore) -> void:
 			if f.has("condizione") and valuta(f["condizione"], inv):
 				_chiudi(f["id"])
 				return
+	_se_nessuno_agisce()
+
+
+var _sbloccando: bool = false
+
+## Se nessuno del gruppo puo' piu' agire (e nessuno scontro o tiro e' in
+## corso) la partita non resta ferma: un episodio di follia si placa dopo
+## qualche minuto, chi e' svenuto rinviene dopo qualche ora; se restano solo
+## moribondi senza nessuno che li soccorra, l'avventura finisce.
+func _se_nessuno_agisce() -> void:
+	if _sbloccando or not finale.is_empty() or not scontro_richiesto.is_empty() or not inseguimento_richiesto.is_empty() or not in_sospeso.is_empty():
+		return
+	var vivi: Array = gruppo.filter(func(m): return not m.morto)
+	if vivi.is_empty() or vivi.any(func(m): return m.puo_agire()):
+		if vivi.is_empty() and not gruppo.is_empty():
+			_perduti("Non è rimasto nessuno a raccontare che cosa è successo.")
+		return
+	_sbloccando = true
+	var in_episodio: Array = vivi.filter(func(m): return m.bloccato_da_episodio() and not m.svenuto and not m.morente)
+	var svenuti: Array = vivi.filter(func(m): return m.svenuto and not m.morente)
+	if not in_episodio.is_empty():
+		for m in in_episodio:
+			m.episodio["turni"] = 0
+		var nomi: String = ", ".join(in_episodio.map(func(m): return m.nome))
+		_scrivi("narrazione", "Non c'è nessuno a scuotere %s. Passano lunghi minuti, poi l'episodio si placa da solo." % nomi)
+		impegna(in_episodio, dadi.d(10) * 5)
+		sincronizza()
+	elif not svenuti.is_empty():
+		var ore: int = dadi.d(3)
+		for m in svenuti:
+			m.svenuto = false
+			m.pf = maxi(m.pf, 1)
+		_scrivi("narrazione", "Nessuno viene a cercarvi. Dopo %d ore %s riapre gli occhi, dolorante, dove è caduto." % [ore, ", ".join(svenuti.map(func(m): return m.nome))])
+		impegna(svenuti, ore * 60)
+		sincronizza()
+	else:
+		for m in vivi:
+			m.morente = false
+			m.morto = true
+		_perduti("Nessuno è rimasto in piedi per soccorrere i feriti, e nessuno arriva in tempo.")
+	_sbloccando = false
+	if finale.is_empty():
+		_controlla_eventi(null)
+
+
+## Nessuno del gruppo puo' agire, e nulla e' in corso: la partita e' ferma.
+func ferma() -> bool:
+	return finale.is_empty() and scontro_richiesto.is_empty() and inseguimento_richiesto.is_empty() and in_sospeso.is_empty() and not gruppo.any(func(m): return m.puo_agire())
+
+
+func sblocca() -> void:
+	_se_nessuno_agisce()
+
+
+func _perduti(testo: String) -> void:
+	finale = "_perduti"
+	_scrivi("finale", testo + " L'avventura finisce qui.", {"finale": "_perduti"})
+	_fase_di_sviluppo()
 
 
 # --- Azioni --------------------------------------------------------------
