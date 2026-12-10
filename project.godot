@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 
-config/name="GURPS"
+config/name="Cthulhu"
 config/description="Gioco di ruolo con Custode digitale. Motore delle regole a d100."
 run/main_scene="res://interfaccia/principale.tscn"
 config/features=PackedStringArray("4.7")

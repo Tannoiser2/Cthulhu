@@ -228,7 +228,7 @@ func rapporto() -> Dictionary:
 		if not finali.has(f.get("id", "")):
 			finali_mai.append(f.get("id", ""))
 	return {
-		"tipo": "rapporto di collaudo GURPS",
+		"tipo": "rapporto di collaudo Cthulhu",
 		"spiegazione": "Partite giocate dal computer con scelte a caso tra le azioni e le uscite disponibili (le azioni 'rare' una volta su quaranta, gli scontri con mosse a caso). Non misura quanto e' divertente l'avventura: dice che cosa si raggiunge, quanto spesso, e dove le partite si fermano. Le partite senza finale hanno le ultime righe del diario negli esempi.",
 		"avventura": {"id": avventura.get("id", ""), "titolo": avventura.get("titolo", "")},
 		"data": Time.get_datetime_string_from_system(),

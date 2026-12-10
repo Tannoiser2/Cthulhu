@@ -192,7 +192,7 @@ func _intestazioni() -> PackedStringArray:
 			h.append("x-goog-api-key: " + chiave.strip_edges())
 		"openai":
 			h.append("Authorization: Bearer " + chiave.strip_edges())
-			h.append("X-Title: GURPS")
+			h.append("X-Title: Cthulhu")
 	return h
 
 

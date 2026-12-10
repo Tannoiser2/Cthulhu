@@ -317,7 +317,7 @@ func _mostra_menu() -> void:
 	var testa: Label = Stile.titolo("Il Richiamo di Cthulhu", 40, Stile.ACCENTO, 300)
 	testa.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	colonna.add_child(testa)
-	var sotto: Label = Stile.intestazione("Il Custode digitale - GURPS", 16, Stile.TENUE, 300)
+	var sotto: Label = Stile.intestazione("Il Custode digitale - Il Richiamo di Cthulhu", 16, Stile.TENUE, 300)
 	sotto.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	colonna.add_child(sotto)
 	var spazio := Control.new()
@@ -1104,7 +1104,7 @@ func _mostra_gioco() -> void:
 	var riga := HBoxContainer.new()
 	riga.add_theme_constant_override("separation", 24)
 	barra.add_child(riga)
-	riga.add_child(Stile.titolo(partita.avventura.get("titolo", "GURPS"), 22, Stile.ACCENTO, 240))
+	riga.add_child(Stile.titolo(partita.avventura.get("titolo", "Cthulhu"), 22, Stile.ACCENTO, 240))
 	_luogo = Stile.etichetta("", 14, Stile.TENUE, 260)
 	riga.add_child(_luogo)
 	_ora = Stile.etichetta("", 14, Stile.TENUE, 120)
@@ -3402,7 +3402,7 @@ func _collega_archivio() -> void:
 	await _pannello_collegamento(func(): _mostra_investigatori(0))
 
 
-const INDIRIZZO_GIOCO := "https://tannoiser2.github.io/GURPS/"
+const INDIRIZZO_GIOCO := "https://tannoiser2.github.io/Cthulhu/"
 
 ## L'indirizzo del gioco, per i link e i QR: quello aperto ora, se sul web.
 func _indirizzo_gioco() -> String:

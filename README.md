@@ -1,4 +1,4 @@
-# GURPS
+# Cthulhu
 
 Gioco di ruolo con Custode digitale: il giocatore interpreta gli investigatori,
 il programma fa da Master. Client in Godot 4.7, pensato per GitHub Pages e iPad.
