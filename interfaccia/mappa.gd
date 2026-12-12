@@ -15,7 +15,7 @@ var _immagine: TextureRect
 var _nebbia: NebbiaMappa
 var _dimensione := Vector2(400, 400)
 var _zoom: float = 1.0
-var _tocchi: Dictionary = {}
+var tocco := ToccoMappa.new()
 var _trascinato: float = 0.0
 var _da_adattare: bool = true
 ## Le mappe di citta' fitte di luoghi riempiono la vista invece di starci
@@ -227,7 +227,7 @@ func _draw() -> void:
 ## "rimasto appeso" faceva scambiare il trascinamento per un pizzico.
 func _input(evento: InputEvent) -> void:
 	if evento is InputEventScreenTouch and not evento.pressed:
-		_tocchi.erase(evento.index)
+		tocco.tocchi.erase(evento.index)
 		_tempi.erase(evento.index)
 
 
@@ -235,38 +235,33 @@ var _tempi: Dictionary = {}
 
 
 func _gui_input(evento: InputEvent) -> void:
-	if evento is InputEventScreenTouch:
-		if evento.pressed:
-			# Dita ferme da piu' di due secondi: residui di tocchi persi.
-			var ora: int = Time.get_ticks_msec()
-			for indice in _tocchi.keys():
-				if ora - int(_tempi.get(indice, 0)) > 2000:
-					_tocchi.erase(indice)
-					_tempi.erase(indice)
-			_tocchi[evento.index] = evento.position
-			_tempi[evento.index] = ora
-			if _tocchi.size() == 1:
-				_trascinato = 0.0
-		else:
-			_tocchi.erase(evento.index)
-			_tempi.erase(evento.index)
+	# il mouse simulato dal dito si ignora: il tocco e' gia' gestito qui sotto
+	if ToccoMappa.mouse_finto(evento):
+		return
+	if evento is InputEventScreenTouch and evento.pressed:
+		# Dita ferme da piu' di due secondi: residui di tocchi persi.
+		var ora: int = Time.get_ticks_msec()
+		for indice in tocco.tocchi.keys():
+			if ora - int(_tempi.get(indice, 0)) > 2000:
+				tocco.tocchi.erase(indice)
+				_tempi.erase(indice)
+		_tempi[evento.index] = ora
 	elif evento is InputEventScreenDrag:
-		if _tocchi.size() >= 2 and _tocchi.has(evento.index):
-			# Pizzico: il rapporto tra le distanze prima e dopo da' lo zoom.
-			var altro: Vector2 = Vector2.ZERO
-			for indice in _tocchi:
-				if indice != evento.index:
-					altro = _tocchi[indice]
-			var prima: float = _tocchi[evento.index].distance_to(altro)
-			var dopo: float = evento.position.distance_to(altro)
-			if prima > 1.0:
-				_ingrandisci(dopo / prima, (evento.position + altro) * 0.5)
-			_trascinato += 100.0
-		elif _tocchi.size() <= 1:
-			_sposta(evento.relative)
-		_tocchi[evento.index] = evento.position
 		_tempi[evento.index] = Time.get_ticks_msec()
-	elif evento is InputEventMouseButton:
+	# Un dito sposta, due dita pizzicano (il punto sotto le dita resta sotto le dita).
+	# Dopo un pizzico il dito rimasto non sposta la mappa finche' non si alzano tutte le dita.
+	var g := tocco.evento(evento)
+	if not g.is_empty():
+		if evento is InputEventScreenTouch and evento.pressed and g["dita"] == 1:
+			_trascinato = 0.0
+		if g["dita"] >= 2:
+			_trascinato += 100.0
+		if g["zoom"] != 1.0:
+			_ingrandisci(g["zoom"], g["centro"] - g["sposta"])
+		if g["sposta"] != Vector2.ZERO:
+			_sposta(g["sposta"])
+		return
+	if evento is InputEventMouseButton:
 		if evento.pressed and evento.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_ingrandisci(1.12, evento.position)
 		elif evento.pressed and evento.button_index == MOUSE_BUTTON_WHEEL_DOWN:
@@ -274,7 +269,7 @@ func _gui_input(evento: InputEvent) -> void:
 		elif evento.button_index == MOUSE_BUTTON_LEFT and evento.pressed:
 			_trascinato = 0.0
 	elif evento is InputEventMouseMotion:
-		if evento.button_mask & MOUSE_BUTTON_MASK_LEFT and _tocchi.is_empty():
+		if evento.button_mask & MOUSE_BUTTON_MASK_LEFT and not tocco.attivo():
 			_sposta(evento.relative)
 	elif evento is InputEventMagnifyGesture:
 		_ingrandisci(evento.factor, evento.position)
