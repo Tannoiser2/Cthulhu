@@ -1310,12 +1310,20 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 		if e.has("copri"):
 			fatti["nebbia_coperta:" + str(e["copri"])] = true
 			fatti.erase("nebbia_svelata:" + str(e["copri"]))
-		if e.has("oggetto") and inv != null:
-			inv.oggetti.append(e["oggetto"])
-			# Un'arma trovata per strada: solo i colpi che ha dentro.
-			if int(arma_di(str(e["oggetto"])).get("munizioni", 0)) > 0:
-				munizioni[inv.nome + "|" + str(e["oggetto"]) + "|scorta"] = 0
-			_scrivi("oggetto", e["oggetto"], {"chi": inv.nome})
+		if e.has("oggetto"):
+			# Vinto uno scontro (o a un evento) non agisce nessuno in particolare:
+			# raccoglie il primo del gruppo ancora in piedi.
+			var chi_prende: Investigatore = inv
+			if chi_prende == null:
+				for membro in _bersagli("presenti", null):
+					if chi_prende == null or (membro.puo_agire() and not chi_prende.puo_agire()):
+						chi_prende = membro
+			if chi_prende != null:
+				chi_prende.oggetti.append(e["oggetto"])
+				# Un'arma trovata per strada: solo i colpi che ha dentro.
+				if int(arma_di(str(e["oggetto"])).get("munizioni", 0)) > 0:
+					munizioni[chi_prende.nome + "|" + str(e["oggetto"]) + "|scorta"] = 0
+				_scrivi("oggetto", e["oggetto"], {"chi": chi_prende.nome})
 		if e.has("sanita"):
 			# La fonte dell'orrore: dichiarata, o le creature dello scontro che
 			# segue nello stesso elenco di effetti.
