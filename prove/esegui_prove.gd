@@ -590,7 +590,7 @@ func _prove_scontro() -> void:
 	s.scegli({"azione": "spara", "bersaglio": "Cosa 1", "arma": "Pistola", "colpi": 1, "mirato": true})
 	uguale(s.creature[0].pf, 1, "il colpo mirato ignora l'armatura")
 	uguale(s.esito, "vittoria", "creatura svenuta: vittoria")
-	uguale(p.munizioni["Ada|Pistola"], 1, "un proiettile consumato")
+	uguale([p.munizioni["Ada|Pistola"], p.munizioni["Ada|Pistola|scorta"]], [2, 3], "un proiettile consumato, rimesso dalla scorta a scontro finito")
 	# Sconfitta: l'investigatore cade, scatta il finale.
 	d = Dadi.new(1)
 	p = _partita_con_scontro(d, {"nome": "Ada", "pf": 1, "caratteristiche": {"FOR": 60, "COS": 50, "TAG": 70, "DES": 30, "FAS": 50, "INT": 70, "POT": 60, "IST": 80}})
@@ -1606,6 +1606,20 @@ func _prove_scontro_extra() -> void:
 	var prima: int = s.colpi_rimasti(a, op.filter(func(o): return o.get("azione", "") == "raffica")[0]["arma"])
 	s.scegli(op.filter(func(o): return o.get("azione", "") == "raffica")[0])
 	uguale(prima - s.colpi_rimasti(a, "Mitra Thompson") >= 3 or s.finito, true, "la raffica consuma almeno tre colpi")
+	# Ricaricare: due colpi a round nel revolver, il caricatore intero nel mitra.
+	p.munizioni["Ada|Revolver .38"] = 0
+	uguale(s._armi_da_ricaricare(a).has("Revolver .38"), true, "il revolver scarico si puo' ricaricare")
+	s._ricarica(a, "Revolver .38", s.colpi_per_ricarica("Revolver .38"))
+	uguale([s.colpi_rimasti(a, "Revolver .38"), s.riserva(a, "Revolver .38")], [2, 10], "due colpi in un round, presi dalla tasca")
+	p.munizioni["Ada|Mitra Thompson"] = 0
+	s._ricarica(a, "Mitra Thompson", s.colpi_per_ricarica("Mitra Thompson"))
+	uguale(s.colpi_rimasti(a, "Mitra Thompson"), 20, "il mitra cambia caricatore")
+	s._chiudi("vittoria")
+	uguale([s.colpi_rimasti(a, "Revolver .38"), s.riserva(a, "Revolver .38")], [6, 6], "finito lo scontro il tamburo si riempie")
+	p.applica([{"oggetto": "Pistola .25"}], a)
+	uguale(s.riserva(a, "Pistola .25"), 0, "un'arma trovata non ha munizioni di scorta")
+	p._dormi("casa", a)
+	uguale([s.riserva(a, "Revolver .38"), s.riserva(a, "Pistola .25")], [12, 12], "a casa si fa scorta")
 
 
 func _prove_inseguimento_auto() -> void:

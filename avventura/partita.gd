@@ -678,6 +678,11 @@ func _dormi(tipo: String, inv: Investigatore) -> void:
 		sveglia[membro.nome] = tempo_di(membro)
 		if tipo == "fortuna":
 			continue
+		if tipo == "casa" or avventura.get("dormire", {}).is_empty():
+			# A casa si fa scorta di munizioni per il giorno dopo.
+			for chiave in munizioni.keys():
+				if str(chiave).begins_with(membro.nome + "|") and str(chiave).ends_with("|scorta"):
+					munizioni.erase(chiave)
 		if not membro.ferita_grave and membro.pf < membro.pf_max and not membro.morente:
 			membro.pf += 1
 			_scrivi("cura", "%s recupera 1 Punto Ferita dormendo" % membro.nome, {"chi": membro.nome})
@@ -1307,6 +1312,9 @@ func applica(effetti: Array, inv: Investigatore = null) -> void:
 			fatti.erase("nebbia_svelata:" + str(e["copri"]))
 		if e.has("oggetto") and inv != null:
 			inv.oggetti.append(e["oggetto"])
+			# Un'arma trovata per strada: solo i colpi che ha dentro.
+			if int(arma_di(str(e["oggetto"])).get("munizioni", 0)) > 0:
+				munizioni[inv.nome + "|" + str(e["oggetto"]) + "|scorta"] = 0
 			_scrivi("oggetto", e["oggetto"], {"chi": inv.nome})
 		if e.has("sanita"):
 			# La fonte dell'orrore: dichiarata, o le creature dello scontro che

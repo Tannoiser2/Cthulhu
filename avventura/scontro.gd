@@ -162,6 +162,37 @@ func colpi_rimasti(inv: Investigatore, oggetto: String) -> int:
 	return partita.munizioni[chiave]
 
 
+## Le munizioni in tasca: per ogni arma due ricariche complete ("ricariche"
+## sull'arma per cambiarle). Tornano solo dormendo a casa, dove si puo'
+## comprarne; un'arma trovata durante l'avventura ha solo i colpi che ha dentro.
+func riserva(inv: Investigatore, oggetto: String) -> int:
+	var arma: Dictionary = partita.arma_di(oggetto)
+	return int(partita.munizioni.get(inv.nome + "|" + oggetto + "|scorta", int(arma.get("munizioni", 0)) * int(arma.get("ricariche", 2))))
+
+
+## In un round si infilano due colpi, oppure si cambia il caricatore delle
+## armi che ne hanno uno (le automatiche, o "caricatore": true).
+func colpi_per_ricarica(oggetto: String) -> int:
+	var arma: Dictionary = partita.arma_di(oggetto)
+	return int(arma.get("munizioni", 0)) if arma.get("caricatore", arma.get("automatica", false)) else 2
+
+
+func _ricarica(inv: Investigatore, oggetto: String, massimo: int = 999) -> int:
+	var chiave: String = inv.nome + "|" + oggetto
+	var presi: int = mini(mini(int(partita.arma_di(oggetto).get("munizioni", 0)) - colpi_rimasti(inv, oggetto), riserva(inv, oggetto)), massimo)
+	if presi <= 0:
+		return 0
+	partita.munizioni[chiave + "|scorta"] = riserva(inv, oggetto) - presi
+	partita.munizioni[chiave] = colpi_rimasti(inv, oggetto) + presi
+	return presi
+
+
+func _armi_da_ricaricare(inv: Investigatore) -> Array:
+	return inv.oggetti.filter(func(o):
+		var arma: Dictionary = partita.arma_di(o)
+		return not arma.is_empty() and not arma.get("mischia", true) and colpi_rimasti(inv, o) < int(arma.get("munizioni", 0)) and riserva(inv, o) > 0)
+
+
 func conosce_punti_deboli(c: Investigatore = null) -> bool:
 	var speciale: Dictionary = _tipo_di(c).get("speciali", {}).get("tiro_mirato", {})
 	return not speciale.is_empty() and partita.indizi.has(speciale.get("richiede_indizio", ""))
@@ -226,6 +257,10 @@ func opzioni() -> Array:
 				elenco.append({"azione": "incantesimo", "incantesimo": nome_inc, "bersaglio": c.nome, "a_tutti": a_tutti})
 				if a_tutti:
 					break
+	for oggetto in _armi_da_ricaricare(inv):
+		# Con l'arma ancora piena per piu' di meta' non vale un round.
+		if colpi_rimasti(inv, oggetto) * 2 <= int(partita.arma_di(oggetto).get("munizioni", 0)):
+			elenco.append({"azione": "ricarica", "arma": oggetto})
 	for compagno in investigatori:
 		if compagno != inv and not compagno.morto and (compagno.svenuto or compagno.morente) and not fuggiti.has(compagno.nome):
 			elenco.append({"azione": "soccorri", "bersaglio": compagno.nome})
@@ -293,6 +328,9 @@ func scegli(opzione: Dictionary) -> void:
 				_nota("%s prende la mira su %s." % [inv.nome, opzione["bersaglio"]])
 			"raffica":
 				_raffica(inv, opzione)
+			"ricarica":
+				_ricarica(inv, str(opzione["arma"]), colpi_per_ricarica(str(opzione["arma"])))
+				_nota("%s ricarica: %s, %d colpi." % [inv.nome, partita.arma_di(str(opzione["arma"])).get("nome", opzione["arma"]), colpi_rimasti(inv, str(opzione["arma"]))])
 			"libera":
 				_libera(inv, opzione["creatura"])
 			"incantesimo":
@@ -376,6 +414,10 @@ func _chiudi(come: String) -> void:
 	for inv in investigatori:
 		inv.in_copertura = false
 		inv.salta_prossimo_attacco = false
+		# Finito il pericolo, si ricarica con calma.
+		if not inv.morto:
+			for oggetto in _armi_da_ricaricare(inv):
+				_ricarica(inv, oggetto)
 	immobili = {}
 	tormenti = {}
 	partita.chiudi_scontro(come, investigatori)

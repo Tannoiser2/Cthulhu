@@ -112,6 +112,12 @@ sempre.
 attacco, colpi mirati ai punti deboli, spine avvelenate, creature che si
 avvinghiano, munizioni, ritirata. Si ferma ogni volta che serve una scelta.
 
+Munizioni: ogni arma da fuoco parte carica, con due ricariche in tasca
+(`"ricariche"` sull'arma per cambiarle). Ricaricare costa un round: due colpi, o
+il caricatore intero (`"caricatore": true`, e le automatiche). Fuori dagli scontri
+si ricarica da soli. Un'arma trovata nell'avventura non ha scorta. La scorta torna
+dormendo a casa.
+
 ## Prove
 
 Per controllare un'avventura e giocarla a caso molte volte:
