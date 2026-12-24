@@ -129,6 +129,10 @@ func _visibile(campo: Control) -> bool:
 	if not campo.is_visible_in_tree() or campo.size.x < 4:
 		return false
 	var centro: Vector2 = campo.get_global_rect().get_center()
+	# Una finestrella di scelte aperta sopra il campo.
+	for f in get_viewport().get_embedded_subwindows():
+		if f.visible and Rect2(f.position, f.size).intersects(campo.get_global_rect()):
+			return false
 	var cima: Node = campo
 	while cima.get_parent() != null and cima.get_parent() != get_tree().root and cima.get_parent().get_parent() != get_tree().root:
 		cima = cima.get_parent()
