@@ -101,6 +101,7 @@ static func crea(dati: Dictionary, ambientazione: Ambientazione = null) -> Inves
 	var tratti: Dictionary = dati.get("speciali", {})
 	if tratti.get("corazza_logora", false):
 		inv.set_meta("corazza_logora", true)
+	Difese.prepara(inv, tratti)
 	if tratti.get("non_sviene", false):
 		inv.set_meta("non_sviene", true)
 	inv.oggetti = dati.get("oggetti", []).duplicate()

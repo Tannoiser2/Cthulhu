@@ -87,7 +87,8 @@ static func avvia(p: Partita, id_scontro: String) -> Scontro:
 				var dati_s: Dictionary = tipo.duplicate(true)
 				dati_s["nome"] = superstite["nome"]
 				var c: Investigatore = Investigatore.crea(dati_s, p.ambientazione)
-				c.pf = int(superstite["pf"])
+				# Chi si rimargina, nel frattempo e' guarito.
+				c.pf = c.pf_max if c.has_meta("rigenera") else int(superstite["pf"])
 				s._aggiungi(c, tipo, id_tipo)
 		else:
 			var quante: int = int(schiera.get("numero", 1))
@@ -377,6 +378,10 @@ func _nuovo_round() -> void:
 
 
 func _fine_round() -> void:
+	for c in creature:
+		var ripresi: int = Difese.rimargina(partita.dadi, c)
+		if ripresi > 0:
+			_nota("Le ferite di %s si richiudono (+%d Punti Ferita)." % [c.nome, ripresi])
 	for inv in investigatori:
 		if inv.morente:
 			Combattimento.tiro_morente(partita.dadi, inv)
@@ -541,9 +546,9 @@ func _attacca(inv: Investigatore, o: Dictionary) -> void:
 	match r["esito"]:
 		"colpito":
 			if r["danno"] > 0:
-				_racconta("ferito", c, inv, "%d danni" % r["danno"], r)
+				_racconta("ferito", c, inv, "%d danni%s" % [r["danno"], _come_regge(c, _arma(inv, o["arma"]))], r)
 			else:
-				_racconta("assorbito", c, inv, "colpo da %d contro corazza %d" % [r["ferite"].get("lordo", 0), c.armatura], r)
+				_regge(c, inv, _arma(inv, o["arma"]), "colpo da %d contro corazza %d" % [r["ferite"].get("lordo", 0), c.armatura], r)
 			_caduta(c)
 		"contrattacco":
 			_racconta("colpisce", c, inv, "%s contrattacca: %d danni a %s" % [c.nome, r["danno_al_attaccante"], inv.nome], r)
@@ -574,9 +579,9 @@ func _spara(inv: Investigatore, o: Dictionary) -> void:
 	if a_segno == 0:
 		_racconta("mancato", c, inv, spari, r)
 	elif r["danno_totale"] > 0:
-		_racconta("ferito", c, inv, "%s: %d danni" % [spari, r["danno_totale"]], r)
+		_racconta("ferito", c, inv, "%s: %d danni%s" % [spari, r["danno_totale"], _come_regge(c, _arma(inv, o["arma"]))], r)
 	else:
-		_racconta("assorbito", c, inv, "%s: %d contro corazza %d" % [spari, lordo, c.armatura], r)
+		_regge(c, inv, _arma(inv, o["arma"]), "%s: %d contro corazza %d" % [spari, lordo, c.armatura], r)
 	_caduta(c)
 
 
@@ -600,11 +605,11 @@ func _raffica(inv: Investigatore, o: Dictionary) -> void:
 		if c.morto:
 			break
 		var d: int = Combattimento.danno(partita.dadi, str(arma.get("danno", "1D10")), "0", false, false)
-		totale += int(Combattimento.applica_danno(partita.dadi, c, d)["danno"])
+		totale += int(Combattimento.applica_danno(partita.dadi, c, Difese.riduci(c, arma, d))["danno"])
 	if totale > 0:
 		_racconta("ferito", c, inv, "raffica di %d colpi, %d a segno: %d danni" % [colpi, a_segno, totale], r)
 	else:
-		_racconta("assorbito", c, inv, "raffica di %d colpi, %d a segno, fermati dalla corazza" % [colpi, a_segno], r)
+		_regge(c, inv, arma, "raffica di %d colpi, %d a segno, fermati dalla corazza" % [colpi, a_segno], r)
 	_caduta(c)
 
 
@@ -708,6 +713,7 @@ func _effetto_incantesimo(chi: Investigatore, b: Investigatore, inc: Dictionary,
 		"danno":
 			if b != null:
 				var punti: int = partita.dadi.tira(str(eff.get("danno", "1D6")))["totale"]
+				punti = Difese.riduci(b, {"natura": ["magia"], "danno": str(eff.get("danno", "1D6"))}, punti)
 				var f: Dictionary = Combattimento.applica_danno(partita.dadi, b, punti, true)
 				if da_creatura:
 					_nota("%s subisce %d danni dall'incantesimo" % [b.nome, f["danno"]])
@@ -816,6 +822,20 @@ func _fuggi(inv: Investigatore) -> void:
 		_nota("%s riesce a fuggire" % inv.nome, r)
 	else:
 		_nota("%s non riesce a fuggire" % inv.nome, r)
+
+
+## "" oppure ", ma lo scalfisce appena": quando la natura della creatura conta.
+func _come_regge(c: Investigatore, arma: Dictionary) -> String:
+	var come: String = Difese.racconta(c, arma)
+	return "" if come.is_empty() else ", " + come
+
+
+## Un colpo a segno che non fa niente: per la corazza, o perche' quell'arma non lo tocca.
+func _regge(c: Investigatore, inv: Investigatore, arma: Dictionary, corazza: String, r: Dictionary) -> void:
+	if Difese.effetto(c, arma) == "niente":
+		_nota("%s va a segno, e %s non se ne accorge neanche. Contro di lui le armi così non servono: ci vuole altro%s." % ["Il colpo di %s" % inv.nome, c.nome, ", oppure bisogna andarsene" if definizione.has("ritirata") else ""], r)
+		return
+	_racconta("assorbito", c, inv, corazza, r)
 
 
 func _caduta(c: Investigatore) -> void:

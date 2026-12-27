@@ -77,6 +77,7 @@ static func attacco_mischia(dadi: Dadi, attaccante: Investigatore, difensore: In
 		var d: int = danno(dadi, arma.get("danno", "1D3"), attaccante.bonus_danno, estremo and opzioni.get("danno_estremo", true), arma.get("trafigge", false))
 		esito["esito"] = "colpito"
 		esito["estremo"] = estremo
+		d = Difese.riduci(difensore, arma, d)
 		esito["ferite"] = applica_danno(dadi, difensore, d, opzioni.get("ignora_armatura", false))
 		esito["danno"] = esito["ferite"]["danno"]
 	elif risposta == SCHIVATA and grado_att > Prove.FALLIMENTO:
@@ -87,6 +88,7 @@ static func attacco_mischia(dadi: Dadi, attaccante: Investigatore, difensore: In
 		var dc: int = danno(dadi, arma_c.get("danno", "1D3"), difensore.bonus_danno, false, false)
 		esito["esito"] = "contrattacco"
 		esito["danno_al_attaccante"] = dc
+		dc = Difese.riduci(attaccante, arma_c, dc)
 		esito["ferite_attaccante"] = applica_danno(dadi, attaccante, dc)
 	return esito
 
@@ -149,6 +151,7 @@ static func spara(dadi: Dadi, tiratore: Investigatore, bersaglio: Investigatore,
 			# Le armi da fuoco non aggiungono il Bonus al Danno.
 			var d: int = danno(dadi, formula, "0", estremo, arma.get("trafigge", true))
 			colpo["estremo"] = estremo
+			d = Difese.riduci(bersaglio, arma.merged({"mischia": false}), d)
 			colpo["ferite"] = applica_danno(dadi, bersaglio, d, opzioni.get("ignora_armatura", false))
 			colpo["danno"] = colpo["ferite"]["danno"]
 			totale += colpo["danno"]
